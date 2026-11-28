@@ -136,6 +136,59 @@ func TestBuildHandlerWiresTheNotifier(t *testing.T) {
 	}
 }
 
+// TestBuildHandlerWiresTheMail proves the mail target follows the operator's
+// settings: refused with no relay, accepted with one. Nothing is opened, so
+// no connection to the relay is made.
+func TestBuildHandlerWiresTheMail(t *testing.T) {
+	relay := func(key string) string {
+		switch key {
+		case "STORE_ADDR":
+			return "store.invalid:6379"
+		case "MAIL_SMTP_ADDR":
+			return "smtp.invalid:587"
+		case "MAIL_FROM":
+			return "noreply@burnlink.example"
+		}
+		return ""
+	}
+	withRelay, err := config.Load(relay)
+	if err != nil {
+		t.Fatalf("config.Load() error = %v", err)
+	}
+	cases := []struct {
+		name       string
+		cfg        config.Config
+		wantStatus int
+		wantConfig string
+	}{
+		{name: "no relay", cfg: testConfig(t), wantStatus: http.StatusBadRequest, wantConfig: `"notifyMail":false`},
+		{name: "relay", cfg: withRelay, wantStatus: http.StatusCreated, wantConfig: `"notifyMail":true`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			handler, err := buildHandler(testLogger(), tc.cfg, testVault())
+			if err != nil {
+				t.Fatalf("buildHandler() error = %v", err)
+			}
+			serve := func(method, path, body string) *httptest.ResponseRecorder {
+				req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				req.RemoteAddr = "198.51.100.9:4000"
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+				return rec
+			}
+			rec := serve(http.MethodPost, "/api/v1/secrets", `{"ciphertext":"c2VjcmV0","notifyMail":"anna@private-mail.example"}`)
+			if rec.Code != tc.wantStatus {
+				t.Errorf("a mail target = %d, want %d", rec.Code, tc.wantStatus)
+			}
+			if got := serve(http.MethodGet, "/api/v1/config", "").Body.String(); !strings.Contains(got, tc.wantConfig) {
+				t.Errorf("config = %s, want it to hold %s", got, tc.wantConfig)
+			}
+		})
+	}
+}
+
 // TestPublicHandlerMarksAPIRedirectsNoStore proves the outer middleware is in
 // the chain: the mux's redirect of an unclean API path is no-store too.
 func TestPublicHandlerMarksAPIRedirectsNoStore(t *testing.T) {

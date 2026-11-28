@@ -26,6 +26,9 @@ const hook = "https://hooks.example.com/burnlink?token=t0ken"
 // fakeNotifier validates like the real one and records what it was asked to
 // deliver instead of delivering it.
 type fakeNotifier struct {
+	// noMail stands for a server without a mail relay.
+	noMail bool
+
 	mu   sync.Mutex
 	sent []delivery
 }
@@ -37,6 +40,15 @@ type delivery struct {
 }
 
 func (*fakeNotifier) Validate(raw string) error { return notify.Validate(raw) }
+
+func (f *fakeNotifier) MailEnabled() bool { return !f.noMail }
+
+func (f *fakeNotifier) ValidateMail(raw string) error {
+	if f.noMail {
+		return notify.ErrMailDisabled
+	}
+	return notify.ValidateMail(raw)
+}
 
 func (f *fakeNotifier) Notify(_ context.Context, id string, at time.Time, target string) {
 	f.mu.Lock()

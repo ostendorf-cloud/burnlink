@@ -78,7 +78,10 @@ func run() error {
 
 	// Pickup notifications are sent in the background. On shutdown the ones
 	// still running get a bounded time to finish.
-	notifier := notify.New(notify.Config{Logger: logger})
+	notifier, err := newNotifier(logger, cfg)
+	if err != nil {
+		return err
+	}
 	defer closeNotifier(logger, notifier)
 
 	publicHandler, err := buildPublicHandler(logger, cfg, secrets, notifier, views)
@@ -178,7 +181,37 @@ func buildHandler(logger *slog.Logger, cfg config.Config, vault secrets.Vault) (
 	if err != nil {
 		return nil, fmt.Errorf("burnlink: %w", err)
 	}
-	return buildPublicHandler(logger, cfg, vault, notify.New(notify.Config{Logger: logger}), off)
+	notifier, err := newNotifier(logger, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return buildPublicHandler(logger, cfg, vault, notifier, off)
+}
+
+// newNotifier builds the notifier with the production guard. The mail target
+// is on only when the operator set a relay, see "Pickup notification by mail"
+// in docs/concepts/mail-notification.md.
+func newNotifier(logger *slog.Logger, cfg config.Config) (*notify.Notifier, error) {
+	nc := notify.Config{Logger: logger}
+	if cfg.Mail.Enabled() {
+		sender, err := notify.NewSMTP(notify.SMTPConfig{
+			Addr:        cfg.Mail.SMTPAddr,
+			ImplicitTLS: cfg.Mail.ImplicitTLS,
+			Username:    cfg.Mail.Username,
+			Password:    cfg.Mail.Password,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("burnlink: %w", err)
+		}
+		nc.Mail = &notify.Mail{
+			Sender:     sender,
+			From:       cfg.Mail.From,
+			Site:       cfg.SiteURL.Hostname(),
+			MaxPerHour: cfg.Mail.MaxPerHour,
+		}
+		logger.Info("pickup notification by mail is on")
+	}
+	return notify.New(nc), nil
 }
 
 // buildPublicHandler serves the embedded SPA bundle and the secret API behind
