@@ -1,0 +1,103 @@
+# Pickup notification by mail
+
+Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" in
+[burnlink.md](burnlink.md). This document designs the mail half, #85, on top of it.
+
+## Problem
+
+- A sender who has no webhook receiver cannot learn that a link was opened.
+- A mail needs a person's address, and the address is personal data that the server then holds.
+- The address is typed by an anonymous sender, and it can belong to someone else.
+- A server that mails any address on request is a tool for unwanted mail.
+- A mail leaves the service's own network and passes through a provider the service does not run.
+
+## Goals
+
+- A sender may attach a mail address, a webhook URL or nothing. Nothing stays the default.
+- Opening a secret sends one mail with the id and the time, never the payload or the key.
+- The mail says nothing about who opened the link. The server does not know that either.
+- The address is deleted when the secret is opened, and at the latest when the lifetime ends.
+- The address never appears in a log, an error, an API answer or a metric.
+- A failed mail never blocks or reverses the redemption.
+- Without a configured mail sender the form offers no mail field and the server refuses a mail target.
+- The server cannot be used to send a flood of mail to one address, or a large volume overall.
+- Retry and timeout follow the webhook decision: 3 attempts, 5 s each, 20 s in total.
+
+## Non goals
+
+- Notifying the recipient.
+- A delivery guarantee. A mail can be lost, and the page says so.
+- A confirmation mail that proves the sender owns the address.
+- Internationalised addresses. Only ASCII addresses pass.
+- A kill switch, a signature and an egress policy for the webhook. They stay open on #10.
+- Chart values for the mail settings. They follow once the owner decides on the open questions.
+
+## Approach
+
+- Transport: SMTP through the standard library, to a relay the operator names. No new dependency.
+- The operator sets `MAIL_SMTP_ADDR` and `MAIL_FROM`. Without `MAIL_SMTP_ADDR` the feature is off.
+- Credentials come from `MAIL_SMTP_USERNAME` and `MAIL_SMTP_PASSWORD`, each with a `_FILE` twin.
+- The connection needs TLS: STARTTLS by default, or implicit TLS on request. Plain SMTP is refused.
+- The relay is chosen by the operator, so it is trusted and needs no address guard.
+- `GET /api/v1/config` reports `notifyMail`, so the page shows the field only when mail is on.
+- `POST /api/v1/secrets` takes `notifyMail` next to `notifyUrl`. Both together are refused.
+- Store time check: a strict address grammar, ASCII only, at most 254 bytes, no display name, no
+  comment, no quoted local part, no address literal, at least two domain labels.
+- The strict grammar also keeps a line break or a command out of the SMTP dialogue.
+- Storage: the same key `notify:<id>` with the secret's lifetime, value `mailto:<address>`.
+  A webhook value always starts with `https://`, so the two cannot be confused.
+- Delivery: the notifier dispatches on that prefix and shares the in flight cap and the retry loop.
+- Retry: a 4xx reply and a transport error retry. A 5xx reply stops at once.
+- The message is plain text, fixed, in English. It has the id, the time and one sentence on why
+  the recipient got it. It has no link, no image and no tracking.
+- Headers: `Auto-Submitted: auto-generated`, a random `Message-ID` under the sender's domain.
+  No server host name enters a header.
+- Abuse budget, kept in memory per pod: at most 3 mails per recipient per hour and at most 60 mails
+  per hour in total. A mail over budget is dropped and logged with a fixed reason.
+- The per recipient budget keys on an HMAC of the lower case address under a key made at start.
+  The map is bounded. It holds no address and is gone on restart. Nothing is written to the store.
+- Logging: one line with a fixed reason, never the address, the host or the id.
+- Privacy text: the page, the security page and `PrivacyText.vue` in German and English name the
+  mail address, the provider that relays it and the deletion. The owner reviews them.
+
+What the mail provider sees: the address, the id, the time and the operator's server address. It
+sees no secret and no reader.
+
+## Alternatives considered
+
+Consent of the address owner:
+
+- Mail the address as typed, with a budget (recommended). Matches #85 and keeps one step for the
+  sender. Residual risk: a third party can get up to 3 unrequested mails an hour.
+- Confirm the address first through a link in a mail. Rejected: it mails the third party as well,
+  adds a pending state and a second address copy, and breaks the single step form.
+- Allow only the operator's own domains. Not built: it suits a private install and not the public
+  site. Cheap to add later as an operator setting.
+- Offer no mail. This is the safe answer to the consent risk, and the owner may still choose it.
+
+Transport:
+
+- SMTP to an operator relay (recommended). Standard, no dependency, works with any provider.
+- An HTTP mail API of one provider. Rejected: it locks the service to a vendor and needs a second
+  outbound request guard.
+- A direct send from the pod to the recipient's mail server. Rejected: it needs port 25 egress, a
+  reputation and a reverse DNS record, and it makes the pod itself a mail relay.
+
+Budget:
+
+- Per recipient and in total, in memory (recommended). Small and needs no new state.
+- Counters in the store. Exact across pods, but it writes a recipient derived value to the store.
+- Only the existing per client rate limit. Rejected: it does not stop many clients mailing one address.
+
+## Open questions
+
+- Owner: is unrequested mail to a third party acceptable on burnlink.de, with a budget of 3 an hour per address? The feature is off until the operator configures it, so the answer can wait.
+- Owner: does the relay for burnlink.de exist, and which domain signs the mail with SPF and DKIM?
+- Owner: are 3 per address and 60 in total per hour per pod the right numbers?
+- Owner: should the Helm chart carry the mail settings, and in which Secret do the credentials live?
+- Owner: review of the privacy wording in `PrivacyText.vue` and `SecurityView.vue`.
+- Next step on request: an operator allow list of mail domains for private installs.
+
+## Related ADRs
+
+- None yet. The transport and the consent model become an ADR once the owner has decided.

@@ -27,8 +27,8 @@
 ## Non goals
 
 - The three additions below ship in later milestones. This document designs them ahead of that
-  work. The webhook variant of the pickup notification exists; the CLI client and the mail
-  variant do not.
+  work. The webhook variant of the pickup notification exists and the CLI client exists. The mail
+  variant is designed in [mail-notification.md](mail-notification.md).
 - No migration of old_burnlink's own stored secrets: their lifetime is at most a week, so nothing
   outlives the cutover.
 - No link issued by otp.ostendorf.cloud or old_burnlink gains new compatibility; the format and
@@ -181,7 +181,7 @@ Known limits:
 Built for the webhook, as decided:
 
 - Scope: the sender may add `notifyUrl` to the store call, or nothing, which is the default. The
-  mail address is a separate later milestone.
+  mail address is a separate milestone, see [mail-notification.md](mail-notification.md).
 - Storage: the target sits under its own key `notify:<id>` with the secret's lifetime. Store
   writes the target first, then the secret, and drops the target when the secret write fails.
   Redeeming takes the secret first, then the target. The target is gone with the secret, and at
@@ -250,9 +250,10 @@ Built for the webhook, as decided:
   offline. Nothing was found that does this for an anonymous submitter. Next step: none known.
 - The CLI cannot send a pickup notification target yet, and it keeps no ciphertext for a retry
   after a failed store. Next step: a follow up issue if either is wanted.
-- Pickup notification by mail. Not designed yet, tracked as its own issue. The webhook variant
-  is built and decided, see "Pickup notification". Still open there: an operator switch to turn
-  the webhook off, a signature on the request, and whether port 443 is too strict.
+- Pickup notification by mail: designed in [mail-notification.md](mail-notification.md), with its
+  own open questions. The webhook variant is built and decided, see "Pickup notification". Still
+  open there: an operator switch to turn the webhook off, a signature on the request, and
+  whether port 443 is too strict.
 
 ## Related ADRs
 
