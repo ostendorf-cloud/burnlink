@@ -1,13 +1,15 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-// Package notify tells a sender, through a webhook, that their link was
-// redeemed.
+// Package notify tells a sender, through a webhook or a mail, that their link
+// was redeemed.
 //
 // The webhook URL is chosen by an anonymous sender, so every request to it
 // is a request to an untrusted destination. The package is built around
 // that: see Validate for the checks at store time and guardControl for the
-// check at connect time, and the constants below for the bounds. A
+// check at connect time, and the constants below for the bounds. A mail goes
+// to a relay the operator chose, but to an address a stranger typed, so it is
+// bounded by ValidateMail and a budget instead, see mailBudget. A
 // notification is best effort. It never blocks and never reverses the
 // redemption that triggers it.
 package notify
@@ -22,6 +24,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/textproto"
+	"strings"
 	"sync"
 	"time"
 )
@@ -57,11 +61,28 @@ type Body struct {
 	RedeemedAt time.Time `json:"redeemedAt"`
 }
 
+// Mail turns on the mail target.
+type Mail struct {
+	// Sender hands a message to the operator's relay.
+	Sender MailSender
+	// From is the address the mail comes from. It passes ValidateMail.
+	From string
+	// Site is the host name the mail names as the place the link was made.
+	Site string
+	// MaxPerHour caps the mails of one notifier in a period of an hour. Zero
+	// means DefaultMailsPerHour.
+	MaxPerHour int
+}
+
 // Config is what New needs.
 type Config struct {
 	// Logger receives one line for a notification that was given up, with no
-	// URL, no host and no id in it.
+	// URL, no host, no address and no id in it.
 	Logger *slog.Logger
+	// Mail enables the mail target. Without it every mail target is refused.
+	Mail *Mail
+	// Now returns the current time. Defaults to time.Now. Tests only.
+	Now func() time.Time
 	// Transport replaces the guarded transport. Tests only: production code
 	// never sets it, and a notifier given one has no connect time guard.
 	Transport http.RoundTripper
@@ -77,6 +98,9 @@ type Notifier struct {
 	client *http.Client
 	sleep  func(ctx context.Context, d time.Duration) error
 	slots  chan struct{}
+	now    func() time.Time
+	mail   *Mail
+	budget *mailBudget
 
 	mu     sync.Mutex
 	closed bool
@@ -109,8 +133,23 @@ func New(cfg Config) *Notifier {
 	if sleep == nil {
 		sleep = sleepContext
 	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
+	var budget *mailBudget
+	if cfg.Mail != nil {
+		perHour := cfg.Mail.MaxPerHour
+		if perHour <= 0 {
+			perHour = DefaultMailsPerHour
+		}
+		budget = newMailBudget(perHour, now)
+	}
 	return &Notifier{
-		log: logger,
+		now:    now,
+		mail:   cfg.Mail,
+		budget: budget,
+		log:    logger,
 		client: &http.Client{
 			Transport: rt,
 			Timeout:   attemptTimeout,
@@ -127,6 +166,19 @@ func New(cfg Config) *Notifier {
 // Validate is the package function of that name, as a method so the
 // handler's consumer interface needs one value.
 func (*Notifier) Validate(raw string) error { return Validate(raw) }
+
+// MailEnabled reports whether the operator configured a mail relay.
+func (n *Notifier) MailEnabled() bool { return n.mail != nil }
+
+// ValidateMail checks a mail address for storing. It fails with
+// ErrMailDisabled when no relay is configured, so an address is never kept
+// that nothing will send to.
+func (n *Notifier) ValidateMail(raw string) error {
+	if n.mail == nil {
+		return ErrMailDisabled
+	}
+	return ValidateMail(raw)
+}
 
 // Notify delivers the notification for id in the background and returns at
 // once. It never fails: a delivery that does not succeed is logged and
@@ -155,7 +207,13 @@ func (n *Notifier) Notify(ctx context.Context, id string, redeemedAt time.Time, 
 		defer func() { <-n.slots }()
 		dctx, cancel := context.WithTimeout(bg, totalTimeout)
 		defer cancel()
-		if err := n.deliver(dctx, target, body); err != nil {
+		var err error
+		if addr, ok := strings.CutPrefix(target, mailPrefix); ok {
+			err = n.deliverMail(dctx, addr, body)
+		} else {
+			err = n.deliver(dctx, target, body)
+		}
+		if err != nil {
 			n.log.WarnContext(dctx, "pickup notification given up", "reason", reason(err))
 		}
 	}()
@@ -210,6 +268,59 @@ func (n *Notifier) deliver(ctx context.Context, target string, body Body) error 
 	return last
 }
 
+// deliverMail sends the mail for body to addr, with up to maxAttempts
+// attempts. The address came out of the store, so it is checked again, and
+// then the budget decides. A retry does not draw from the budget again.
+func (n *Notifier) deliverMail(ctx context.Context, addr string, body Body) error {
+	if n.mail == nil {
+		return fmt.Errorf("%w: %w", errPermanent, ErrMailDisabled)
+	}
+	if err := ValidateMail(addr); err != nil {
+		return fmt.Errorf("%w: %w", errPermanent, err)
+	}
+	if !n.budget.allow(addr) {
+		return fmt.Errorf("%w: %w", errPermanent, errMailBudget)
+	}
+	msg := buildMessage(n.mail.From, addr, n.mail.Site, body.ID, body.RedeemedAt, n.now())
+
+	var last error
+	for attempt := range maxAttempts {
+		if attempt > 0 {
+			if err := n.sleep(ctx, backoff[attempt-1]); err != nil {
+				return err
+			}
+		}
+		last = n.sendOnce(ctx, addr, msg)
+		if last == nil || errors.Is(last, errPermanent) {
+			return last
+		}
+	}
+	return last
+}
+
+// sendOnce makes one attempt to hand the mail to the relay. The relay's own
+// error can name the recipient, so only a class of failure leaves this
+// function, never the text.
+func (n *Notifier) sendOnce(ctx context.Context, addr string, msg []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+	err := n.mail.Sender.Send(ctx, n.mail.From, addr, msg)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNoTLS):
+		return fmt.Errorf("%w: %w", errPermanent, ErrNoTLS)
+	}
+	var perr *textproto.Error
+	if errors.As(err, &perr) && perr.Code >= 500 {
+		// A 5xx answer is final: the relay refused the mail, the address or
+		// the credentials, and asking again changes nothing.
+		return fmt.Errorf("%w: %w", errPermanent, errMailRefused)
+	}
+	// A 4xx answer, a dropped connection and a timeout are worth another try.
+	return errTransport
+}
+
 // attempt makes one request. A failure that retrying cannot change wraps
 // errPermanent.
 func (n *Notifier) attempt(ctx context.Context, target string, raw []byte) error {
@@ -247,8 +358,10 @@ func (n *Notifier) attempt(ctx context.Context, target string, raw []byte) error
 }
 
 var (
-	errTransport = errors.New("notify: request failed")
-	errStatus    = errors.New("notify: unexpected status")
+	errTransport   = errors.New("notify: request failed")
+	errStatus      = errors.New("notify: unexpected status")
+	errMailBudget  = errors.New("notify: mail budget used up")
+	errMailRefused = errors.New("notify: mail refused")
 )
 
 // reason names a failure for the log in a fixed vocabulary.
@@ -258,6 +371,16 @@ func reason(err error) string {
 		return "destination not allowed"
 	case errors.Is(err, ErrInvalidTarget):
 		return "invalid url"
+	case errors.Is(err, ErrInvalidMail):
+		return "invalid address"
+	case errors.Is(err, ErrMailDisabled):
+		return "mail not enabled"
+	case errors.Is(err, errMailBudget):
+		return "mail budget used up"
+	case errors.Is(err, ErrNoTLS):
+		return "relay offers no tls"
+	case errors.Is(err, errMailRefused):
+		return "mail refused"
 	case errors.Is(err, errStatus):
 		return "unexpected status"
 	case errors.Is(err, errTransport):
