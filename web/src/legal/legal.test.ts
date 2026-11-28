@@ -72,6 +72,38 @@ describe('legal pages', () => {
     )
   })
 
+  it.each([
+    [
+      'de',
+      [
+        /E-Mail-Adresse, im Klartext/,
+        /anderen Person als des Absenders/,
+        /beim ersten Öffnen gelöscht, spätestens mit dem Ablauf/,
+        /nie das Geheimnis, nie den Link und nichts über die Person/,
+        /ausschließlich über eine verschlüsselte Verbindung/,
+        /Die Adresse wird nicht protokolliert/,
+        /im Arbeitsspeicher, nie auf der Platte/,
+      ],
+    ],
+    [
+      'en',
+      [
+        /e-mail address the sender entered, in plain text/,
+        /someone other than the sender/,
+        /deleted when the secret is first opened, and at the latest when it expires/,
+        /never the secret, never the link and nothing about the person who opened it/,
+        /only over an encrypted connection/,
+        /The address is not logged/,
+        /in working memory, never on disk/,
+      ],
+    ],
+  ] as const)('the %s privacy text states what a notification mail stores', (locale, facts) => {
+    const { container } = mount('privacy', locale)
+
+    const text = (container.textContent ?? '').replace(/\s+/g, ' ')
+    for (const fact of facts) expect(text).toMatch(fact)
+  })
+
   it('the English pages point to the binding German text', () => {
     mount('imprint', 'en')
     expect(screen.getByRole('link', { name: /German version/ })).toHaveAttribute(

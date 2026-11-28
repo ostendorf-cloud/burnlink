@@ -75,11 +75,15 @@ type Vault interface {
 
 var _ Vault = (*store.Secrets)(nil)
 
-// Notifier validates a sender's webhook URL and delivers the notification.
-// *notify.Notifier is the production implementation. Notify returns at once
-// and never fails: a delivery that does not succeed is the notifier's to log.
+// Notifier validates a sender's webhook URL or mail address and delivers the
+// notification. *notify.Notifier is the production implementation. Notify
+// returns at once and never fails: a delivery that does not succeed is the
+// notifier's to log. ValidateMail fails when no mail relay is configured, and
+// MailEnabled tells the page whether to offer the field.
 type Notifier interface {
 	Validate(raw string) error
+	ValidateMail(raw string) error
+	MailEnabled() bool
 	Notify(ctx context.Context, id string, redeemedAt time.Time, target string)
 }
 
@@ -245,6 +249,11 @@ type storeRequest struct {
 	// id and the time and nothing else, when the secret is opened. The server
 	// stores it in plain text and so learns it.
 	NotifyURL string `json:"notifyUrl"`
+	// NotifyMail is optional and excludes NotifyURL: a plain address the
+	// server mails once, with the id and the time and nothing else, when the
+	// secret is opened. The server stores it in plain text and so learns it,
+	// and deletes it when the secret is opened or expires.
+	NotifyMail string `json:"notifyMail"`
 }
 
 type storeResponse struct {
@@ -258,9 +267,9 @@ func (h *Handler) store(w http.ResponseWriter, r *http.Request) error {
 	// request is never held in memory. The envelope limit covers the base64
 	// expansion of a ciphertext of exactly MaxBytes plus the JSON around it;
 	// the decoded length is checked exactly below.
-	// The target's room is twice its limit: JSON escapes some printable
-	// characters in it.
-	envelope := int64((h.cfg.MaxBytes+2)/3)*4 + jsonOverhead + 2*notify.MaxTargetBytes
+	// The targets' room is twice their limits: JSON escapes some printable
+	// characters in them.
+	envelope := int64((h.cfg.MaxBytes+2)/3)*4 + jsonOverhead + 2*notify.MaxTargetBytes + 2*notify.MaxMailBytes
 	var req storeRequest
 	if err := api.DecodeLimit(r, &req, envelope); err != nil {
 		return err
@@ -288,10 +297,9 @@ func (h *Handler) store(w http.ResponseWriter, r *http.Request) error {
 
 	// One fixed message for every refusal of a target: it never repeats the
 	// value, and it does not say which check failed.
-	if req.NotifyURL != "" {
-		if h.cfg.Notifier == nil || h.cfg.Notifier.Validate(req.NotifyURL) != nil {
-			return api.Invalid("notifyUrl must be an https URL on port 443 to a public host")
-		}
+	target, err := h.target(req)
+	if err != nil {
+		return err
 	}
 
 	id, err := NewID()
@@ -301,13 +309,13 @@ func (h *Handler) store(w http.ResponseWriter, r *http.Request) error {
 	// The target goes first, so a secret that can be taken always has its
 	// target in place, and it gets the secret's lifetime, so it never outlives
 	// it.
-	if req.NotifyURL != "" {
-		if err := h.cfg.Vault.PutTarget(r.Context(), id, req.NotifyURL, lifetime); err != nil {
+	if target != "" {
+		if err := h.cfg.Vault.PutTarget(r.Context(), id, target, lifetime); err != nil {
 			return api.Internal(fmt.Errorf("secrets: store target: %w", err))
 		}
 	}
 	if err := h.cfg.Vault.Put(r.Context(), id, ciphertext, lifetime); err != nil {
-		if req.NotifyURL != "" {
+		if target != "" {
 			// Best effort: without the secret the target is worthless, and it
 			// expires on its own at the latest.
 			h.dropTarget(r.Context(), id)
@@ -317,6 +325,29 @@ func (h *Handler) store(w http.ResponseWriter, r *http.Request) error {
 		return api.Internal(fmt.Errorf("secrets: store: %w", err))
 	}
 	return api.Write(w, http.StatusCreated, storeResponse{ID: id, ExpiresAt: h.cfg.Now().Add(lifetime).UTC()})
+}
+
+// target turns the optional notification fields of a store request into the
+// string kept in the store, or "" for none. A mail address is kept as a
+// "mailto:" target, a webhook URL as it is. Every refusal is one fixed
+// message per field: it never repeats the value and it does not say which
+// check failed, nor whether the mail is turned on.
+func (h *Handler) target(req storeRequest) (string, error) {
+	switch {
+	case req.NotifyURL != "" && req.NotifyMail != "":
+		return "", api.Invalid("notifyUrl and notifyMail cannot be used together")
+	case req.NotifyURL != "":
+		if h.cfg.Notifier == nil || h.cfg.Notifier.Validate(req.NotifyURL) != nil {
+			return "", api.Invalid("notifyUrl must be an https URL on port 443 to a public host")
+		}
+		return req.NotifyURL, nil
+	case req.NotifyMail != "":
+		if h.cfg.Notifier == nil || h.cfg.Notifier.ValidateMail(req.NotifyMail) != nil {
+			return "", api.Invalid("notifyMail must be a plain address like name@example.org")
+		}
+		return notify.MailTarget(req.NotifyMail), nil
+	}
+	return "", nil
 }
 
 // check answers whether the secret is still there. It never takes it, and
@@ -390,6 +421,9 @@ type configResponse struct {
 	// accepts.
 	MaxCiphertextBytes int            `json:"maxCiphertextBytes"`
 	Lifetime           lifetimeLimits `json:"lifetime"`
+	// NotifyMail tells the page whether the server can send the redeem mail,
+	// so it shows the field only then.
+	NotifyMail bool `json:"notifyMail"`
 }
 
 type lifetimeLimits struct {
@@ -401,6 +435,7 @@ type lifetimeLimits struct {
 // config reports what the page has to enforce before it sends anything.
 func (h *Handler) config(w http.ResponseWriter, _ *http.Request) error {
 	return api.Write(w, http.StatusOK, configResponse{
+		NotifyMail:         h.cfg.Notifier != nil && h.cfg.Notifier.MailEnabled(),
 		MaxCiphertextBytes: h.cfg.MaxBytes,
 		Lifetime: lifetimeLimits{
 			MinSeconds:     int64(h.cfg.LifetimeMin / time.Second),

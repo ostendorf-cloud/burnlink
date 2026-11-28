@@ -48,9 +48,22 @@ describe('SecurityView', () => {
     expect(notification).toHaveTextContent(/never the secret/i)
     expect(notification).toHaveTextContent(/port 443/i)
     expect(notification).toHaveTextContent(/a notification can be lost/i)
-    expect(screen.getByTestId('status')).toHaveTextContent(
-      /notification by mail does not exist yet/i,
-    )
+    expect(screen.getByTestId('status')).toHaveTextContent(/a webhook, or a mail/i)
+    expect(screen.getByTestId('status')).not.toHaveTextContent(/does not exist yet/i)
+  })
+
+  it('says what a notification mail holds, who sees it and that the address is deleted', () => {
+    render(SecurityView)
+
+    const mail = screen.getByTestId('notification-mail')
+    expect(mail).toHaveTextContent(/in plain text/i)
+    expect(mail).toHaveTextContent(/deletes it when the link is opened/i)
+    expect(mail).toHaveTextContent(/never writes it to a log/i)
+    expect(mail).toHaveTextContent(/encrypted connection only/i)
+    expect(mail).toHaveTextContent(/never the secret, the link, or anything about who opened it/i)
+    expect(mail).toHaveTextContent(/the relay and your mail provider see the address/i)
+    expect(mail).toHaveTextContent(/a mail can be lost/i)
+    expect(mail).toHaveTextContent(/enter only your own address/i)
   })
 
   it('names the key fragment and the one time read', () => {

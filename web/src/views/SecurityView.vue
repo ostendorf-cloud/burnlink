@@ -31,8 +31,9 @@ const iterations = PBKDF2_ITERATIONS.toLocaleString('en-US').replace(/,/g, ' ')
           exist either.
         </p>
         <p>
-          A notification when a link was opened runs as an option: a webhook. A notification by mail
-          does not exist yet.
+          A notification when a link was opened runs as an option: a webhook, or a mail. The mail
+          works only where the operator of the server has set up a mail relay, and the page then
+          shows its field. Without a relay the field is not there.
         </p>
       </div>
     </GovueCard>
@@ -59,6 +60,16 @@ const iterations = PBKDF2_ITERATIONS.toLocaleString('en-US').replace(/,/g, ' ')
             443, that points to a private or internal network, or that redirects elsewhere. It tries
             three times at most and gives up quietly: a notification can be lost. The address
             belongs to a third party's service if you chose one, and that service sees the request.
+          </dd>
+          <dd class="text-base text-text-muted" data-testid="notification-mail">
+            A mail address works the same way, where the operator offers it. The server stores the
+            address in plain text until the link is opened or expires, deletes it when the link is
+            opened, and never writes it to a log. When the link is opened it sends one fixed mail
+            through the operator's mail relay, over an encrypted connection only. The mail holds the
+            id of the link and the time, never the secret, the link, or anything about who opened
+            it. The relay and your mail provider see the address and that mail. The server caps how
+            many mails it sends to one address and in total per hour, and tries three times at most:
+            a mail can be lost. Enter only your own address.
           </dd>
         </div>
         <div class="flex flex-col gap-1">

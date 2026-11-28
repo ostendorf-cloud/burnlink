@@ -15,7 +15,8 @@ The global baseline already applies here and is not repeated below.
 - `internal/config` loads and validates this service's own environment once, aggregated into
   one error. The store's address (`STORE_ADDR`, required), `STORE_TLS` and its two credentials,
   `STORE_USERNAME` and `STORE_PASSWORD`, each with a `_FILE` twin, are in `config.Store`, which
-  never prints a credential.
+  never prints a credential. `config.Mail` (`MAIL_*`) is the same for the mail relay: off unless
+  `MAIL_SMTP_ADDR` is set, and any other `MAIL_*` without it is a startup error.
 - `internal/depsync` checks that `go.mod` and `web/package.json` pin the same govue version, and
   that `web/pnpm-lock.yaml` still resolves govue's Vue package to its `/web` subdirectory. Ported
   from ostendorf.tech's own package of the same name, which this one is a close copy of: the
@@ -25,7 +26,8 @@ The global baseline already applies here and is not repeated below.
   an in-process implementation for tests only, never wired into `cmd/burnlink`.
   `store.Secrets` (`Put`, `Take`, `Exists`, `PutTarget`, `TakeTarget`, `Ping`) is the one time
   secret API over a `store.Backend`. `Exists` is a plain `GET`, which leaves the TTL alone.
-  `PutTarget` and `TakeTarget` keep a webhook target under `notify:<id>` with the secret's TTL.
+  `PutTarget` and `TakeTarget` keep a webhook URL or a `mailto:` address under `notify:<id>` with
+  the secret's TTL.
   It has two sentinels:
   `ErrExists`, and `ErrNotFound` for expired, taken and never existed alike.
   `internal/store/redisstore` is the production client (go-redis), wired into `cmd/burnlink`
@@ -44,6 +46,12 @@ The global baseline already applies here and is not repeated below.
   and never blocks or undoes a redemption. Retry: 3 attempts, 5 s each, 20 s total, backoff 1 s
   then 4 s, only 5xx, 429, 408 and transport errors retry, at most 32 in flight, response read
   to 4 KiB. No delivery guarantee. A change here changes `PrivacyText.vue` and `SecurityView.vue`.
+  The mail target (`notifyMail`, `mail*.go`, `smtp.go`, "Pickup notification by mail" in
+  `docs/concepts/mail-notification.md`) excludes the webhook and exists only with a relay. It has a
+  strict ASCII address grammar and a fixed message with the id and the time. It sends over TLS
+  only (STARTTLS or implicit) and has a budget of 3 per address and `MAIL_MAX_PER_HOUR` per pod,
+  kept in memory under an HMAC with a process key. A 5xx reply is final. The address, the host and
+  the id never reach a log or an error text, and a test pins that.
 - `internal/payload` is the Go side of the payload format, `internal/client` the HTTP client and
   link parser, `internal/cli` the `send` and `open` commands, `cmd/burnlink-cli` the binary.
   `internal/payload/format.json` is the one source of the format constants: `web/src/lib/crypto.ts`
@@ -138,9 +146,8 @@ task check
 The Go entry point, the embedded Vue build, health, readiness and metrics on govue's admin
 listener, the Helm chart, the container build, the store client and the five secret endpoints
 exist, and so does the page that encrypts in the browser, calls the endpoints and reveals a
-secret once. Left out, tracked as later milestones:
-
-- A pickup notification by mail. The webhook variant exists, see `internal/notify`.
+secret once. The pickup notification exists as a webhook and as a mail, see `internal/notify`. The
+mail needs a relay the operator sets up, and the Helm chart carries no mail settings yet.
 
 The request-link feature, the reverse direction where an owner publishes a link and a stranger
 seals a secret back to it, is implemented: the crypto, `internal/webapp/requestlink`'s four

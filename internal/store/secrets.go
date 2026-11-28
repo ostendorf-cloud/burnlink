@@ -125,8 +125,8 @@ func (s *Secrets) Exists(ctx context.Context, id string) (bool, error) {
 // bytes, and every secret stored before targets existed, stay as they are.
 const TargetKeyPrefix = "notify:"
 
-// PutTarget stores a pickup notification target, a webhook URL, under id for
-// ttl. Give it the lifetime of the secret it belongs to, and call it before
+// PutTarget stores a pickup notification target, a webhook URL or a
+// "mailto:" address, under id for ttl. Give it the lifetime of the secret it belongs to, and call it before
 // Put: the target then expires no later than the secret, and a secret that
 // can be taken always has its target in place. It returns ErrExists when the
 // id already holds a target.

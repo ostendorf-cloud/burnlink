@@ -26,8 +26,8 @@ import (
 const DefaultSiteURL = "https://burnlink.de"
 
 // Config is every setting this binary reads from the environment. The
-// store's credentials are its only secret-shaped fields, and each has a
-// _FILE twin; see Store.
+// store's and the mail relay's credentials are its only secret-shaped
+// fields, and each has a _FILE twin; see Store and Mail.
 type Config struct {
 	// Addr is the public HTTP listener's address.
 	Addr string
@@ -48,6 +48,9 @@ type Config struct {
 
 	// Store is the Redis-compatible store's address and credentials.
 	Store Store
+
+	// Mail is the relay of the optional redeem mail. Off unless configured.
+	Mail Mail
 
 	// Secrets are the size and lifetime limits of a stored secret.
 	Secrets Secrets
@@ -77,6 +80,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 	var problems []error
 	cfg.Store, problems = loadStore(l, problems)
+	cfg.Mail, problems = loadMail(l, problems)
 	cfg.Secrets, cfg.RateLimit, problems = loadSecrets(l, problems)
 	level, err := logging.Level(l.String("LOG_LEVEL", "info"))
 	if err != nil {

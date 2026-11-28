@@ -17,8 +17,8 @@ behind it.
 
 The server side and the page are implemented: the store client, the five API endpoints in
 `docs/concepts/burnlink.md`, the pages that share and reveal a secret, and `burnlink-cli`, which
-does the same from a terminal. The mail notification is still ahead. A webhook notification when
-a link is opened exists. See
+does the same from a terminal. A notification when a link is opened exists as a webhook, and as a
+mail where the operator sets up a relay. See
 `AGENTS.md`'s "Scope of this milestone" for what is built and what is not.
 
 ## Install
@@ -92,6 +92,11 @@ burnlink-cli open --out ./received/ 'https://burnlink.de/s/<id>#<key>'
 | `UMAMI_URL` | Base URL of the Umami instance that receives page views. Counting is off unless this and `UMAMI_WEBSITE_ID` are both set; one alone is a startup error | empty, off | no |
 | `UMAMI_WEBSITE_ID` | UUID of the website in Umami | empty, off | no |
 | `SITE_URL` | Public origin without a path, https unless localhost. Base of the sitemap, robots.txt and canonical links; its bare host is reported to Umami as the hostname of a view | `https://burnlink.de` | no |
+| `MAIL_SMTP_ADDR` | `host:port` of the mail relay for the redeem mail. The mail notification is off unless this is set. Any other `MAIL_*` setting without it is a startup error | empty, off | no |
+| `MAIL_FROM` | Plain sender address of the redeem mail. Required with `MAIL_SMTP_ADDR` | empty | with a relay |
+| `MAIL_SMTP_IMPLICIT_TLS` | `true` for TLS from the first byte (port 465). Otherwise the connection upgrades with STARTTLS and plain SMTP is refused | `false` | no |
+| `MAIL_SMTP_USERNAME`, `MAIL_SMTP_PASSWORD` | Relay login, both or neither. Each has a `_FILE` twin, and neither is ever printed | empty | no |
+| `MAIL_MAX_PER_HOUR` | Mails one pod sends per hour in total, 1 to 10000. One address gets at most 3 an hour | `60` | no |
 | `UMAMI_TIMEOUT` | Bound of one post to Umami, 1s to 30s | `5s` | no |
 | `UMAMI_QUEUE_SIZE` | Views that may wait to be sent, 1 to 10000. A full queue drops the view | `256` | no |
 

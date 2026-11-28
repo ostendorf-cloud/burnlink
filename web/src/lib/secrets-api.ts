@@ -12,6 +12,8 @@ import { decodeBase64, encodeBase64, type Bytes } from './crypto'
 export interface SecretConfig {
   maxCiphertextBytes: number
   lifetime: { minSeconds: number; maxSeconds: number; defaultSeconds: number }
+  /** True when the server has a mail relay, so a notifyMail address works. */
+  notifyMail: boolean
 }
 
 export interface StoredSecret {
@@ -28,19 +30,28 @@ export function getConfig(client: ApiClient): Promise<SecretConfig> {
  * storeSecret uploads a payload and returns the id the server chose. A
  * notifyUrl is the optional webhook the server calls once when the secret is
  * opened. It is the one plain text value besides the id that the server
- * stores and so learns, and it is sent only when the sender typed one.
+ * stores and so learns, and it is sent only when the sender typed one. A
+ * notifyMail is the optional address the server mails once instead. It is
+ * stored the same way and excludes the webhook.
  */
 export async function storeSecret(
   client: ApiClient,
   payload: Bytes,
   lifetimeSeconds?: number,
   notifyUrl?: string,
+  notifyMail?: string,
 ): Promise<StoredSecret> {
-  const body: { ciphertext: string; lifetimeSeconds?: number; notifyUrl?: string } = {
+  const body: {
+    ciphertext: string
+    lifetimeSeconds?: number
+    notifyUrl?: string
+    notifyMail?: string
+  } = {
     ciphertext: encodeBase64(payload),
   }
   if (lifetimeSeconds !== undefined) body.lifetimeSeconds = lifetimeSeconds
   if (notifyUrl) body.notifyUrl = notifyUrl
+  if (notifyMail) body.notifyMail = notifyMail
   const resp = await client.post<{ id: string; expiresAt: string }>('/secrets', body)
   return { id: resp.id, expiresAt: new Date(resp.expiresAt) }
 }
