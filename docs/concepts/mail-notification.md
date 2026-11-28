@@ -94,7 +94,8 @@ Budget:
 
 ## Open questions
 
-- Owner: is unrequested mail to a third party acceptable on burnlink.de, with a budget of 3 an hour per address? The feature is off until the operator configures it, so the answer can wait.
+- Owner: is unrequested mail to a third party acceptable on burnlink.de, with a budget of 3 an
+  hour per address? The feature is off until the operator configures it, so the answer can wait.
 - Owner: does the relay for burnlink.de exist, and which domain signs the mail with SPF and DKIM?
 - Owner: are 3 per address and 60 in total per hour per pod the right numbers?
 - Owner: should the Helm chart carry the mail settings, and in which Secret do the credentials live?
