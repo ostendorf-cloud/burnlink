@@ -5,9 +5,10 @@
 import { useLanguage } from '@ostendorf-cloud/govue'
 
 // The privacy text of burnlink, written from what the code and the repository
-// documents state: internal/store, internal/webapp/secrets,
-// internal/webapp/requestlink, docs/concepts/burnlink.md, the README section
-// "Page view counting" and the "What is counted" card of SecurityView.vue.
+// documents state: internal/store, internal/webapp/secrets, internal/notify,
+// internal/webapp/requestlink, docs/concepts/burnlink.md,
+// docs/concepts/mail-notification.md, the README section "Page view counting"
+// and the "What is counted" card of SecurityView.vue.
 // German and English say the same. A change to what the server stores, logs or
 // counts changes this text in the same commit.
 const { locale } = useLanguage()
@@ -58,6 +59,24 @@ const { locale } = useLanguage()
         des Öffnens, nie mit dem Geheimnis. Bei einem Fehler wiederholt er sie höchstens zweimal.
         Die Adresse wird nicht protokolliert. Der Empfänger der Anfrage ist der Betreiber des vom
         Absender gewählten Dienstes.
+      </li>
+      <li>
+        Nur wenn der Betreiber einen Mailserver eingerichtet hat und der Absender eine
+        Benachrichtigung per E-Mail wünscht: die von ihm eingegebene E-Mail-Adresse, im Klartext,
+        unter derselben Kennung und mit derselben Lebensdauer wie das Geheimnis. Der Server kann
+        diese Adresse lesen. Sie ist personenbezogen, und es kann die Adresse einer anderen Person
+        als des Absenders sein. Sie wird beim ersten Öffnen gelöscht, spätestens mit dem Ablauf.
+        Beim ersten Öffnen sendet der Server genau eine E-Mail mit festem Text an diese Adresse. Sie
+        nennt die Kennung des Links und den Zeitpunkt des Öffnens, nie das Geheimnis, nie den Link
+        und nichts über die Person, die es geöffnet hat. Bei einem Fehler wiederholt der Server den
+        Versand höchstens zweimal. Die Mail läuft über den Mailserver des Betreibers, ausschließlich
+        über eine verschlüsselte Verbindung. Dieser Mailserver und der Anbieter des Postfachs sehen
+        die Adresse und die Mail. Die Adresse wird nicht protokolliert. Um den Versand zu begrenzen
+        (höchstens drei Mails je Adresse und eine Höchstzahl je Stunde), zählt der Server im
+        Arbeitsspeicher, nie auf der Platte, wie viele Mails eine Adresse in der laufenden Stunde
+        erhielt. Er zählt unter einem Hashwert mit einem Schlüssel, der nur im laufenden Prozess
+        existiert. Die Adresse steht dort nicht. Die Zähler enden nach höchstens einer Stunde oder
+        mit dem Neustart des Servers.
       </li>
     </ul>
 
@@ -195,6 +214,22 @@ const { locale } = useLanguage()
         request to that address, with the id of the link and the time it was opened, never the
         secret. On a failure it repeats the request at most twice. The address is not logged. The
         recipient of the request is the operator of the service the sender chose.
+      </li>
+      <li>
+        Only if the operator has set up a mail server and the sender asks for a notification by
+        mail: the e-mail address the sender entered, in plain text, under the same id and with the
+        same lifetime as the secret. The server can read this address. It is personal data, and it
+        may be the address of someone other than the sender. It is deleted when the secret is first
+        opened, and at the latest when it expires. When the secret is first opened, the server sends
+        exactly one mail with fixed text to that address. It names the id of the link and the time
+        it was opened, never the secret, never the link and nothing about the person who opened it.
+        On a failure the server repeats the send at most twice. The mail goes through the operator's
+        mail server, only over an encrypted connection. That mail server and the provider of the
+        mailbox see the address and the mail. The address is not logged. To limit sending (at most
+        three mails per address and a maximum per hour), the server counts in working memory, never
+        on disk, how many mails an address got in the current hour. It counts under a hash value
+        with a key that exists only in the running process. The address is not in it. The counts end
+        after one hour at most, or when the server restarts.
       </li>
     </ul>
 

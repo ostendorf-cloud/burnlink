@@ -43,3 +43,16 @@ test('storeSecret sends the webhook address as notifyUrl', async () => {
   })
   expect(stored).toEqual({ id: 'abc', expiresAt: new Date('2026-02-01T00:00:00Z') })
 })
+
+test('storeSecret sends the mail address as notifyMail and nothing when it is empty', async () => {
+  const client = fakeClient()
+
+  await storeSecret(client, payload, undefined, '', 'anna@example.org')
+  await storeSecret(client, payload, undefined, '', '')
+
+  expect(client.post).toHaveBeenNthCalledWith(1, '/secrets', {
+    ciphertext: encodeBase64(payload),
+    notifyMail: 'anna@example.org',
+  })
+  expect(client.post).toHaveBeenNthCalledWith(2, '/secrets', { ciphertext: encodeBase64(payload) })
+})

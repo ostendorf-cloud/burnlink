@@ -26,13 +26,14 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const passphrase = ref('')
 const lifetime = ref('')
 const notifyUrl = ref('')
+const notifyMail = ref('')
 const sending = ref(false)
 const errorMessage = ref('')
 const link = ref<{
   url: string
   expiresAt: Date
   protectedByPassphrase: boolean
-  notified: boolean
+  notified: '' | 'webhook' | 'mail'
 } | null>(null)
 const copied = ref(false)
 const linkRegion = ref<HTMLElement | null>(null)
@@ -88,6 +89,9 @@ function messageFor(err: unknown): string {
   if (isApiError(err)) {
     if (err.status === 413) return 'This secret is too large to send.'
     if (err.status === 429) return 'Too many requests. Please wait a moment and try again.'
+    if (err.status === 400 && notifyMail.value.trim() !== '') {
+      return 'The mail address was not accepted. Use a plain address like name@example.org, or leave it empty.'
+    }
     if (err.status === 400 && notifyUrl.value.trim() !== '') {
       return 'The notification address was not accepted. Use a public https address on port 443, or leave it empty.'
     }
@@ -101,6 +105,10 @@ async function send() {
   copied.value = false
   if (!file.value && text.value === '') {
     errorMessage.value = 'Enter a secret text or attach a file first.'
+    return
+  }
+  if (notifyUrl.value.trim() !== '' && notifyMail.value.trim() !== '') {
+    errorMessage.value = 'Choose either a webhook or a mail address for the notification, not both.'
     return
   }
   // The ciphertext is never smaller than the file: refuse before reading it.
@@ -127,14 +135,22 @@ async function send() {
       return
     }
     const seconds = lifetime.value ? Number(lifetime.value) : undefined
-    const stored = await storeSecret(apiClient, payload, seconds, notifyUrl.value.trim())
+    const stored = await storeSecret(
+      apiClient,
+      payload,
+      seconds,
+      notifyUrl.value.trim(),
+      notifyMail.value.trim(),
+    )
     link.value = {
       url: secretURL(window.location.origin, stored.id, linkKey),
       expiresAt: stored.expiresAt,
       protectedByPassphrase: passphrase.value.length > 0,
-      notified: notifyUrl.value.trim() !== '',
+      notified:
+        notifyMail.value.trim() !== '' ? 'mail' : notifyUrl.value.trim() !== '' ? 'webhook' : '',
     }
     notifyUrl.value = ''
+    notifyMail.value = ''
     // Nothing of the secret stays in the form once the link exists. The file
     // input is reset too, or it would keep the file and its name, and
     // picking the same file again would fire no change event.
@@ -211,6 +227,18 @@ async function copy() {
       >
         <GovueInput v-model="notifyUrl" type="url" autocomplete="off" placeholder="https://" />
       </GovueField>
+      <GovueField
+        v-if="config?.notifyMail"
+        label="Or mail me when it is opened (optional address)"
+        hint="Enter your own address. The server stores it until the link is opened or expires, and so learns it. When the link is opened, it sends you one short mail with the link's id and the time, never the secret, and then deletes the address. Delivery is tried a few times and is not guaranteed. Use either this or the webhook."
+      >
+        <GovueInput
+          v-model="notifyMail"
+          type="email"
+          autocomplete="off"
+          placeholder="name@example.org"
+        />
+      </GovueField>
 
       <GovueButton variant="primary" type="submit" :loading="sending">Create link</GovueButton>
     </form>
@@ -223,8 +251,11 @@ async function copy() {
       <p v-if="link.protectedByPassphrase" class="text-text-muted">
         The recipient also needs the passphrase. Send it through a different channel.
       </p>
-      <p v-if="link.notified" class="text-text-muted">
+      <p v-if="link.notified === 'webhook'" class="text-text-muted">
         The server will call your webhook once when the link is opened, if it can.
+      </p>
+      <p v-if="link.notified === 'mail'" class="text-text-muted">
+        The server will mail you once when the link is opened, if it can.
       </p>
       <GovueInput :model-value="link.url" readonly aria-label="Secret link" />
       <GovueButton variant="secondary" @click="copy">{{
