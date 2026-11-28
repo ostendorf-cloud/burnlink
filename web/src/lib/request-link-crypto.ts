@@ -134,13 +134,7 @@ export interface OwnerKeyPair {
 export async function generateOwnerKeyPair(): Promise<OwnerKeyPair> {
   await assertX25519Supported()
 
-  // TypeScript's DOM typings do not know X25519 generates a pair the way
-  // they know Ed25519 does, so generateKey's return type here falls back
-  // to the generic CryptoKeyPair | CryptoKey overload; the cast reflects
-  // what Web Crypto actually returns for an asymmetric algorithm.
-  const extractablePair = (await subtle.generateKey({ name: 'X25519' }, true, [
-    'deriveBits',
-  ])) as CryptoKeyPair
+  const extractablePair = await subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])
   const publicKeyRaw = new Uint8Array(await subtle.exportKey('raw', extractablePair.publicKey))
 
   const pkcs8 = new Uint8Array(await subtle.exportKey('pkcs8', extractablePair.privateKey))
@@ -310,9 +304,7 @@ export async function sealSubmission(
   // private half is used once, right below, and then never touched again:
   // this function returns nothing that could call deriveBits with it a
   // second time.
-  const ephemeral = (await subtle.generateKey({ name: 'X25519' }, true, [
-    'deriveBits',
-  ])) as CryptoKeyPair
+  const ephemeral = await subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])
   const ephemeralPublicKeyRaw = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey))
 
   const sharedSecret = new Uint8Array(
