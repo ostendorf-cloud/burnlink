@@ -37,7 +37,10 @@ Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" 
 - Transport: SMTP through the standard library, to a relay the operator names. No new dependency.
 - The operator sets `MAIL_SMTP_ADDR` and `MAIL_FROM`. Without `MAIL_SMTP_ADDR` the feature is off.
 - Credentials come from `MAIL_SMTP_USERNAME` and `MAIL_SMTP_PASSWORD`, each with a `_FILE` twin.
-- The connection needs TLS: STARTTLS by default, or implicit TLS on request. Plain SMTP is refused.
+- The connection needs TLS: STARTTLS by default, or implicit TLS with `MAIL_SMTP_IMPLICIT_TLS`.
+  Plain SMTP is refused.
+- `MAIL_MAX_PER_HOUR` sets the total budget per pod, 60 by default. A `MAIL_*` setting without
+  `MAIL_SMTP_ADDR`, or a relay without `MAIL_FROM`, is a startup error.
 - The relay is chosen by the operator, so it is trusted and needs no address guard.
 - `GET /api/v1/config` reports `notifyMail`, so the page shows the field only when mail is on.
 - `POST /api/v1/secrets` takes `notifyMail` next to `notifyUrl`. Both together are refused.
