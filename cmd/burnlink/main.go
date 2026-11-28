@@ -196,6 +196,7 @@ func newNotifier(logger *slog.Logger, cfg config.Config) (*notify.Notifier, erro
 	if cfg.Mail.Enabled() {
 		sender, err := notify.NewSMTP(notify.SMTPConfig{
 			Addr:        cfg.Mail.SMTPAddr,
+			From:        cfg.Mail.From,
 			ImplicitTLS: cfg.Mail.ImplicitTLS,
 			Username:    cfg.Mail.Username,
 			Password:    cfg.Mail.Password,

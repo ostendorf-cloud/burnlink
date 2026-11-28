@@ -26,6 +26,10 @@ type MailSender interface {
 type SMTPConfig struct {
 	// Addr is the relay's host:port.
 	Addr string
+	// From is the sender address of every mail. Its domain is the name the
+	// client greets the relay with, in place of net/smtp's "localhost".
+	// NewSMTP refuses an address ValidateMail refuses.
+	From string
 	// ImplicitTLS connects with TLS from the first byte, as on port 465.
 	// Otherwise the connection starts in clear text and must upgrade through
 	// STARTTLS before anything else is sent.
@@ -41,8 +45,9 @@ type SMTPConfig struct {
 
 // SMTPSender sends through an SMTP relay over TLS. Build it with NewSMTP.
 type SMTPSender struct {
-	cfg  SMTPConfig
-	host string
+	cfg   SMTPConfig
+	host  string
+	hello string // domain of cfg.From, sent with EHLO
 }
 
 // NewSMTP returns a sender for cfg.
@@ -51,7 +56,12 @@ func NewSMTP(cfg SMTPConfig) (*SMTPSender, error) {
 	if err != nil || host == "" {
 		return nil, errors.New("notify: smtp address must be host:port")
 	}
-	return &SMTPSender{cfg: cfg, host: host}, nil
+	// The same check MAIL_FROM passes at startup. The error carries no part of
+	// the address.
+	if err := ValidateMail(cfg.From); err != nil {
+		return nil, fmt.Errorf("notify: smtp sender: %w", err)
+	}
+	return &SMTPSender{cfg: cfg, host: host, hello: domainOf(cfg.From)}, nil
 }
 
 func (s *SMTPSender) tlsConfig() *tls.Config {
@@ -91,6 +101,12 @@ func (s *SMTPSender) Send(ctx context.Context, from, to string, msg []byte) erro
 		return fmt.Errorf("notify: smtp greeting: %w", err)
 	}
 	defer func() { _ = c.Close() }() // the transaction's result is already decided
+
+	// Greet with the sender's domain, before STARTTLS. Without this net/smtp
+	// says "EHLO localhost", which a strict relay can refuse.
+	if err := c.Hello(s.hello); err != nil {
+		return fmt.Errorf("notify: smtp hello: %w", err)
+	}
 
 	if !s.cfg.ImplicitTLS {
 		if ok, _ := c.Extension("STARTTLS"); !ok {

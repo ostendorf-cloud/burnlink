@@ -37,6 +37,7 @@ type smtpServer struct {
 
 	mu       sync.Mutex
 	commands []string
+	lines    []string // the full command lines, in order
 	data     string
 }
 
@@ -92,10 +93,17 @@ func newSMTPServer(t *testing.T, starttls, implicit bool) *smtpServer {
 	return s
 }
 
-func (s *smtpServer) record(cmd string) {
+func (s *smtpServer) record(cmd, line string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.commands = append(s.commands, cmd)
+	s.lines = append(s.lines, line)
+}
+
+func (s *smtpServer) seenLines() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.lines...)
 }
 
 func (s *smtpServer) seen() []string {
@@ -127,7 +135,7 @@ func (s *smtpServer) serve(conn net.Conn) {
 		}
 		verb, _, _ := strings.Cut(line, " ")
 		verb = strings.ToUpper(verb)
-		s.record(verb)
+		s.record(verb, line)
 		switch verb {
 		case "EHLO":
 			say("250-localhost")
@@ -179,6 +187,7 @@ func (s *smtpServer) sender(t *testing.T, implicit bool, user string) *SMTPSende
 	t.Helper()
 	snd, err := NewSMTP(SMTPConfig{
 		Addr:        s.addr,
+		From:        testFrom,
 		ImplicitTLS: implicit,
 		Username:    user,
 		Password:    "relay-pass",
@@ -246,7 +255,7 @@ func TestSMTPSenderChecksTheCertificate(t *testing.T) {
 	t.Parallel()
 
 	srv := newSMTPServer(t, true, false)
-	snd, err := NewSMTP(SMTPConfig{Addr: srv.addr}) // system roots, the test certificate is not in them
+	snd, err := NewSMTP(SMTPConfig{Addr: srv.addr, From: testFrom}) // system roots, the test certificate is not in them
 	if err != nil {
 		t.Fatalf("NewSMTP() error = %v", err)
 	}
@@ -278,7 +287,7 @@ func TestSMTPSenderBadCredentials(t *testing.T) {
 
 	srv := newSMTPServer(t, true, false)
 	snd, err := NewSMTP(SMTPConfig{
-		Addr: srv.addr, Username: "relay-user", Password: "wrong",
+		Addr: srv.addr, From: testFrom, Username: "relay-user", Password: "wrong",
 		TLS: &tls.Config{RootCAs: srv.pool, ServerName: "localhost", MinVersion: tls.VersionTLS12},
 	})
 	if err != nil {
@@ -306,7 +315,7 @@ func TestSMTPSenderStopsWithTheContext(t *testing.T) {
 			t.Cleanup(func() { _ = conn.Close() })
 		}
 	}()
-	snd, err := NewSMTP(SMTPConfig{Addr: ln.Addr().String()})
+	snd, err := NewSMTP(SMTPConfig{Addr: ln.Addr().String(), From: testFrom})
 	if err != nil {
 		t.Fatalf("NewSMTP() error = %v", err)
 	}
@@ -325,12 +334,74 @@ func TestNewSMTPAddress(t *testing.T) {
 	t.Parallel()
 
 	for _, addr := range []string{"", "smtp.example.org", ":587"} {
-		if _, err := NewSMTP(SMTPConfig{Addr: addr}); err == nil {
+		if _, err := NewSMTP(SMTPConfig{Addr: addr, From: testFrom}); err == nil {
 			t.Errorf("NewSMTP(%q) accepted an address without host and port", addr)
 		}
 	}
-	if _, err := NewSMTP(SMTPConfig{Addr: "smtp.example.org:587"}); err != nil {
+	if _, err := NewSMTP(SMTPConfig{Addr: "smtp.example.org:587", From: testFrom}); err != nil {
 		t.Errorf("NewSMTP(valid) error = %v", err)
+	}
+}
+
+func TestNewSMTPSender(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		from string
+	}{
+		{name: "empty", from: ""},
+		{name: "no domain", from: "noreply"},
+		{name: "single label domain", from: "noreply@localhost"},
+		{name: "display name", from: "Burnlink <noreply@burnlink.example>"},
+		{name: "line break", from: "noreply@burnlink.example\r\nRCPT TO:<x@example.org>"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := NewSMTP(SMTPConfig{Addr: "smtp.example.org:587", From: tc.from})
+			if !errors.Is(err, ErrInvalidMail) {
+				t.Errorf("NewSMTP() error = %v, want ErrInvalidMail", err)
+			}
+		})
+	}
+}
+
+func TestSMTPSenderGreetsWithTheSenderDomain(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		starttls bool
+		implicit bool
+	}{
+		{name: "starttls", starttls: true},
+		{name: "implicit tls", implicit: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := newSMTPServer(t, tc.starttls, tc.implicit)
+			if err := sendTestMail(t, srv.sender(t, tc.implicit, "")); err != nil {
+				t.Fatalf("Send() error = %v", err)
+			}
+			lines := srv.seenLines()
+			if len(lines) == 0 || lines[0] != "EHLO "+domainOf(testFrom) {
+				t.Fatalf("first command = %v, want EHLO %s", lines, domainOf(testFrom))
+			}
+			for i, l := range lines {
+				verb, _, _ := strings.Cut(l, " ")
+				if verb == "EHLO" && l != "EHLO "+domainOf(testFrom) {
+					t.Errorf("command %d = %q, want EHLO %s", i, l, domainOf(testFrom))
+				}
+			}
+			if tc.starttls {
+				verbs := srv.seen()
+				if i := slices.Index(verbs, "STARTTLS"); i < 1 || verbs[0] != "EHLO" {
+					t.Errorf("commands = %v, want EHLO before STARTTLS", verbs)
+				}
+			}
+		})
 	}
 }
 
