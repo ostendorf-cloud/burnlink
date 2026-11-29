@@ -82,7 +82,9 @@ describe('legal pages', () => {
         /nie das Geheimnis, nie den Link und nichts über die Person/,
         /ausschließlich über eine verschlüsselte Verbindung/,
         /Die Adresse wird nicht protokolliert/,
-        /im Arbeitsspeicher, nie auf der Platte/,
+        /im Datenspeicher des Dienstes \(Redis oder Valkey\)/,
+        /Hashwert mit einem geheimen Schlüssel des Betreibers/,
+        /Zähler werden nach höchstens einer Stunde gelöscht/,
       ],
     ],
     [
@@ -94,7 +96,9 @@ describe('legal pages', () => {
         /never the secret, never the link and nothing about the person who opened it/,
         /only over an encrypted connection/,
         /The address is not logged/,
-        /in working memory, never on disk/,
+        /in the service's data store \(Redis or Valkey\)/,
+        /hash value with a secret key held by the operator/,
+        /counts are deleted after one hour at most/,
       ],
     ],
   ] as const)('the %s privacy text states what a notification mail stores', (locale, facts) => {

@@ -9,7 +9,8 @@
 // that: see Validate for the checks at store time and guardControl for the
 // check at connect time, and the constants below for the bounds. A mail goes
 // to a relay the operator chose, but to an address a stranger typed, so it is
-// bounded by ValidateMail and a budget instead, see mailBudget. A
+// bounded by ValidateMail and a budget shared by all pods instead, see
+// MailBudget. A
 // notification is best effort. It never blocks and never reverses the
 // redemption that triggers it.
 package notify
@@ -69,9 +70,9 @@ type Mail struct {
 	From string
 	// Site is the host name the mail names as the place the link was made.
 	Site string
-	// MaxPerHour caps the mails of one notifier in a period of an hour. Zero
-	// means DefaultMailsPerHour.
-	MaxPerHour int
+	// Budget bounds the mails of the whole application. Without one no mail
+	// is sent: the budget cannot be checked, so it is not open.
+	Budget *MailBudget
 }
 
 // Config is what New needs.
@@ -100,7 +101,6 @@ type Notifier struct {
 	slots  chan struct{}
 	now    func() time.Time
 	mail   *Mail
-	budget *mailBudget
 
 	mu     sync.Mutex
 	closed bool
@@ -137,19 +137,10 @@ func New(cfg Config) *Notifier {
 	if now == nil {
 		now = time.Now
 	}
-	var budget *mailBudget
-	if cfg.Mail != nil {
-		perHour := cfg.Mail.MaxPerHour
-		if perHour <= 0 {
-			perHour = DefaultMailsPerHour
-		}
-		budget = newMailBudget(perHour, now)
-	}
 	return &Notifier{
-		now:    now,
-		mail:   cfg.Mail,
-		budget: budget,
-		log:    logger,
+		now:  now,
+		mail: cfg.Mail,
+		log:  logger,
 		client: &http.Client{
 			Transport: rt,
 			Timeout:   attemptTimeout,
@@ -278,7 +269,11 @@ func (n *Notifier) deliverMail(ctx context.Context, addr string, body Body) erro
 	if err := ValidateMail(addr); err != nil {
 		return fmt.Errorf("%w: %w", errPermanent, err)
 	}
-	if !n.budget.allow(addr) {
+	ok, err := n.mail.Budget.allow(ctx, addr)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errPermanent, err)
+	}
+	if !ok {
 		return fmt.Errorf("%w: %w", errPermanent, errMailBudget)
 	}
 	msg := buildMessage(n.mail.From, addr, n.mail.Site, body.ID, body.RedeemedAt, n.now())
@@ -362,6 +357,9 @@ var (
 	errStatus      = errors.New("notify: unexpected status")
 	errMailBudget  = errors.New("notify: mail budget used up")
 	errMailRefused = errors.New("notify: mail refused")
+	// errBudgetUnavailable means the budget could not be checked, because the
+	// counter store failed or no budget is set. The mail is not sent.
+	errBudgetUnavailable = errors.New("notify: mail budget unavailable")
 )
 
 // reason names a failure for the log in a fixed vocabulary.
@@ -377,6 +375,8 @@ func reason(err error) string {
 		return "mail not enabled"
 	case errors.Is(err, errMailBudget):
 		return "mail budget used up"
+	case errors.Is(err, errBudgetUnavailable):
+		return "mail budget unavailable"
 	case errors.Is(err, ErrNoTLS):
 		return "relay offers no tls"
 	case errors.Is(err, errMailRefused):

@@ -72,11 +72,12 @@ const { locale } = useLanguage()
         Versand höchstens zweimal. Die Mail läuft über den Mailserver des Betreibers, ausschließlich
         über eine verschlüsselte Verbindung. Dieser Mailserver und der Anbieter des Postfachs sehen
         die Adresse und die Mail. Die Adresse wird nicht protokolliert. Um den Versand zu begrenzen
-        (höchstens drei Mails je Adresse und eine Höchstzahl je Stunde), zählt der Server im
-        Arbeitsspeicher, nie auf der Platte, wie viele Mails eine Adresse in der laufenden Stunde
-        erhielt. Er zählt unter einem Hashwert mit einem Schlüssel, der nur im laufenden Prozess
-        existiert. Die Adresse steht dort nicht. Die Zähler enden nach höchstens einer Stunde oder
-        mit dem Neustart des Servers.
+        (höchstens drei Mails je Adresse und eine Höchstzahl je Stunde für den gesamten Dienst),
+        zählt der Server im Datenspeicher des Dienstes (Redis oder Valkey), wie viele Mails eine
+        Adresse in der laufenden Stunde erhielt. Er zählt unter einem Hashwert mit einem geheimen
+        Schlüssel des Betreibers. Die Adresse steht dort nicht. Die Zähler werden nach höchstens
+        einer Stunde gelöscht. Ist der Datenspeicher für die Zähler nicht erreichbar, sendet der
+        Server keine Mail.
       </li>
     </ul>
 
@@ -226,10 +227,11 @@ const { locale } = useLanguage()
         On a failure the server repeats the send at most twice. The mail goes through the operator's
         mail server, only over an encrypted connection. That mail server and the provider of the
         mailbox see the address and the mail. The address is not logged. To limit sending (at most
-        three mails per address and a maximum per hour), the server counts in working memory, never
-        on disk, how many mails an address got in the current hour. It counts under a hash value
-        with a key that exists only in the running process. The address is not in it. The counts end
-        after one hour at most, or when the server restarts.
+        three mails per address and a maximum per hour for the whole service), the server counts in
+        the service's data store (Redis or Valkey) how many mails an address got in the current
+        hour. It counts under a hash value with a secret key held by the operator. The address is
+        not in it. The counts are deleted after one hour at most. If the data store cannot be
+        reached for the counts, the server sends no mail.
       </li>
     </ul>
 

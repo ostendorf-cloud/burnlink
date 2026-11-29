@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/burnlink/internal/store/memstore"
 )
 
 // mailed is one message the fake sender received.
@@ -68,11 +70,36 @@ const (
 	testID   = "AbCdEfGhIjKlMnOpQrStUv"
 )
 
+// testBudgetKey is a fixed key for tests. It is not a secret.
+var testBudgetKey = [BudgetKeyBytes]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+
+// clockStore is a counter store over memstore whose clock is c, so the hour
+// of the budget moves with the test's clock.
+func clockStore(c *clock) *memstore.Store {
+	s := memstore.New()
+	s.Now = c.now
+	return s
+}
+
+func testBudget(t *testing.T, st BudgetStore, perHour int) *MailBudget {
+	t.Helper()
+	b, err := NewMailBudget(st, testBudgetKey, perHour)
+	if err != nil {
+		t.Fatalf("NewMailBudget() error = %v", err)
+	}
+	return b
+}
+
 func mailNotifier(t *testing.T, s MailSender, logs *bytes.Buffer, w *waits, c *clock) *Notifier {
+	t.Helper()
+	return mailNotifierOver(t, s, logs, w, c, clockStore(c), 0)
+}
+
+func mailNotifierOver(t *testing.T, s MailSender, logs *bytes.Buffer, w *waits, c *clock, st BudgetStore, perHour int) *Notifier {
 	t.Helper()
 	return New(Config{
 		Logger: newTestLogger(logs),
-		Mail:   &Mail{Sender: s, From: testFrom, Site: "burnlink.example"},
+		Mail:   &Mail{Sender: s, From: testFrom, Site: "burnlink.example", Budget: testBudget(t, st, perHour)},
 		Now:    c.now,
 		Sleep:  w.sleep,
 	})
@@ -213,97 +240,6 @@ func TestNotifierValidateMail(t *testing.T) {
 	}
 }
 
-func TestMailBudget(t *testing.T) {
-	t.Parallel()
-
-	t.Run("one address gets three mails an hour", func(t *testing.T) {
-		t.Parallel()
-		c := newClock()
-		b := newMailBudget(100, c.now)
-		for i := range perRecipientPerWindow {
-			if !b.allow(testAddr) {
-				t.Fatalf("mail %d refused, want allowed", i+1)
-			}
-		}
-		if b.allow(testAddr) {
-			t.Error("fourth mail to one address allowed")
-		}
-		if !b.allow("other@example.org") {
-			t.Error("a second address was refused because of the first")
-		}
-	})
-
-	t.Run("letter case does not buy another mail", func(t *testing.T) {
-		t.Parallel()
-		b := newMailBudget(100, newClock().now)
-		for range perRecipientPerWindow {
-			b.allow("Anna@Example.org")
-		}
-		if b.allow("aNNA@example.ORG") {
-			t.Error("a differently cased address got a fourth mail")
-		}
-	})
-
-	t.Run("all addresses share the cap", func(t *testing.T) {
-		t.Parallel()
-		b := newMailBudget(5, newClock().now)
-		for i := range 5 {
-			if !b.allow(fmt.Sprintf("user%d@example.org", i)) {
-				t.Fatalf("mail %d refused, want allowed", i+1)
-			}
-		}
-		if b.allow("user99@example.org") {
-			t.Error("mail beyond the cap allowed")
-		}
-	})
-
-	t.Run("a new hour starts again", func(t *testing.T) {
-		t.Parallel()
-		c := newClock()
-		b := newMailBudget(2, c.now)
-		b.allow("a@example.org")
-		b.allow("b@example.org")
-		if b.allow("c@example.org") {
-			t.Fatal("mail beyond the cap allowed")
-		}
-		c.advance(budgetWindow - time.Second)
-		if b.allow("c@example.org") {
-			t.Fatal("mail allowed before the hour ended")
-		}
-		c.advance(time.Second)
-		if !b.allow("c@example.org") {
-			t.Error("mail refused after the hour ended")
-		}
-	})
-
-	t.Run("the map stays bounded and holds no address", func(t *testing.T) {
-		t.Parallel()
-		b := newMailBudget(10, newClock().now)
-		for i := range 1000 {
-			b.allow(fmt.Sprintf("user%d@example.org", i))
-		}
-		if len(b.seen) > 10 {
-			t.Errorf("map holds %d entries, want at most 10", len(b.seen))
-		}
-		for k := range b.seen {
-			if bytes.Contains(k[:], []byte("example.org")) {
-				t.Error("a key holds the address")
-			}
-		}
-	})
-
-	t.Run("a refused mail does not use budget", func(t *testing.T) {
-		t.Parallel()
-		b := newMailBudget(100, newClock().now)
-		for range perRecipientPerWindow + 5 {
-			b.allow(testAddr)
-		}
-		if b.total != perRecipientPerWindow {
-			t.Errorf("total = %d, want %d", b.total, perRecipientPerWindow)
-		}
-	})
-}
-
 func TestMailBudgetStopsASender(t *testing.T) {
 	t.Parallel()
 
@@ -333,12 +269,8 @@ func TestMailCapFromConfig(t *testing.T) {
 	t.Parallel()
 
 	fs := &fakeSender{answers: []error{nil}}
-	var logs bytes.Buffer
-	n := New(Config{
-		Logger: newTestLogger(&logs),
-		Mail:   &Mail{Sender: fs, From: testFrom, Site: "burnlink.example", MaxPerHour: 1},
-		Now:    newClock().now,
-	})
+	c := newClock()
+	n := mailNotifierOver(t, fs, &bytes.Buffer{}, &waits{}, c, clockStore(c), 1)
 	for _, to := range []string{"one@example.org", "two@example.org"} {
 		n.Notify(t.Context(), testID, time.Now(), MailTarget(to))
 		waitIdle(t, n)
@@ -352,13 +284,16 @@ func TestMailRetryDoesNotDrawBudgetAgain(t *testing.T) {
 	t.Parallel()
 
 	fs := &fakeSender{answers: []error{&textproto.Error{Code: 451, Msg: "later"}, &textproto.Error{Code: 451, Msg: "later"}, nil}}
-	n := mailNotifier(t, fs, &bytes.Buffer{}, &waits{}, newClock())
+	c := newClock()
+	st := clockStore(c)
+	n := mailNotifierOver(t, fs, &bytes.Buffer{}, &waits{}, c, st, 0)
 	notifyAndWait(t, n, testAddr)
 	if got := len(fs.sent()); got != 3 {
 		t.Fatalf("sends = %d, want 3", got)
 	}
-	if n.budget.total != 1 {
-		t.Errorf("budget used = %d, want 1", n.budget.total)
+	// This call is the second draw on the total, so one mail was counted.
+	if used, err := st.Incr(t.Context(), totalBudgetKey, budgetWindow); err != nil || used != 2 {
+		t.Errorf("total after the retries = %d, %v, want 2, nil", used, err)
 	}
 }
 

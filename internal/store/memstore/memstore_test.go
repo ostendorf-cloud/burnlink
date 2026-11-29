@@ -156,6 +156,40 @@ func TestGetDelReportsFalseForAnExpiredValueAndStillRemovesIt(t *testing.T) {
 	}
 }
 
+func TestIncrCountsAndKeepsTheFirstLifetime(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(0, 0)
+	s := New()
+	s.Now = func() time.Time { return now }
+	ctx := context.Background()
+
+	for want := int64(1); want <= 3; want++ {
+		got, err := s.Incr(ctx, "c", time.Minute)
+		if err != nil || got != want {
+			t.Fatalf("Incr #%d = (%d, %v), want (%d, nil)", want, got, err, want)
+		}
+		// A later call must not push the end of the period out.
+		now = now.Add(15 * time.Second)
+	}
+
+	now = now.Add(15 * time.Second)
+	got, err := s.Incr(ctx, "c", time.Minute)
+	if err != nil || got != 1 {
+		t.Fatalf("Incr after the first lifetime = (%d, %v), want (1, nil): the period runs from the first call", got, err)
+	}
+}
+
+func TestIncrRejectsANonPositiveTTL(t *testing.T) {
+	t.Parallel()
+
+	for _, ttl := range []time.Duration{0, -time.Second} {
+		if n, err := New().Incr(context.Background(), "c", ttl); err == nil {
+			t.Errorf("Incr(ttl=%v) = (%d, nil), want an error", ttl, n)
+		}
+	}
+}
+
 func TestStoredValuesAreIndependentOfTheCallersSlice(t *testing.T) {
 	t.Parallel()
 
