@@ -234,7 +234,7 @@
     },
     "networkPolicy": {
       "type": "object",
-      "description": "Egress policy of the pod. On by default. The store, mail and Umami destinations are values: left empty, the rule opens only its port, to any destination. DNS has a default and must not be empty.",
+      "description": "Egress policy of the pod. On by default. The store, mail and Umami destinations are values: left empty, the rule opens only its port, to any destination. Port 443 is the exception: with webhook.allowPublic false, an empty destination on 443 fails the render. DNS has a default and must not be empty.",
       "properties": {
         "enabled": { "type": "boolean" },
         "dns": {

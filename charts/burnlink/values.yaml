@@ -205,7 +205,7 @@ config:
 # connection always uses TLS: STARTTLS by default, implicit TLS with
 # implicitTls. With networkPolicy.enabled, the pod may reach the relay only
 # on the port of smtpAddr, to any destination until networkPolicy.mail.to
-# narrows it.
+# narrows it. On port 443 that destination is required, see networkPolicy.
 mail:
   # host:port of the relay, fed into MAIL_SMTP_ADDR, for example
   # smtp.example.org:587.
@@ -262,7 +262,9 @@ existingSecret:
 # rules below. On by default. The chart cannot derive where the store, the
 # relay or Umami run from a host name, so each of their destinations is a
 # value. Left empty, the rule opens only the port, to any destination. Set
-# the destination to narrow it. A rule never restricts ingress: this chart
+# the destination to narrow it. An empty destination on port 443 is refused
+# while webhook.allowPublic is false, because it would let the pod reach every
+# host on the one port a webhook uses. A rule never restricts ingress: this chart
 # sets no ingress policy. The namespace's own default deny policy stays the
 # baseline, see the README.
 networkPolicy:

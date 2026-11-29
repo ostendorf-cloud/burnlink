@@ -106,7 +106,7 @@ tasks:
           --set mail.existingSecret.name=burnlink-mail \
           --set mail.existingSecret.usernameKey=username \
           --set mail.existingSecret.passwordKey=password \
-          --set config.umami.url=https://umami.example.com \
+          --set config.umami.url=https://umami.example.com:8443 \
           --set config.umami.websiteId=0f3a5b7c-1111-2222-3333-444455556666 \
           | kubeconform -strict -summary
 

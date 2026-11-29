@@ -131,10 +131,10 @@ this:
   The port is 443 for `https` and 80 for `http` when the URL names none.
 - Anything in `networkPolicy.extraEgress`.
 
-Everything else is denied, including the cloud metadata address and the Kubernetes API. The
-policy sets no ingress rule, so ingress stays as the cluster has it. Kubelet probes are not
-affected by an egress policy. A NetworkPolicy only acts where the cluster's network plugin
-enforces it.
+Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
+except on a port that a rule with an empty `to` opens, see below. The policy sets no ingress
+rule, so ingress stays as the cluster has it. Kubelet probes are not affected by an egress
+policy. A NetworkPolicy only acts where the cluster's network plugin enforces it.
 
 ### What is open by default
 
@@ -144,7 +144,13 @@ enforces it.
 - The store, relay and Umami rules open only their port. The chart cannot derive the pods or
   addresses behind a host name, so with `to` empty the rule matches every destination on that
   port. A default install therefore lets the pod reach TCP 6379, or whatever port
-  `config.store.addr` names, anywhere.
+  `config.store.addr` names, anywhere. That includes the metadata address and the Kubernetes API
+  when they listen on that port. Port 80 for an `http` Umami URL without a port is the common
+  case. Set `to` to close that.
+- Port 443 is the exception. The webhook uses only 443, so an empty `to` on 443 would cancel
+  `networkPolicy.webhook.allowPublic=false`. While that switch is false, the render fails when the
+  store, relay or Umami rule opens 443 with an empty `to`. The message names the value to set. Set
+  it, or turn `allowPublic` on.
 
 ### Narrowing a rule
 
@@ -169,14 +175,18 @@ egress policy cannot list it by name. The service has no switch to turn the webh
 accepts only `https` on port 443, and it refuses private, loopback, link local and other special
 addresses itself when it connects. The chart gives the operator one decision:
 
-- `networkPolicy.webhook.allowPublic` false, the default. The policy blocks every webhook call.
-  The service logs a failed delivery and drops the notification. Storing and redeeming a secret
-  is not affected. The mail notification is not affected either, it uses the relay rule.
+- `networkPolicy.webhook.allowPublic` false, the default. The policy blocks every webhook call,
+  because no rule opens TCP 443 to an unnamed destination: the render refuses that. A rule you add
+  in `networkPolicy.extraEgress` is not checked and can open it. The service logs a failed
+  delivery and drops the notification. Storing and redeeming a secret is not affected. The mail
+  notification is not affected either, it uses the relay rule.
 - `networkPolicy.webhook.allowPublic` true. The pod may open TCP 443 to every public address. The
   rule leaves out the same ranges the service refuses, so it cannot reach cluster or node
   addresses. It also cannot name a host, so a sender can make the pod send one fixed POST to any
   public host. This is the risk the service accepts for its own webhook. A cluster whose pod or
-  service CIDR lies in public address space is outside the excluded ranges.
+  service CIDR lies in public address space is outside the excluded ranges. With this switch on,
+  a store, relay or Umami rule on 443 may keep an empty `to`, and then opens 443 to every
+  destination, the excluded ranges included.
 
 Turn the switch on when the installation should deliver webhooks. With it off, a sender who adds
 a webhook URL gets a notification that never arrives. The page already says that delivery has no

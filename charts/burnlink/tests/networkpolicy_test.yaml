@@ -539,7 +539,7 @@ tests:
           key: hmac
       config:
         umami:
-          url: https://umami.example.com
+          url: https://umami.example.com:8443
           websiteId: 0f3a5b7c-1111-2222-3333-444455556666
     asserts:
       - lengthEqual:
@@ -561,6 +561,115 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: config.store.addr must end in :port so networkPolicy can open that port.
+
+  - it: fails when the store rule opens 443 to any destination and the webhook block is on
+    set:
+      config:
+        store:
+          addr: valkey:443
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.store.to must name the destination: its rule opens TCP 443, and with no
+            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.store.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: fails when the relay rule opens 443 to any destination and the webhook block is on
+    set:
+      mail:
+        smtpAddr: smtp.example.org:443
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.mail.to must name the destination: its rule opens TCP 443, and with no
+            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.mail.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: fails when an https Umami URL without a port opens 443 to any destination
+    set:
+      config:
+        umami:
+          url: https://umami.example.com
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.umami.to must name the destination: its rule opens TCP 443, and with no
+            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: fails when an Umami URL names port 443 and umami.to is empty
+    set:
+      config:
+        umami:
+          url: http://umami.example.com:443
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.umami.to must name the destination: its rule opens TCP 443, and with no
+            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: renders a port only rule on 443 once the destination is set
+    set:
+      config:
+        store:
+          addr: valkey:443
+      networkPolicy:
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app: valkey
+            ports:
+              - protocol: TCP
+                port: 443
+
+  - it: renders a port only rule on 443 when the public webhook switch is on
+    set:
+      config:
+        store:
+          addr: valkey:443
+      networkPolicy:
+        webhook:
+          allowPublic: true
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - notExists:
+          path: spec.egress[1].to
+
+  - it: renders an http Umami URL without a port as port only on 80
+    set:
+      config:
+        umami:
+          url: http://umami.analytics.svc
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - equal:
+          path: spec.egress[2]
+          value:
+            ports:
+              - protocol: TCP
+                port: 80
 
   - it: rejects a destination with no selector and no block through the schema
     set:

@@ -3,8 +3,8 @@
 The store, relay and Umami rules open a port. The chart cannot derive the
 pods or addresses behind a host name, so an operator names them in the
 matching "to" value. With "to" empty, the rule opens the port to any
-destination: an egress rule with no "to" matches every peer. DNS keeps a
-default and is the one destination that must not be empty.
+destination: an egress rule with no "to" matches every peer. Port 443 is the
+exception, see below. DNS keeps a default and must not be empty.
 */}}
 {{- if not .Values.networkPolicy.dns.to }}
 {{ fail "networkPolicy.dns.to must name where DNS runs: an egress policy with no DNS rule stops every lookup." }}
@@ -13,6 +13,31 @@ default and is the one destination that must not be empty.
 {{- /* An empty address is rejected by templates/deployment.yaml, with the message that names the cause. */}}
 {{- if and .Values.config.store.addr (not $storePort) }}
 {{ fail "config.store.addr must end in :port so networkPolicy can open that port." }}
+{{- end }}
+{{- $umamiPort := "" }}
+{{- if .Values.config.umami.url }}
+{{- $umami := urlParse .Values.config.umami.url }}
+{{- $umamiPort = include "burnlink.addrPort" $umami.host | default (ternary 80 443 (eq $umami.scheme "http")) }}
+{{- end }}
+{{- /*
+The service sends a webhook only to https on port 443, see internal/notify/guard.go. A rule with an
+empty "to" on that port lets the pod reach every destination there, which undoes the webhook block
+of webhook.allowPublic=false and opens the node, metadata and cluster addresses the except lists
+keep out. Such a rule is refused. The operator names the destination, or accepts public webhooks.
+*/}}
+{{- $portOnly := list (dict "key" "store" "to" .Values.networkPolicy.store.to "port" $storePort) }}
+{{- if .Values.mail.smtpAddr }}
+{{- $portOnly = append $portOnly (dict "key" "mail" "to" .Values.networkPolicy.mail.to "port" (include "burnlink.addrPort" .Values.mail.smtpAddr)) }}
+{{- end }}
+{{- if .Values.config.umami.url }}
+{{- $portOnly = append $portOnly (dict "key" "umami" "to" .Values.networkPolicy.umami.to "port" $umamiPort) }}
+{{- end }}
+{{- if not .Values.networkPolicy.webhook.allowPublic }}
+{{- range $portOnly }}
+{{- if and (not .to) (eq (atoi (toString .port)) 443) }}
+{{ fail (printf "networkPolicy.%s.to must name the destination: its rule opens TCP 443, and with no destination it lets the pod reach every host on 443, which cancels networkPolicy.webhook.allowPublic=false. Set networkPolicy.%s.to, or set networkPolicy.webhook.allowPublic=true." .key .key) }}
+{{- end }}
+{{- end }}
 {{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -40,8 +65,6 @@ spec:
     - {{ include "burnlink.egressRule" (dict "to" .Values.networkPolicy.mail.to "port" (include "burnlink.addrPort" .Values.mail.smtpAddr)) | nindent 6 | trim }}
     {{- end }}
     {{- if .Values.config.umami.url }}
-    {{- $umami := urlParse .Values.config.umami.url }}
-    {{- $umamiPort := include "burnlink.addrPort" $umami.host | default (ternary 80 443 (eq $umami.scheme "http")) }}
     - {{ include "burnlink.egressRule" (dict "to" .Values.networkPolicy.umami.to "port" $umamiPort) | nindent 6 | trim }}
     {{- end }}
     {{- if .Values.networkPolicy.webhook.allowPublic }}

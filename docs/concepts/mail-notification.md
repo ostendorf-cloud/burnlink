@@ -51,7 +51,7 @@ Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" 
 - The Helm chart carries the mail settings. The relay login and the budget key reach the pod as
   files from existing Secrets, never as values. See `charts/burnlink/README.md`.
 - The chart's egress policy is on by default. It opens the relay port to any destination until the
-  operator sets `networkPolicy.mail.to`.
+  operator sets `networkPolicy.mail.to`. A relay on port 443 needs that value, or the render fails.
 - `GET /api/v1/config` reports `notifyMail`, so the page shows the field only when mail is on.
 - `POST /api/v1/secrets` takes `notifyMail` next to `notifyUrl`. Both together are refused.
 - Store time check: a strict address grammar, ASCII only, at most 254 bytes, no display name, no
