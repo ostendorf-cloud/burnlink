@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -269,9 +270,13 @@ func testMailBudget(t *testing.T, st notify.BudgetStore) *notify.MailBudget {
 }
 
 // downCounters is a counter store that cannot be reached.
-type downCounters struct{}
+// It counts the draws, so a test can tell that the budget was asked.
+type downCounters struct {
+	calls atomic.Int64
+}
 
-func (downCounters) Incr(context.Context, string, time.Duration) (int64, error) {
+func (d *downCounters) Incr(context.Context, string, time.Duration) (int64, error) {
+	d.calls.Add(1)
 	return 0, errors.New("connection refused")
 }
 
@@ -281,8 +286,9 @@ func TestSecretStillCreatedWhenTheMailBudgetIsDown(t *testing.T) {
 	t.Parallel()
 
 	snd := &recordingSender{}
+	down := &downCounters{}
 	n := notify.New(notify.Config{
-		Mail:  &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example", Budget: testMailBudget(t, downCounters{})},
+		Mail:  &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example", Budget: testMailBudget(t, down)},
 		Sleep: func(context.Context, time.Duration) error { return nil },
 	})
 	hn := newHarness(t, withNotifier(n))
@@ -305,6 +311,9 @@ func TestSecretStillCreatedWhenTheMailBudgetIsDown(t *testing.T) {
 	defer snd.mu.Unlock()
 	if len(snd.sent) != 0 {
 		t.Errorf("mails = %d, want 0 with the budget down", len(snd.sent))
+	}
+	if down.calls.Load() == 0 {
+		t.Error("the budget was never asked, so zero mails proves nothing")
 	}
 }
 
