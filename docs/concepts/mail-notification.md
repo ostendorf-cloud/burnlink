@@ -29,8 +29,8 @@ Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" 
 - A delivery guarantee. A mail can be lost, and the page says so.
 - A confirmation mail that proves the sender owns the address.
 - Internationalised addresses. Only ASCII addresses pass.
-- A kill switch, a signature and an egress policy for the webhook. They stay open on #10.
-- Chart values for the mail settings. They follow once the owner decides on the open questions.
+- A kill switch and a signature for the webhook. They stay open on #10. The Helm chart's egress
+  policy can only block every webhook call or allow all public ones, see its README.
 
 ## Approach
 
@@ -48,6 +48,8 @@ Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" 
   generated at start and never kept in the store. A key that is missing or malformed is a startup
   error, and there is no fallback to a key made by the process. The key is never printed.
 - The relay is chosen by the operator, so it is trusted and needs no address guard.
+- The Helm chart carries the mail settings. The relay login and the budget key reach the pod as
+  files from existing Secrets, never as values. See `charts/burnlink/README.md`.
 - `GET /api/v1/config` reports `notifyMail`, so the page shows the field only when mail is on.
 - `POST /api/v1/secrets` takes `notifyMail` next to `notifyUrl`. Both together are refused.
 - Store time check: a strict address grammar, ASCII only, at most 254 bytes, no display name, no
@@ -121,7 +123,6 @@ Budget:
   hour per address? The feature is off until the operator configures it, so the answer can wait.
 - Owner: does the relay for burnlink.de exist, and which domain signs the mail with SPF and DKIM?
 - Owner: are 3 per address and 60 in total per hour for the whole application the right numbers?
-- Owner: should the Helm chart carry the mail settings, and in which Secret do the credentials live?
 - Owner: review of the privacy wording in `PrivacyText.vue` and `SecurityView.vue`.
 - Next step on request: an operator allow list of mail domains for private installs.
 
