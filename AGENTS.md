@@ -66,7 +66,7 @@ The Go entry point, the embedded Vue build, health, readiness and metrics on gov
 listener, the Helm chart, the container build, the store client and the five secret endpoints
 exist, and so does the page that encrypts in the browser, calls the endpoints and reveals a
 secret once. The pickup notification exists as a webhook and as a mail, see `internal/notify`. The
-mail needs a relay the operator sets up, and the Helm chart carries no mail settings yet.
+mail needs a relay the operator sets up. The Helm chart carries the mail settings and an egress policy.
 
 The request-link feature, the reverse direction where an owner publishes a link and a stranger
 seals a secret back to it, is implemented: the crypto, `internal/webapp/requestlink`'s four
