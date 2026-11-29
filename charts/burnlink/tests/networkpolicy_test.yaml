@@ -6,14 +6,20 @@ set:
     store:
       addr: valkey:6379
 tests:
-  - it: renders nothing by default
+  - it: renders the policy by default, with DNS and the store port and nothing else
     asserts:
       - hasDocuments:
-          count: 0
+          count: 1
+      - isKind:
+          of: NetworkPolicy
+      - lengthEqual:
+          path: spec.egress
+          count: 2
 
-  - it: renders nothing when only destinations are set and the policy is off
+  - it: renders nothing when the policy is switched off
     set:
       networkPolicy:
+        enabled: false
         store:
           to:
             - podSelector:
@@ -22,6 +28,118 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: opens only the store port, to any destination, when store.to is empty
+    asserts:
+      - equal:
+          path: spec.egress[1]
+          value:
+            ports:
+              - protocol: TCP
+                port: 6379
+      - notExists:
+          path: spec.egress[1].to
+
+  - it: opens only the relay port, to any destination, when mail is on and mail.to is empty
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2]
+          value:
+            ports:
+              - protocol: TCP
+                port: 587
+      - notExists:
+          path: spec.egress[2].to
+
+  - it: opens only the Umami port, to any destination, when counting is on and umami.to is empty
+    set:
+      config:
+        umami:
+          url: https://umami.example.com:8443
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2]
+          value:
+            ports:
+              - protocol: TCP
+                port: 8443
+      - notExists:
+          path: spec.egress[2].to
+
+  - it: narrows the store, relay and Umami rules once their destinations are set
+    set:
+      networkPolicy:
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        mail:
+          to:
+            - ipBlock:
+                cidr: 203.0.113.0/24
+        umami:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: umami
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+      config:
+        umami:
+          url: https://umami.example.com
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app: valkey
+            ports:
+              - protocol: TCP
+                port: 6379
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - ipBlock:
+                  cidr: 203.0.113.0/24
+            ports:
+              - protocol: TCP
+                port: 587
+      - equal:
+          path: spec.egress[3]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app: umami
+            ports:
+              - protocol: TCP
+                port: 443
 
   - it: selects the pods of the release and limits egress only
     set:
@@ -384,15 +502,13 @@ tests:
               - protocol: TCP
                 port: 4317
 
-  - it: fails without a store destination
+  - it: renders without a store destination and without any other value
     set:
       networkPolicy:
         enabled: true
     asserts:
-      - failedTemplate:
-          errorMessage: >-
-            networkPolicy.store.to must name the store's pods or addresses when
-            networkPolicy.enabled is true: the chart cannot derive them from config.store.addr.
+      - isKind:
+          of: NetworkPolicy
 
   - it: fails without a DNS destination
     set:
@@ -411,47 +527,24 @@ tests:
             networkPolicy.dns.to must name where DNS runs: an egress policy with no DNS rule
             stops every lookup.
 
-  - it: fails when mail is on and the relay has no destination
+  - it: renders the relay and Umami rules without any destination, port only
     set:
       networkPolicy:
         enabled: true
-        store:
-          to:
-            - podSelector:
-                matchLabels:
-                  app: valkey
       mail:
         smtpAddr: smtp.example.org:587
         from: burnlink@example.org
         budgetKey:
           name: burnlink-mail-budget
           key: hmac
-    asserts:
-      - failedTemplate:
-          errorMessage: >-
-            networkPolicy.mail.to must name the relay's pods or addresses when
-            networkPolicy.enabled and mail.smtpAddr are set: the chart cannot derive them from
-            the host name.
-
-  - it: fails when Umami is on and has no destination
-    set:
-      networkPolicy:
-        enabled: true
-        store:
-          to:
-            - podSelector:
-                matchLabels:
-                  app: valkey
       config:
         umami:
           url: https://umami.example.com
           websiteId: 0f3a5b7c-1111-2222-3333-444455556666
     asserts:
-      - failedTemplate:
-          errorMessage: >-
-            networkPolicy.umami.to must name Umami's pods or addresses when
-            networkPolicy.enabled and config.umami.url are set: the chart cannot derive them
-            from the host name.
+      - lengthEqual:
+          path: spec.egress
+          count: 4
 
   - it: fails when the store address has no port
     set:

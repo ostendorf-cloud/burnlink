@@ -82,6 +82,9 @@ tasks:
       # config.store.addr has no usable default, so a render needs one.
       - helm lint charts/burnlink --set config.store.addr=valkey:6379
 
+  # Two renders. The first keeps every default, so the egress policy is on and its store and DNS
+  # rules are checked. The second turns mail and page view counting on, which adds the mail
+  # volumes to the Deployment and the relay and Umami rules to the NetworkPolicy.
   validate:kubeconform:
     desc: Schema validation of the rendered Helm chart
     cmds:
@@ -90,6 +93,21 @@ tasks:
           --set config.store.addr=valkey:6379 \
           --set existingSecret.name=burnlink-store \
           --set existingSecret.passwordKey=password \
+          | kubeconform -strict -summary
+      - |
+        helm template charts/burnlink \
+          --set config.store.addr=valkey:6379 \
+          --set existingSecret.name=burnlink-store \
+          --set existingSecret.passwordKey=password \
+          --set mail.smtpAddr=smtp.example.org:587 \
+          --set mail.from=burnlink@example.org \
+          --set mail.budgetKey.name=burnlink-mail-budget \
+          --set mail.budgetKey.key=hmac \
+          --set mail.existingSecret.name=burnlink-mail \
+          --set mail.existingSecret.usernameKey=username \
+          --set mail.existingSecret.passwordKey=password \
+          --set config.umami.url=https://umami.example.com \
+          --set config.umami.websiteId=0f3a5b7c-1111-2222-3333-444455556666 \
           | kubeconform -strict -summary
 
   # helm-unittest is a Helm plugin, and helm only finds a plugin inside HELM_PLUGINS.

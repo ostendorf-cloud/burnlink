@@ -234,7 +234,7 @@
     },
     "networkPolicy": {
       "type": "object",
-      "description": "Egress policy of the pod. Off by default. Every destination is a value, and an enabled policy with a missing one fails the render through a template guard.",
+      "description": "Egress policy of the pod. On by default. The store, mail and Umami destinations are values: left empty, the rule opens only its port, to any destination. DNS has a default and must not be empty.",
       "properties": {
         "enabled": { "type": "boolean" },
         "dns": {

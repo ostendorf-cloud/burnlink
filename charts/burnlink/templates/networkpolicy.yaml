@@ -1,24 +1,18 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- /*
-Every destination the policy opens is a value, because a host name does not
-say which pods or addresses sit behind it. The guards below fail the render
-instead of opening an empty "to", which Kubernetes reads as "anywhere".
+The store, relay and Umami rules open a port. The chart cannot derive the
+pods or addresses behind a host name, so an operator names them in the
+matching "to" value. With "to" empty, the rule opens the port to any
+destination: an egress rule with no "to" matches every peer. DNS keeps a
+default and is the one destination that must not be empty.
 */}}
 {{- if not .Values.networkPolicy.dns.to }}
 {{ fail "networkPolicy.dns.to must name where DNS runs: an egress policy with no DNS rule stops every lookup." }}
 {{- end }}
-{{- if not .Values.networkPolicy.store.to }}
-{{ fail "networkPolicy.store.to must name the store's pods or addresses when networkPolicy.enabled is true: the chart cannot derive them from config.store.addr." }}
-{{- end }}
 {{- $storePort := include "burnlink.addrPort" .Values.config.store.addr }}
-{{- if not $storePort }}
+{{- /* An empty address is rejected by templates/deployment.yaml, with the message that names the cause. */}}
+{{- if and .Values.config.store.addr (not $storePort) }}
 {{ fail "config.store.addr must end in :port so networkPolicy can open that port." }}
-{{- end }}
-{{- if and .Values.mail.smtpAddr (not .Values.networkPolicy.mail.to) }}
-{{ fail "networkPolicy.mail.to must name the relay's pods or addresses when networkPolicy.enabled and mail.smtpAddr are set: the chart cannot derive them from the host name." }}
-{{- end }}
-{{- if and .Values.config.umami.url (not .Values.networkPolicy.umami.to) }}
-{{ fail "networkPolicy.umami.to must name Umami's pods or addresses when networkPolicy.enabled and config.umami.url are set: the chart cannot derive them from the host name." }}
 {{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -41,27 +35,14 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    - to:
-        {{- toYaml .Values.networkPolicy.store.to | nindent 8 }}
-      ports:
-        - protocol: TCP
-          port: {{ $storePort }}
+    - {{ include "burnlink.egressRule" (dict "to" .Values.networkPolicy.store.to "port" $storePort) | nindent 6 | trim }}
     {{- if .Values.mail.smtpAddr }}
-    {{- $mailPort := include "burnlink.addrPort" .Values.mail.smtpAddr }}
-    - to:
-        {{- toYaml .Values.networkPolicy.mail.to | nindent 8 }}
-      ports:
-        - protocol: TCP
-          port: {{ $mailPort }}
+    - {{ include "burnlink.egressRule" (dict "to" .Values.networkPolicy.mail.to "port" (include "burnlink.addrPort" .Values.mail.smtpAddr)) | nindent 6 | trim }}
     {{- end }}
     {{- if .Values.config.umami.url }}
     {{- $umami := urlParse .Values.config.umami.url }}
-    {{- $umamiPort := include "burnlink.addrPort" $umami.host }}
-    - to:
-        {{- toYaml .Values.networkPolicy.umami.to | nindent 8 }}
-      ports:
-        - protocol: TCP
-          port: {{ $umamiPort | default (ternary 80 443 (eq $umami.scheme "http")) }}
+    {{- $umamiPort := include "burnlink.addrPort" $umami.host | default (ternary 80 443 (eq $umami.scheme "http")) }}
+    - {{ include "burnlink.egressRule" (dict "to" .Values.networkPolicy.umami.to "port" $umamiPort) | nindent 6 | trim }}
     {{- end }}
     {{- if .Values.networkPolicy.webhook.allowPublic }}
     {{- /* The service refuses these ranges itself, see internal/notify/guard.go. */}}

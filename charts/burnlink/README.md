@@ -44,11 +44,11 @@ helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 | `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
 | `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
 | `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
-| `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `false` |
+| `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `true` |
 | `networkPolicy.dns.to` | Where DNS runs, a list of NetworkPolicy peers. Must not be empty | kube-dns pods in `kube-system` |
-| `networkPolicy.store.to` | Where the store runs, a list of peers. Required with `networkPolicy.enabled` | `[]` |
-| `networkPolicy.mail.to` | Where the relay runs, a list of peers. Required with `networkPolicy.enabled` and `mail.smtpAddr` | `[]` |
-| `networkPolicy.umami.to` | Where Umami runs, a list of peers. Required with `networkPolicy.enabled` and `config.umami.url` | `[]` |
+| `networkPolicy.store.to` | Where the store runs, a list of peers. Empty opens the store port to any destination | `[]` |
+| `networkPolicy.mail.to` | Where the relay runs, a list of peers. Empty opens the relay port to any destination. Used only with `mail.smtpAddr` | `[]` |
+| `networkPolicy.umami.to` | Where Umami runs, a list of peers. Empty opens the Umami port to any destination. Used only with `config.umami.url` | `[]` |
 | `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook | `false` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
@@ -89,8 +89,8 @@ helm install burnlink charts/burnlink \
 ```
 
 The mail budget of `mail.maxPerHour` is one limit for the whole application. The pods count in
-the store, so more replicas do not raise it. A cluster that denies egress needs a rule for the
-relay, see "Egress policy".
+the store, so more replicas do not raise it. The default egress policy opens the relay port, see
+"Egress policy".
 
 The rate limit budget lives in each pod, so a release with several replicas allows the burst once
 per replica.
@@ -120,8 +120,9 @@ helm install burnlink charts/burnlink \
 
 ## Egress policy
 
-With `networkPolicy.enabled`, the chart renders one NetworkPolicy for the pods of the release. It
-selects them for egress only and allows exactly this:
+The chart renders one NetworkPolicy for the pods of the release. It is on by default, and
+`networkPolicy.enabled=false` turns it off. It selects the pods for egress only and allows exactly
+this:
 
 - DNS, port 53 over UDP and TCP, to `networkPolicy.dns.to`.
 - The store, on the port in `config.store.addr`, to `networkPolicy.store.to`.
@@ -132,24 +133,30 @@ selects them for egress only and allows exactly this:
 
 Everything else is denied, including the cloud metadata address and the Kubernetes API. The
 policy sets no ingress rule, so ingress stays as the cluster has it. Kubelet probes are not
-affected by an egress policy.
+affected by an egress policy. A NetworkPolicy only acts where the cluster's network plugin
+enforces it.
 
-The policy is off by default. A namespace carries its own default deny policy as the baseline,
-and the chart adds the allows its pod needs. The chart cannot derive pods or addresses from a host
-name, so the store, relay and Umami destinations have no default. With the policy on and one of
-them missing, the render fails. Each entry is a NetworkPolicy peer: a `podSelector`, a
-`namespaceSelector`, both, or an `ipBlock`. The schema rejects an empty peer, which would match
-every destination.
+### What is open by default
+
+- DNS goes to the CoreDNS pods labelled `k8s-app=kube-dns` in the namespace `kube-system`. That is
+  the usual CoreDNS labelling, and `networkPolicy.dns.to` overrides it. A cluster with a node local
+  DNS cache or another label needs its own value. It must not be empty.
+- The store, relay and Umami rules open only their port. The chart cannot derive the pods or
+  addresses behind a host name, so with `to` empty the rule matches every destination on that
+  port. A default install therefore lets the pod reach TCP 6379, or whatever port
+  `config.store.addr` names, anywhere.
+
+### Narrowing a rule
+
+Set `to` for the rule to restrict where its port opens. Each entry is a NetworkPolicy peer: a
+`podSelector`, a `namespaceSelector`, both, or an `ipBlock`. The schema rejects an empty peer,
+which would match every destination.
 
 ```sh
 helm install burnlink charts/burnlink \
   --set config.store.addr=valkey:6379 \
-  --set networkPolicy.enabled=true \
   --set 'networkPolicy.store.to[0].podSelector.matchLabels.app\.kubernetes\.io/name=valkey'
 ```
-
-The DNS default is the CoreDNS pods labelled `k8s-app=kube-dns` in `kube-system`. A cluster with a
-node local DNS cache or another label needs its own `networkPolicy.dns.to`.
 
 NetworkPolicy ports are the ports of the destination pod, after the Service has forwarded. The
 policy opens the port in the address. A store or relay behind a Service whose port differs from

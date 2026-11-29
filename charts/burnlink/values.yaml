@@ -204,7 +204,8 @@ config:
 # rejected by the schema, like the service's own startup check. The relay
 # connection always uses TLS: STARTTLS by default, implicit TLS with
 # implicitTls. With networkPolicy.enabled, the pod may reach the relay only
-# through networkPolicy.mail.to.
+# on the port of smtpAddr, to any destination until networkPolicy.mail.to
+# narrows it.
 mail:
   # host:port of the relay, fed into MAIL_SMTP_ADDR, for example
   # smtp.example.org:587.
@@ -258,17 +259,18 @@ existingSecret:
   passwordKey: ""
 
 # Egress policy of the pod: a NetworkPolicy that denies all egress except the
-# rules below. Off by default. The chart cannot derive where the store, the
-# relay or Umami run from a host name, so every destination is a value, and
-# an enabled policy with a missing one fails the render. A rule never
-# restricts ingress: this chart sets no ingress policy. The namespace's own
-# default deny policy stays the baseline, see the README.
+# rules below. On by default. The chart cannot derive where the store, the
+# relay or Umami run from a host name, so each of their destinations is a
+# value. Left empty, the rule opens only the port, to any destination. Set
+# the destination to narrow it. A rule never restricts ingress: this chart
+# sets no ingress policy. The namespace's own default deny policy stays the
+# baseline, see the README.
 networkPolicy:
-  enabled: false
+  enabled: true
 
   # Where DNS lookups go, port 53 over UDP and TCP. The default is CoreDNS
   # as most distributions label it, the pods labelled k8s-app=kube-dns in
-  # kube-system. Change it when the cluster resolves differently, for
+  # kube-system. Override it when the cluster resolves differently, for
   # example a node local DNS cache. Must not be empty.
   dns:
     to:
@@ -279,10 +281,10 @@ networkPolicy:
           matchLabels:
             k8s-app: kube-dns
 
-  # Where the store runs. Required when enabled. The port is the one in
-  # config.store.addr. Each entry is a NetworkPolicy peer: a podSelector, a
-  # namespaceSelector, both, or an ipBlock. For example the pods of an
-  # in-cluster Valkey:
+  # Where the store runs. The port is the one in config.store.addr. Empty
+  # opens that port to any destination. Each entry is a NetworkPolicy peer: a
+  # podSelector, a namespaceSelector, both, or an ipBlock. For example the
+  # pods of an in-cluster Valkey:
   #   to:
   #     - podSelector:
   #         matchLabels:
@@ -290,15 +292,15 @@ networkPolicy:
   store:
     to: []
 
-  # Where the mail relay runs. Required when enabled and mail.smtpAddr is
-  # set, ignored otherwise. The port is the one in mail.smtpAddr. Same peer
-  # shape as store.to. An external relay is an ipBlock.
+  # Where the mail relay runs. Used only when mail.smtpAddr is set. The port
+  # is the one in mail.smtpAddr. Empty opens that port to any destination.
+  # Same peer shape as store.to. An external relay is an ipBlock.
   mail:
     to: []
 
-  # Where Umami runs. Required when enabled and config.umami.url is set,
-  # ignored otherwise. The port is the one in config.umami.url, 443 for
-  # https and 80 for http without one. Same peer shape as store.to.
+  # Where Umami runs. Used only when config.umami.url is set. The port is the
+  # one in config.umami.url, 443 for https and 80 for http without one. Empty
+  # opens that port to any destination. Same peer shape as store.to.
   umami:
     to: []
 
