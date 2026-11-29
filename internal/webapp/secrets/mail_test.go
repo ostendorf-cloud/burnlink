@@ -7,13 +7,16 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/ostendorf-cloud/burnlink/internal/notify"
+	"github.com/ostendorf-cloud/burnlink/internal/store/memstore"
 )
 
 const reader = "anna.schmidt@private-mail.example"
@@ -256,6 +259,64 @@ func (r *recordingSender) Send(_ context.Context, _, to string, msg []byte) erro
 	return nil
 }
 
+// testMailBudget is a mail budget over an in process counter store.
+func testMailBudget(t *testing.T, st notify.BudgetStore) *notify.MailBudget {
+	t.Helper()
+	b, err := notify.NewMailBudget(st, [notify.BudgetKeyBytes]byte{1, 2, 3}, 0)
+	if err != nil {
+		t.Fatalf("NewMailBudget() error = %v", err)
+	}
+	return b
+}
+
+// downCounters is a counter store that cannot be reached.
+// It counts the draws, so a test can tell that the budget was asked.
+type downCounters struct {
+	calls atomic.Int64
+}
+
+func (d *downCounters) Incr(context.Context, string, time.Duration) (int64, error) {
+	d.calls.Add(1)
+	return 0, errors.New("connection refused")
+}
+
+// With the counter store down the secret is still created and opened, and no
+// mail goes out: the budget fails closed for the mail alone.
+func TestSecretStillCreatedWhenTheMailBudgetIsDown(t *testing.T) {
+	t.Parallel()
+
+	snd := &recordingSender{}
+	down := &downCounters{}
+	n := notify.New(notify.Config{
+		Mail:  &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example", Budget: testMailBudget(t, down)},
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	})
+	hn := newHarness(t, withNotifier(n))
+
+	rec := hn.do(http.MethodPost, "/api/v1/secrets", mailBody(reader))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("store = %d, body %s", rec.Code, rec.Body)
+	}
+	var stored storeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if rec := hn.do(http.MethodPost, "/api/v1/secrets/"+stored.ID+"/open", "{}"); rec.Code != http.StatusOK {
+		t.Fatalf("open = %d, body %s", rec.Code, rec.Body)
+	}
+	if err := n.Close(t.Context()); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	snd.mu.Lock()
+	defer snd.mu.Unlock()
+	if len(snd.sent) != 0 {
+		t.Errorf("mails = %d, want 0 with the budget down", len(snd.sent))
+	}
+	if down.calls.Load() == 0 {
+		t.Error("the budget was never asked, so zero mails proves nothing")
+	}
+}
+
 // TestMailCarriesNoPayload runs the whole path with the real notifier: store
 // a secret with an address, open it, and read the one mail that goes out.
 func TestMailCarriesNoPayload(t *testing.T) {
@@ -268,7 +329,7 @@ func TestMailCarriesNoPayload(t *testing.T) {
 	var logs lockedBuffer
 	n := notify.New(notify.Config{
 		Logger: newTestLogger(&logs),
-		Mail:   &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example"},
+		Mail:   &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example", Budget: testMailBudget(t, memstore.New())},
 		Sleep:  func(context.Context, time.Duration) error { return nil },
 	})
 	hn := newHarness(t, withNotifier(n), func(c *Config) { c.MaxBytes = 64 })
@@ -317,7 +378,7 @@ func TestMailHoldsNothingOfTheReader(t *testing.T) {
 
 	snd := &recordingSender{}
 	n := notify.New(notify.Config{
-		Mail:  &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example"},
+		Mail:  &notify.Mail{Sender: snd, From: "noreply@burnlink.example", Site: "burnlink.example", Budget: testMailBudget(t, memstore.New())},
 		Sleep: func(context.Context, time.Duration) error { return nil },
 	})
 	hn := newHarness(t, withNotifier(n))

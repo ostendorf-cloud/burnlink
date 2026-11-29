@@ -78,7 +78,7 @@ func run() error {
 
 	// Pickup notifications are sent in the background. On shutdown the ones
 	// still running get a bounded time to finish.
-	notifier, err := newNotifier(logger, cfg)
+	notifier, err := newNotifier(logger, cfg, client)
 	if err != nil {
 		return err
 	}
@@ -174,24 +174,33 @@ func closeNotifier(logger *slog.Logger, notifier *notify.Notifier) {
 	}
 }
 
+// appStore is what buildHandler needs from the store: the secrets API and the
+// counter of the mail budget. In production both are the one redisstore
+// client, so the budget is shared by every pod.
+type appStore interface {
+	secrets.Vault
+	notify.BudgetStore
+}
+
 // buildHandler is buildPublicHandler with page view counting off and a
 // notifier that has the production guard.
-func buildHandler(logger *slog.Logger, cfg config.Config, vault secrets.Vault) (http.Handler, error) {
+func buildHandler(logger *slog.Logger, cfg config.Config, st appStore) (http.Handler, error) {
 	off, err := analytics.New(analytics.Config{}, analytics.Options{})
 	if err != nil {
 		return nil, fmt.Errorf("burnlink: %w", err)
 	}
-	notifier, err := newNotifier(logger, cfg)
+	notifier, err := newNotifier(logger, cfg, st)
 	if err != nil {
 		return nil, err
 	}
-	return buildPublicHandler(logger, cfg, vault, notifier, off)
+	return buildPublicHandler(logger, cfg, st, notifier, off)
 }
 
 // newNotifier builds the notifier with the production guard. The mail target
 // is on only when the operator set a relay, see "Pickup notification by mail"
-// in docs/concepts/mail-notification.md.
-func newNotifier(logger *slog.Logger, cfg config.Config) (*notify.Notifier, error) {
+// in docs/concepts/mail-notification.md. Its budget counts in counters, so
+// every pod draws from the same one.
+func newNotifier(logger *slog.Logger, cfg config.Config, counters notify.BudgetStore) (*notify.Notifier, error) {
 	nc := notify.Config{Logger: logger}
 	if cfg.Mail.Enabled() {
 		sender, err := notify.NewSMTP(notify.SMTPConfig{
@@ -204,11 +213,15 @@ func newNotifier(logger *slog.Logger, cfg config.Config) (*notify.Notifier, erro
 		if err != nil {
 			return nil, fmt.Errorf("burnlink: %w", err)
 		}
+		budget, err := notify.NewMailBudget(counters, cfg.Mail.BudgetKey, cfg.Mail.MaxPerHour)
+		if err != nil {
+			return nil, fmt.Errorf("burnlink: %w", err)
+		}
 		nc.Mail = &notify.Mail{
-			Sender:     sender,
-			From:       cfg.Mail.From,
-			Site:       cfg.SiteURL.Hostname(),
-			MaxPerHour: cfg.Mail.MaxPerHour,
+			Sender: sender,
+			From:   cfg.Mail.From,
+			Site:   cfg.SiteURL.Hostname(),
+			Budget: budget,
 		}
 		logger.Info("pickup notification by mail is on")
 	}

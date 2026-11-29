@@ -39,8 +39,14 @@ Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" 
 - Credentials come from `MAIL_SMTP_USERNAME` and `MAIL_SMTP_PASSWORD`, each with a `_FILE` twin.
 - The connection needs TLS: STARTTLS by default, or implicit TLS with `MAIL_SMTP_IMPLICIT_TLS`.
   Plain SMTP is refused.
-- `MAIL_MAX_PER_HOUR` sets the total budget per pod, 60 by default. A `MAIL_*` setting without
-  `MAIL_SMTP_ADDR`, or a relay without `MAIL_FROM`, is a startup error.
+- `MAIL_MAX_PER_HOUR` sets the total budget of the whole application, 60 by default. A `MAIL_*`
+  setting without `MAIL_SMTP_ADDR`, or a relay without `MAIL_FROM` or `MAIL_BUDGET_KEY`, is a
+  startup error.
+- `MAIL_BUDGET_KEY`, or the file named by `MAIL_BUDGET_KEY_FILE`, is the HMAC key of the budget. It
+  is 32 random bytes written as 64 hex characters, for example from `openssl rand -hex 32`, and it
+  is not all zero. The operator makes it once and every pod gets the same one. It is never
+  generated at start and never kept in the store. A key that is missing or malformed is a startup
+  error, and there is no fallback to a key made by the process. The key is never printed.
 - The relay is chosen by the operator, so it is trusted and needs no address guard.
 - `GET /api/v1/config` reports `notifyMail`, so the page shows the field only when mail is on.
 - `POST /api/v1/secrets` takes `notifyMail` next to `notifyUrl`. Both together are refused.
@@ -55,10 +61,25 @@ Issues #10 and #85. The webhook half of #10 is built, see "Pickup notification" 
   the recipient got it. It has no link, no image and no tracking.
 - Headers: `Auto-Submitted: auto-generated`, a random `Message-ID` under the sender's domain.
   No server host name enters a header.
-- Abuse budget, kept in memory per pod: at most 3 mails per recipient per hour and at most 60 mails
-  per hour in total. A mail over budget is dropped and logged with a fixed reason.
-- The per recipient budget keys on an HMAC of the lower case address under a key made at start.
-  The map is bounded. It holds no address and is gone on restart. Nothing is written to the store.
+- Abuse budget, counted in the store and shared by all pods: at most 3 mails per recipient per hour
+  and at most `MAIL_MAX_PER_HOUR` mails per hour in total, 60 by default. A mail over budget is
+  dropped and logged with a fixed reason.
+- The window is fixed, one hour from the first mail. A counter is `INCR` plus `PEXPIRE key ms NX`
+  in one `MULTI` and `EXEC`: the first call starts the lifetime, a later call never extends it, and
+  a key that lost its lifetime gets one again. `NX` needs Redis 7 or Valkey.
+- Keys: `mailbudget:addr:<hex>` and `mailbudget:total`. `<hex>` is the HMAC-SHA-256 of the lower
+  case address under `MAIL_BUDGET_KEY`, 64 characters. A key holds no address, and every counter
+  is gone after at most one hour.
+- Order of the draws: the address counter first, then the total. A flood to one address stops at
+  the address counter and does not use up the total. A mail the total refuses has already drawn
+  from its address, so that address may be refused for the rest of the hour.
+- Rotation: a new key maps every address to a new counter, so the counters of the running hour
+  start again. The old keys end with their lifetime. The total counter does not depend on the key.
+- Failure: if the store cannot count, the mail is not sent. It is not retried and the log names
+  only "mail budget unavailable", never the key, the host or the address. The secret is created
+  and opened as before. A budget that is open when the store is down would let a flood through,
+  so the budget fails closed.
+- A retry of one mail draws once. The budget runs before the first attempt only.
 - Logging: one line with a fixed reason, never the address, the host or the id.
 - Privacy text: the page, the security page and `PrivacyText.vue` in German and English name the
   mail address, the provider that relays it and the deletion. The owner reviews them.
@@ -88,8 +109,10 @@ Transport:
 
 Budget:
 
-- Per recipient and in total, in memory (recommended). Small and needs no new state.
-- Counters in the store. Exact across pods, but it writes a recipient derived value to the store.
+- Counters in the store under an HMAC (chosen, since issue #99). Exact across pods and restarts. The
+  store holds a recipient derived value, but only the keyed hash and only for an hour.
+- Per recipient and in total, in memory per pod (first version). Rejected: with N pods the
+  real limit is N times the stated one, and a restart starts the count again.
 - Only the existing per client rate limit. Rejected: it does not stop many clients mailing one address.
 
 ## Open questions
@@ -97,7 +120,7 @@ Budget:
 - Owner: is unrequested mail to a third party acceptable on burnlink.de, with a budget of 3 an
   hour per address? The feature is off until the operator configures it, so the answer can wait.
 - Owner: does the relay for burnlink.de exist, and which domain signs the mail with SPF and DKIM?
-- Owner: are 3 per address and 60 in total per hour per pod the right numbers?
+- Owner: are 3 per address and 60 in total per hour for the whole application the right numbers?
 - Owner: should the Helm chart carry the mail settings, and in which Secret do the credentials live?
 - Owner: review of the privacy wording in `PrivacyText.vue` and `SecurityView.vue`.
 - Next step on request: an operator allow list of mail domains for private installs.

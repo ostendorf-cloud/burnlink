@@ -15,6 +15,8 @@
 //   - a plain GET for store.Store's non consuming Get, which the request
 //     link and the one time secret's check (Secrets.Exists) need. GET does
 //     not touch the key's TTL.
+//   - MULTI, INCR key, PEXPIRE key ms NX, EXEC for Incr, the counter of the
+//     mail budget. PEXPIRE NX needs Redis 7.0 or Valkey.
 //
 // The one time secret path (store.Secrets) writes with SET NX PX, hands out
 // with GETDEL, and checks with the plain GET.
@@ -185,6 +187,34 @@ func (c *Client) GetDel(ctx context.Context, key string) ([]byte, bool, error) {
 		return nil, false, wrap("getdel", err)
 	}
 	return value, true, nil
+}
+
+// Incr adds one to the counter under key and returns the new value. It sends
+// MULTI, INCR key, PEXPIRE key ms NX and EXEC, so the count and its lifetime
+// are one atomic step on the server. NX sets the lifetime only when the key
+// has none: the first call of a period starts it, a later call never pushes
+// it out, and a key left without one by an earlier failure gets one. It is
+// the counter behind the mail budget, shared by every pod.
+//
+// A ttl below one millisecond is refused, like SetNX. A failed command is not
+// retried, so a lost reply can leave the count one too high, never too low.
+// The key is not part of an error.
+func (c *Client) Incr(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	if ttl < minTTL {
+		return 0, errors.New("redisstore: ttl must be at least one millisecond")
+	}
+	var incr *redis.IntCmd
+	_, err := c.rdb.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		incr = p.Incr(ctx, key)
+		// go-redis has no helper for PEXPIRE with NX, so the command is sent
+		// as it is.
+		p.Do(ctx, "PEXPIRE", key, ttl.Milliseconds(), "NX")
+		return nil
+	})
+	if err != nil {
+		return 0, wrap("incr", err)
+	}
+	return incr.Val(), nil
 }
 
 // Ping runs PING and reports whether the server answered.

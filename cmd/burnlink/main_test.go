@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ostendorf-cloud/govue/health"
 	"github.com/ostendorf-cloud/govue/logging"
@@ -51,7 +52,21 @@ type memBackend struct{ *memstore.Store }
 
 func (memBackend) Ping(context.Context) error { return nil }
 
-func testVault() *store.Secrets { return store.NewSecrets(memBackend{memstore.New()}) }
+// testStore is the secrets API and the budget counter over one in process
+// store, as the redisstore client is both in production.
+type testStore struct {
+	*store.Secrets
+	counters *memstore.Store
+}
+
+func (s testStore) Incr(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	return s.counters.Incr(ctx, key, ttl)
+}
+
+func testVault() testStore {
+	m := memstore.New()
+	return testStore{Secrets: store.NewSecrets(memBackend{m}), counters: m}
+}
 
 // TestBuildHandlerAppliesTheConfiguration pins the wiring in buildHandler: the
 // configured burst, size limit and trusted proxy ranges reach the limiter, the
@@ -148,6 +163,9 @@ func TestBuildHandlerWiresTheMail(t *testing.T) {
 			return "smtp.invalid:587"
 		case "MAIL_FROM":
 			return "noreply@burnlink.example"
+		case "MAIL_BUDGET_KEY":
+			// Not a secret: a fixed test value.
+			return "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
 		}
 		return ""
 	}

@@ -15,6 +15,7 @@ package memstore
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -88,6 +89,33 @@ func (s *Store) GetDel(_ context.Context, key string) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 	return cloneBytes(e.value), true, nil
+}
+
+// Incr adds one to the counter under key and returns the new value. A counter
+// that does not exist or has expired starts at zero and gets ttl. A counter
+// that is still alive keeps the lifetime it has. It is the in-process twin of
+// redisstore.Client.Incr, for tests of what counts over a store.
+//
+// A key written by SetNX that does not hold a number restarts as a counter.
+func (s *Store) Incr(_ context.Context, key string, ttl time.Duration) (int64, error) {
+	if ttl <= 0 {
+		return 0, errors.New("memstore: ttl must be positive")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.clock()
+	e, ok := s.entries[key]
+	var n int64
+	expiresAt := now.Add(ttl)
+	if ok && now.Before(e.expiresAt) {
+		n, _ = strconv.ParseInt(string(e.value), 10, 64)
+		expiresAt = e.expiresAt
+	}
+	n++
+	s.entries[key] = entry{value: []byte(strconv.FormatInt(n, 10)), expiresAt: expiresAt}
+	return n, nil
 }
 
 func cloneBytes(b []byte) []byte {

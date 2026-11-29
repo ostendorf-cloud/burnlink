@@ -13,7 +13,8 @@ protect a secret in addition to the link key. The payload format is a contract w
 an implementation detail: changing it means a new version, not a silent edit. The store is
 Redis-compatible, read with `GETDEL` so a reveal and a delete happen in one step, and written with
 `SET NX PX` so a second write can never overwrite an existing one; the deployment runs Valkey
-behind it.
+behind it. With the mail on, the store also holds the hourly mail counters, which needs Redis 7 or
+Valkey (`PEXPIRE` with `NX`).
 
 The server side and the page are implemented: the store client, the five API endpoints in
 `docs/concepts/burnlink.md`, the pages that share and reveal a secret, and `burnlink-cli`, which
@@ -96,7 +97,8 @@ burnlink-cli open --out ./received/ 'https://burnlink.de/s/<id>#<key>'
 | `MAIL_FROM` | Plain sender address of the redeem mail. Required with `MAIL_SMTP_ADDR` | empty | with a relay |
 | `MAIL_SMTP_IMPLICIT_TLS` | `true` for TLS from the first byte (port 465). Otherwise the connection upgrades with STARTTLS and plain SMTP is refused | `false` | no |
 | `MAIL_SMTP_USERNAME`, `MAIL_SMTP_PASSWORD` | Relay login, both or neither. Each has a `_FILE` twin, and neither is ever printed | empty | no |
-| `MAIL_MAX_PER_HOUR` | Mails one pod sends per hour in total, 1 to 10000. One address gets at most 3 an hour | `60` | no |
+| `MAIL_BUDGET_KEY` | HMAC key of the mail budget: 64 hex characters, which are 32 random bytes, for example from `openssl rand -hex 32`. Every pod needs the same key. It has a `_FILE` twin and is never printed. A new key resets the counters of the running hour. Not all zero | empty | with a relay |
+| `MAIL_MAX_PER_HOUR` | Mails the whole application sends per hour in total, 1 to 10000, counted in the store and shared by all pods. One address gets at most 3 an hour. With the store down no mail is sent | `60` | no |
 | `UMAMI_TIMEOUT` | Bound of one post to Umami, 1s to 30s | `5s` | no |
 | `UMAMI_QUEUE_SIZE` | Views that may wait to be sent, 1 to 10000. A full queue drops the view | `256` | no |
 

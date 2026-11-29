@@ -266,6 +266,56 @@ func TestRealServerGetDoesNotConsume(t *testing.T) {
 	}
 }
 
+// TestRealServerIncr proves the counter is the server's: concurrent calls
+// each get a distinct value, and the lifetime is set by the first call and
+// never moved by a later one.
+func TestRealServerIncr(t *testing.T) {
+	t.Parallel()
+	c, _, addr := realServer(t)
+	ctx := t.Context()
+	key := uniqueID(t)
+
+	const callers = 32
+	var seen sync.Map
+	var wg sync.WaitGroup
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			n, err := c.Incr(ctx, key, time.Minute)
+			if err != nil {
+				t.Errorf("Incr() error = %v", err)
+				return
+			}
+			if _, dup := seen.LoadOrStore(n, true); dup {
+				t.Errorf("Incr() returned %d twice", n)
+			}
+		}()
+	}
+	wg.Wait()
+
+	raw := redis.NewClient(&redis.Options{Addr: addr})
+	t.Cleanup(func() { _ = raw.Close() })
+	first, err := raw.PTTL(ctx, key).Result()
+	if err != nil {
+		t.Fatalf("PTTL error = %v", err)
+	}
+	if first <= 0 || first > time.Minute {
+		t.Fatalf("PTTL = %v, want within (0, 1m]", first)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n, err := c.Incr(ctx, key, time.Hour); err != nil || n != callers+1 {
+		t.Fatalf("Incr() = %d, %v, want %d, nil", n, err, callers+1)
+	}
+	second, err := raw.PTTL(ctx, key).Result()
+	if err != nil {
+		t.Fatalf("PTTL error = %v", err)
+	}
+	if second > first {
+		t.Errorf("PTTL after a later Incr = %v, was %v: the first lifetime must stay", second, first)
+	}
+}
+
 func TestRealServerPing(t *testing.T) {
 	t.Parallel()
 	_, s, _ := realServer(t)
@@ -343,6 +393,32 @@ func TestRefusesALifetimeTheStoreCannotHold(t *testing.T) {
 		_, err := c.SetNX(t.Context(), "id", []byte("v"), ttl)
 		if err == nil || !strings.Contains(err.Error(), "ttl") {
 			t.Errorf("SetNX(ttl=%v) error = %v, want a ttl error", ttl, err)
+		}
+	}
+}
+
+func TestIncrOnAnUnreachableStore(t *testing.T) {
+	t.Parallel()
+
+	c, err := redisstore.New(redisstore.Options{Addr: closedAddr(t)})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+
+	const key = "mailbudget:addr:0123abcd"
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err = c.Incr(ctx, key, time.Hour)
+	if err == nil {
+		t.Fatal("Incr() error = nil, want an error")
+	}
+	if strings.Contains(err.Error(), key) {
+		t.Errorf("Incr() error names the key: %q", err)
+	}
+	for _, ttl := range []time.Duration{0, -time.Second, time.Nanosecond} {
+		if _, err := c.Incr(t.Context(), key, ttl); err == nil || !strings.Contains(err.Error(), "ttl") {
+			t.Errorf("Incr(ttl=%v) error = %v, want a ttl error", ttl, err)
 		}
 	}
 }

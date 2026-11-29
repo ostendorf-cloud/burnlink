@@ -11,6 +11,7 @@ to 4 KiB. No delivery guarantee. A change here changes `PrivacyText.vue` and `Se
 The mail target (`notifyMail`, `mail*.go`, `smtp.go`, "Pickup notification by mail" in
 `docs/concepts/mail-notification.md`) excludes the webhook and exists only with a relay. It has a
 strict ASCII address grammar and a fixed message with the id and the time. It sends over TLS
-only (STARTTLS or implicit) and has a budget of 3 per address and `MAIL_MAX_PER_HOUR` per pod,
-kept in memory under an HMAC with a process key. A 5xx reply is final. The address, the host and
+only (STARTTLS or implicit) and has a budget of 3 per address and `MAIL_MAX_PER_HOUR` for the
+whole application. The counters live in the store under an HMAC with `MAIL_BUDGET_KEY`, so every
+pod shares them, and a store error sends no mail. A 5xx reply is final. The address, the host and
 the id never reach a log or an error text, and a test pins that.
