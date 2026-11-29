@@ -111,7 +111,7 @@ Budget:
 
 - Counters in the store under an HMAC (chosen, since issue #99). Exact across pods and restarts. The
   store holds a recipient derived value, but only the keyed hash and only for an hour.
-- Per recipient and in total, in memory per pod (first version). Small, but with N pods the
+- Per recipient and in total, in memory per pod (first version). Rejected: with N pods the
   real limit is N times the stated one, and a restart starts the count again.
 - Only the existing per client rate limit. Rejected: it does not stop many clients mailing one address.
 
