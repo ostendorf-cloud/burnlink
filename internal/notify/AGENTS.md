@@ -1,0 +1,16 @@
+# internal/notify
+
+`internal/notify` sends the optional redeem webhook (`notifyUrl`) to an untrusted destination.
+`Validate` checks it at store time, `guardControl` checks the resolved address at connect time
+(blocked ranges: `guard.go` and "Pickup notification" in `docs/concepts/burnlink.md`). Redirects
+are never followed, no proxy, the body is `id` and `redeemedAt` only. Delivery is asynchronous
+and never blocks or undoes a redemption. Retry: 3 attempts, 5 s each, 20 s total, backoff 1 s
+then 4 s, only 5xx, 429, 408 and transport errors retry, at most 32 in flight, response read
+to 4 KiB. No delivery guarantee. A change here changes `PrivacyText.vue` and `SecurityView.vue`.
+
+The mail target (`notifyMail`, `mail*.go`, `smtp.go`, "Pickup notification by mail" in
+`docs/concepts/mail-notification.md`) excludes the webhook and exists only with a relay. It has a
+strict ASCII address grammar and a fixed message with the id and the time. It sends over TLS
+only (STARTTLS or implicit) and has a budget of 3 per address and `MAIL_MAX_PER_HOUR` per pod,
+kept in memory under an HMAC with a process key. A 5xx reply is final. The address, the host and
+the id never reach a log or an error text, and a test pins that.
