@@ -145,7 +145,7 @@
         "smtpAddr": {
           "type": "string",
           "description": "host:port of the relay, fed into MAIL_SMTP_ADDR. Empty turns the mail off.",
-          "pattern": "^((\\[[0-9A-Fa-f:.]+\\]|[^:/@\\s\\[\\]]+):[1-9][0-9]{0,4})?$"
+          "pattern": "^((\\[[0-9A-Fa-f:.]+\\]|[^:/@\\s\\[\\]]+):([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$"
         },
         "from": {
           "type": "string",
@@ -154,15 +154,15 @@
         },
         "implicitTls": { "type": "boolean" },
         "maxPerHour": {
-          "type": ["integer", "string"],
-          "description": "Mails one pod sends in an hour, fed into MAIL_MAX_PER_HOUR. Empty keeps the application default.",
-          "minimum": 1,
-          "maximum": 10000,
-          "pattern": "^[0-9]*$"
+          "description": "Mails the whole application sends in an hour, 1 to 10000, fed into MAIL_MAX_PER_HOUR. All pods share the count. Empty keeps the application default.",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 10000 },
+            { "type": "string", "pattern": "^([1-9][0-9]{0,3}|10000)?$" }
+          ]
         },
         "budgetKey": {
           "type": "object",
-          "description": "An existing Secret and the key in it that hold the shared HMAC key of the mail budget, at least 32 bytes, mounted as a file. Required once smtpAddr is set.",
+          "description": "An existing Secret and the key in it that hold the HMAC key of the mail budget, mounted as a file. The key is exactly 64 hex characters, not all zero, the same for every pod, for example from openssl rand -hex 32. Required once smtpAddr is set.",
           "properties": {
             "name": { "type": "string" },
             "key": { "type": "string" }

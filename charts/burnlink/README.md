@@ -38,9 +38,9 @@ helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 | `mail.smtpAddr` | Relay `host:port`, wired into `MAIL_SMTP_ADDR`. Empty turns the pickup mail off | `""`, mail off |
 | `mail.from` | Sender address of every mail, wired into `MAIL_FROM`. Required with `mail.smtpAddr` | `""` |
 | `mail.implicitTls` | Speak TLS from the first byte, as on port 465, wired into `MAIL_SMTP_IMPLICIT_TLS` | `false`, STARTTLS |
-| `mail.maxPerHour` | Mails one pod sends in an hour, wired into `MAIL_MAX_PER_HOUR` | unset, application default `60` |
-| `mail.budgetKey.name` | Existing Secret holding the shared HMAC key of the mail budget. Required with `mail.smtpAddr` | `""` |
-| `mail.budgetKey.key` | Key of the HMAC key in that Secret, at least 32 bytes. Required with `mail.smtpAddr` | `""` |
+| `mail.maxPerHour` | Mails the whole application sends in an hour, 1 to 10000, wired into `MAIL_MAX_PER_HOUR` | unset, application default `60` |
+| `mail.budgetKey.name` | Existing Secret holding the HMAC key of the mail budget. Required with `mail.smtpAddr` | `""` |
+| `mail.budgetKey.key` | Key of the HMAC key in that Secret, 64 hex characters. Required with `mail.smtpAddr` | `""` |
 | `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
 | `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
 | `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
@@ -59,8 +59,12 @@ connection always uses TLS: STARTTLS by default, implicit TLS with `mail.implici
 The mail settings that are secret never appear as values. Create the Secrets yourself. The chart
 mounts each as files and passes only the paths:
 
-- `mail.budgetKey` names the Secret and the key holding the HMAC key shared by all pods, at least
-  32 bytes. It is wired into `MAIL_BUDGET_KEY_FILE`.
+- `mail.budgetKey` names the Secret and the key holding the HMAC key of the mail budget. It is
+  wired into `MAIL_BUDGET_KEY_FILE`. The service accepts exactly 64 hex characters, which is 32
+  random bytes, and refuses an all zero key. Every pod needs the same key, so one Secret serves
+  all replicas. Make a key with `openssl rand -hex 32` and store it in the secret manager that
+  backs the Secret. The service refuses a shorter or longer value, or one that is not hex, at
+  startup.
 - `mail.existingSecret` names the relay login. It is optional and wired into
   `MAIL_SMTP_USERNAME_FILE` and `MAIL_SMTP_PASSWORD_FILE`. Set both keys or neither, a single key
   fails the render, as does a key without a Secret name or a Secret name without a key.
@@ -79,7 +83,8 @@ helm install burnlink charts/burnlink \
 
 The chart creates no NetworkPolicy, so it opens no egress to the relay port. A cluster that
 denies egress by default needs a rule for `mail.smtpAddr` from outside this chart. The mail
-budget of `mail.maxPerHour` lives in each pod, so N replicas allow N times the number.
+budget of `mail.maxPerHour` is one limit for the whole application. The pods count in the store,
+so more replicas do not raise it.
 
 The rate limit budget lives in each pod, so a release with several replicas allows the burst once
 per replica.

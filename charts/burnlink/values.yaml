@@ -215,14 +215,17 @@ mail:
   # Speak TLS from the first byte, as on port 465, fed into
   # MAIL_SMTP_IMPLICIT_TLS. Default STARTTLS.
   implicitTls: false
-  # Mails one pod sends in an hour, fed into MAIL_MAX_PER_HOUR. Empty keeps
-  # the application default 60. The budget is kept in each pod, so N
-  # replicas allow N times the number.
+  # Mails the whole application sends in an hour, 1 to 10000, fed into
+  # MAIL_MAX_PER_HOUR. Empty keeps the application default 60. The count is
+  # kept in the store and shared by all pods, so more replicas do not raise
+  # the number.
   maxPerHour: ""
-  # The shared HMAC key of the mail budget, at least 32 bytes. Required once
-  # smtpAddr is set, rejected by the schema without it. It is never a value:
-  # name an existing Secret and the key in it. It is mounted as a file and
-  # reaches the service through MAIL_BUDGET_KEY_FILE.
+  # The HMAC key of the mail budget: exactly 64 hex characters (32 random
+  # bytes), not all zero, the same for every pod. Make one with
+  # openssl rand -hex 32. Required once smtpAddr is set, rejected by the
+  # schema without it. It is never a value: name an existing Secret and the
+  # key in it. It is mounted as a file and reaches the service through
+  # MAIL_BUDGET_KEY_FILE.
   budgetKey:
     # Name of the Secret, in the release's namespace.
     name: ""
