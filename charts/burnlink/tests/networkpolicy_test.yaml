@@ -1,0 +1,518 @@
+suite: egress network policy
+templates:
+  - templates/networkpolicy.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when only destinations are set and the policy is off
+    set:
+      networkPolicy:
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: selects the pods of the release and limits egress only
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: burnlink
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+      - notExists:
+          path: spec.ingress
+
+  - it: opens DNS and the store and nothing else when only the store is set
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[0]
+          value:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+                podSelector:
+                  matchLabels:
+                    k8s-app: kube-dns
+            ports:
+              - protocol: UDP
+                port: 53
+              - protocol: TCP
+                port: 53
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app: valkey
+            ports:
+              - protocol: TCP
+                port: 6379
+
+  - it: takes the store port from config.store.addr
+    set:
+      config:
+        store:
+          addr: valkey.data.svc:6380
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - ipBlock:
+                cidr: 192.168.10.0/24
+    asserts:
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - protocol: TCP
+              port: 6380
+      - equal:
+          path: spec.egress[1].to
+          value:
+            - ipBlock:
+                cidr: 192.168.10.0/24
+
+  - it: takes the store port from a bracketed IPv6 address
+    set:
+      config:
+        store:
+          addr: "[2001:db8::10]:6381"
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - ipBlock:
+                cidr: 2001:db8::10/128
+    asserts:
+      - equal:
+          path: spec.egress[1].ports[0].port
+          value: 6381
+
+  - it: replaces the default DNS destination instead of adding to it
+    set:
+      networkPolicy:
+        enabled: true
+        dns:
+          to:
+            - ipBlock:
+                cidr: 169.254.20.10/32
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - equal:
+          path: spec.egress[0].to
+          value:
+            - ipBlock:
+                cidr: 169.254.20.10/32
+
+  - it: opens the relay on the port of mail.smtpAddr when mail is on
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        mail:
+          to:
+            - ipBlock:
+                cidr: 203.0.113.0/24
+      mail:
+        smtpAddr: smtp.example.org:465
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - ipBlock:
+                  cidr: 203.0.113.0/24
+            ports:
+              - protocol: TCP
+                port: 465
+
+  - it: opens no relay when mail is off, even with a relay destination set
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        mail:
+          to:
+            - ipBlock:
+                cidr: 203.0.113.0/24
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  - it: opens Umami on 443 for an https URL without a port
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        umami:
+          to:
+            - ipBlock:
+                cidr: 198.51.100.0/24
+      config:
+        umami:
+          url: https://umami.example.com
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 443
+
+  - it: opens Umami on 80 for an http URL without a port
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        umami:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: umami
+      config:
+        umami:
+          url: http://umami.analytics.svc
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 80
+
+  - it: opens Umami on the port in the URL
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        umami:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: umami
+      config:
+        umami:
+          url: http://umami.analytics.svc:3000
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 3000
+
+  - it: opens no public webhook egress by default
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  - it: opens TCP 443 to public addresses only when the webhook switch is on
+    set:
+      networkPolicy:
+        enabled: true
+        webhook:
+          allowPublic: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 443
+      - equal:
+          path: spec.egress[2].to[0].ipBlock.cidr
+          value: 0.0.0.0/0
+      - equal:
+          path: spec.egress[2].to[1].ipBlock.cidr
+          value: 2000::/3
+
+  - it: leaves private, loopback, link local and cluster ranges out of the public rule
+    set:
+      networkPolicy:
+        enabled: true
+        webhook:
+          allowPublic: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - equal:
+          path: spec.egress[2].to[0].ipBlock.except
+          value:
+            - 0.0.0.0/8
+            - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 127.0.0.0/8
+            - 169.254.0.0/16
+            - 172.16.0.0/12
+            - 192.0.0.0/24
+            - 192.0.2.0/24
+            - 192.88.99.0/24
+            - 192.168.0.0/16
+            - 198.18.0.0/15
+            - 198.51.100.0/24
+            - 203.0.113.0/24
+            - 224.0.0.0/4
+            - 240.0.0.0/4
+      - equal:
+          path: spec.egress[2].to[1].ipBlock.except
+          value:
+            - 2001::/23
+            - 2001:db8::/32
+            - 2002::/16
+            - 3fff::/20
+
+  - it: appends extra egress rules as they are, after the chart's own
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+        extraEgress:
+          - to:
+              - podSelector:
+                  matchLabels:
+                    app: collector
+            ports:
+              - protocol: TCP
+                port: 4317
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app: collector
+            ports:
+              - protocol: TCP
+                port: 4317
+
+  - it: fails without a store destination
+    set:
+      networkPolicy:
+        enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.store.to must name the store's pods or addresses when
+            networkPolicy.enabled is true: the chart cannot derive them from config.store.addr.
+
+  - it: fails without a DNS destination
+    set:
+      networkPolicy:
+        enabled: true
+        dns:
+          to: []
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.dns.to must name where DNS runs: an egress policy with no DNS rule
+            stops every lookup.
+
+  - it: fails when mail is on and the relay has no destination
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.mail.to must name the relay's pods or addresses when
+            networkPolicy.enabled and mail.smtpAddr are set: the chart cannot derive them from
+            the host name.
+
+  - it: fails when Umami is on and has no destination
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+      config:
+        umami:
+          url: https://umami.example.com
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.umami.to must name Umami's pods or addresses when
+            networkPolicy.enabled and config.umami.url are set: the chart cannot derive them
+            from the host name.
+
+  - it: fails when the store address has no port
+    set:
+      config:
+        store:
+          addr: valkey
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - failedTemplate:
+          errorMessage: config.store.addr must end in :port so networkPolicy can open that port.
+
+  - it: rejects a destination with no selector and no block through the schema
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - {}
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects an ipBlock without a cidr through the schema
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - ipBlock:
+                except:
+                  - 10.0.0.0/8
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects an unknown destination key through the schema
+    set:
+      networkPolicy:
+        enabled: true
+        store:
+          to:
+            - namespaceSelectr:
+                matchLabels:
+                  a: b
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a webhook switch that is not a boolean through the schema
+    set:
+      networkPolicy:
+        enabled: true
+        webhook:
+          allowPublic: "yes"
+        store:
+          to:
+            - podSelector:
+                matchLabels:
+                  app: valkey
+    asserts:
+      - failedTemplate: {}

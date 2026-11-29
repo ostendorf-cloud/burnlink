@@ -231,6 +231,69 @@
         "usernameKey": { "type": "string" },
         "passwordKey": { "type": "string" }
       }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "description": "Egress policy of the pod. Off by default. Every destination is a value, and an enabled policy with a missing one fails the render through a template guard.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "dns": {
+          "type": "object",
+          "properties": { "to": { "$ref": "#/definitions/peers" } },
+          "additionalProperties": false
+        },
+        "store": {
+          "type": "object",
+          "properties": { "to": { "$ref": "#/definitions/peers" } },
+          "additionalProperties": false
+        },
+        "mail": {
+          "type": "object",
+          "properties": { "to": { "$ref": "#/definitions/peers" } },
+          "additionalProperties": false
+        },
+        "umami": {
+          "type": "object",
+          "properties": { "to": { "$ref": "#/definitions/peers" } },
+          "additionalProperties": false
+        },
+        "webhook": {
+          "type": "object",
+          "description": "allowPublic opens TCP 443 to every public address, so the pickup webhook can reach a sender supplied host. False blocks every webhook call.",
+          "properties": { "allowPublic": { "type": "boolean" } },
+          "additionalProperties": false
+        },
+        "extraEgress": {
+          "type": "array",
+          "description": "Further egress rules in NetworkPolicy egress rule syntax, appended as they are.",
+          "items": { "type": "object" }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "definitions": {
+    "peers": {
+      "type": "array",
+      "description": "NetworkPolicy peers. An empty peer would match every destination, so each needs a selector or an ipBlock.",
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "podSelector": { "type": "object" },
+          "namespaceSelector": { "type": "object" },
+          "ipBlock": {
+            "type": "object",
+            "required": ["cidr"],
+            "properties": {
+              "cidr": { "type": "string", "minLength": 1 },
+              "except": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
     }
   }
 }

@@ -44,6 +44,13 @@ helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 | `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
 | `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
 | `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
+| `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `false` |
+| `networkPolicy.dns.to` | Where DNS runs, a list of NetworkPolicy peers. Must not be empty | kube-dns pods in `kube-system` |
+| `networkPolicy.store.to` | Where the store runs, a list of peers. Required with `networkPolicy.enabled` | `[]` |
+| `networkPolicy.mail.to` | Where the relay runs, a list of peers. Required with `networkPolicy.enabled` and `mail.smtpAddr` | `[]` |
+| `networkPolicy.umami.to` | Where Umami runs, a list of peers. Required with `networkPolicy.enabled` and `config.umami.url` | `[]` |
+| `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook | `false` |
+| `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
 Page view counting is off unless `config.umami.url` and `config.umami.websiteId` are both set.
 Setting one alone fails the render. With none of them set the
@@ -81,10 +88,9 @@ helm install burnlink charts/burnlink \
   --set mail.existingSecret.passwordKey=password
 ```
 
-The chart creates no NetworkPolicy, so it opens no egress to the relay port. A cluster that
-denies egress by default needs a rule for `mail.smtpAddr` from outside this chart. The mail
-budget of `mail.maxPerHour` is one limit for the whole application. The pods count in the store,
-so more replicas do not raise it.
+The mail budget of `mail.maxPerHour` is one limit for the whole application. The pods count in
+the store, so more replicas do not raise it. A cluster that denies egress needs a rule for the
+relay, see "Egress policy".
 
 The rate limit budget lives in each pod, so a release with several replicas allows the burst once
 per replica.
@@ -111,6 +117,63 @@ helm install burnlink charts/burnlink \
   --set existingSecret.name=burnlink-store \
   --set existingSecret.passwordKey=password
 ```
+
+## Egress policy
+
+With `networkPolicy.enabled`, the chart renders one NetworkPolicy for the pods of the release. It
+selects them for egress only and allows exactly this:
+
+- DNS, port 53 over UDP and TCP, to `networkPolicy.dns.to`.
+- The store, on the port in `config.store.addr`, to `networkPolicy.store.to`.
+- The mail relay, on the port in `mail.smtpAddr`, to `networkPolicy.mail.to`. Only with mail on.
+- Umami, on the port in `config.umami.url`, to `networkPolicy.umami.to`. Only with counting on.
+  The port is 443 for `https` and 80 for `http` when the URL names none.
+- Anything in `networkPolicy.extraEgress`.
+
+Everything else is denied, including the cloud metadata address and the Kubernetes API. The
+policy sets no ingress rule, so ingress stays as the cluster has it. Kubelet probes are not
+affected by an egress policy.
+
+The policy is off by default. A namespace carries its own default deny policy as the baseline,
+and the chart adds the allows its pod needs. The chart cannot derive pods or addresses from a host
+name, so the store, relay and Umami destinations have no default. With the policy on and one of
+them missing, the render fails. Each entry is a NetworkPolicy peer: a `podSelector`, a
+`namespaceSelector`, both, or an `ipBlock`. The schema rejects an empty peer, which would match
+every destination.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set networkPolicy.enabled=true \
+  --set 'networkPolicy.store.to[0].podSelector.matchLabels.app\.kubernetes\.io/name=valkey'
+```
+
+The DNS default is the CoreDNS pods labelled `k8s-app=kube-dns` in `kube-system`. A cluster with a
+node local DNS cache or another label needs its own `networkPolicy.dns.to`.
+
+NetworkPolicy ports are the ports of the destination pod, after the Service has forwarded. The
+policy opens the port in the address. A store or relay behind a Service whose port differs from
+its target port needs `networkPolicy.extraEgress` for the real port.
+
+### Webhook
+
+The pickup webhook calls a URL the sender chooses, so its target is an untrusted public host. An
+egress policy cannot list it by name. The service has no switch to turn the webhook off. It
+accepts only `https` on port 443, and it refuses private, loopback, link local and other special
+addresses itself when it connects. The chart gives the operator one decision:
+
+- `networkPolicy.webhook.allowPublic` false, the default. The policy blocks every webhook call.
+  The service logs a failed delivery and drops the notification. Storing and redeeming a secret
+  is not affected. The mail notification is not affected either, it uses the relay rule.
+- `networkPolicy.webhook.allowPublic` true. The pod may open TCP 443 to every public address. The
+  rule leaves out the same ranges the service refuses, so it cannot reach cluster or node
+  addresses. It also cannot name a host, so a sender can make the pod send one fixed POST to any
+  public host. This is the risk the service accepts for its own webhook. A cluster whose pod or
+  service CIDR lies in public address space is outside the excluded ranges.
+
+Turn the switch on when the installation should deliver webhooks. With it off, a sender who adds
+a webhook URL gets a notification that never arrives. The page already says that delivery has no
+guarantee.
 
 ## Verification
 

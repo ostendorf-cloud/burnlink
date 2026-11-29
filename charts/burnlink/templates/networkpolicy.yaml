@@ -1,0 +1,101 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- /*
+Every destination the policy opens is a value, because a host name does not
+say which pods or addresses sit behind it. The guards below fail the render
+instead of opening an empty "to", which Kubernetes reads as "anywhere".
+*/}}
+{{- if not .Values.networkPolicy.dns.to }}
+{{ fail "networkPolicy.dns.to must name where DNS runs: an egress policy with no DNS rule stops every lookup." }}
+{{- end }}
+{{- if not .Values.networkPolicy.store.to }}
+{{ fail "networkPolicy.store.to must name the store's pods or addresses when networkPolicy.enabled is true: the chart cannot derive them from config.store.addr." }}
+{{- end }}
+{{- $storePort := include "burnlink.addrPort" .Values.config.store.addr }}
+{{- if not $storePort }}
+{{ fail "config.store.addr must end in :port so networkPolicy can open that port." }}
+{{- end }}
+{{- if and .Values.mail.smtpAddr (not .Values.networkPolicy.mail.to) }}
+{{ fail "networkPolicy.mail.to must name the relay's pods or addresses when networkPolicy.enabled and mail.smtpAddr are set: the chart cannot derive them from the host name." }}
+{{- end }}
+{{- if and .Values.config.umami.url (not .Values.networkPolicy.umami.to) }}
+{{ fail "networkPolicy.umami.to must name Umami's pods or addresses when networkPolicy.enabled and config.umami.url are set: the chart cannot derive them from the host name." }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "burnlink.fullname" . }}
+  labels:
+    {{- include "burnlink.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "burnlink.selectorLabels" . | nindent 6 }}
+  # Egress only: this chart sets no ingress policy.
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        {{- toYaml .Values.networkPolicy.dns.to | nindent 8 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        {{- toYaml .Values.networkPolicy.store.to | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $storePort }}
+    {{- if .Values.mail.smtpAddr }}
+    {{- $mailPort := include "burnlink.addrPort" .Values.mail.smtpAddr }}
+    - to:
+        {{- toYaml .Values.networkPolicy.mail.to | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $mailPort }}
+    {{- end }}
+    {{- if .Values.config.umami.url }}
+    {{- $umami := urlParse .Values.config.umami.url }}
+    {{- $umamiPort := include "burnlink.addrPort" $umami.host }}
+    - to:
+        {{- toYaml .Values.networkPolicy.umami.to | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $umamiPort | default (ternary 80 443 (eq $umami.scheme "http")) }}
+    {{- end }}
+    {{- if .Values.networkPolicy.webhook.allowPublic }}
+    {{- /* The service refuses these ranges itself, see internal/notify/guard.go. */}}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.0.2.0/24
+              - 192.88.99.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 198.51.100.0/24
+              - 203.0.113.0/24
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+        - ipBlock:
+            cidr: 2000::/3
+            except:
+              - 2001::/23
+              - 2001:db8::/32
+              - 2002::/16
+              - 3fff::/20
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

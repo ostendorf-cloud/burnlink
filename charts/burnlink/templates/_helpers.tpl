@@ -53,6 +53,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
+The trailing port of a host:port address, or an empty string when it has none.
+Handles a bracketed IPv6 host. The schema and the service check the range.
+*/}}
+{{- define "burnlink.addrPort" -}}
+{{- regexFind ":[0-9]+$" . | trimPrefix ":" -}}
+{{- end -}}
+
+{{/*
 Create the name of the service account to use.
 */}}
 {{- define "burnlink.serviceAccountName" -}}
