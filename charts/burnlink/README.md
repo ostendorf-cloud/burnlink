@@ -35,12 +35,62 @@ helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 | `config.siteUrl` | Public origin of the site, wired into `SITE_URL`. Base of sitemap, robots.txt and canonical links; its bare host is reported to Umami | `""`, application default `https://burnlink.de` |
 | `config.umami.url` | Base URL of the Umami instance, wired into `UMAMI_URL`. Not a secret | `""`, counting off |
 | `config.umami.websiteId` | UUID of the website in Umami, wired into `UMAMI_WEBSITE_ID`. Not a secret | `""`, counting off |
+| `mail.smtpAddr` | Relay `host:port`, wired into `MAIL_SMTP_ADDR`. Empty turns the pickup mail off | `""`, mail off |
+| `mail.from` | Sender address of every mail, wired into `MAIL_FROM`. Required with `mail.smtpAddr` | `""` |
+| `mail.implicitTls` | Speak TLS from the first byte, as on port 465, wired into `MAIL_SMTP_IMPLICIT_TLS` | `false`, STARTTLS |
+| `mail.maxPerHour` | Mails the whole application sends in an hour, 1 to 10000, wired into `MAIL_MAX_PER_HOUR` | unset, application default `60` |
+| `mail.budgetKey.name` | Existing Secret holding the HMAC key of the mail budget. Required with `mail.smtpAddr` | `""` |
+| `mail.budgetKey.key` | Key of the HMAC key in that Secret, 64 hex characters. Required with `mail.smtpAddr` | `""` |
+| `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
+| `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
+| `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
+| `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `true` |
+| `networkPolicy.dns.to` | Where DNS runs, a list of NetworkPolicy peers. Must not be empty | kube-dns pods in `kube-system` |
+| `networkPolicy.store.to` | Where the store runs, a list of peers. Empty opens the store port to any destination | `[]` |
+| `networkPolicy.mail.to` | Where the relay runs, a list of peers. Empty opens the relay port to any destination. Used only with `mail.smtpAddr` | `[]` |
+| `networkPolicy.umami.to` | Where Umami runs, a list of peers. Empty opens the Umami port to any destination. Used only with `config.umami.url` | `[]` |
+| `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook | `false` |
+| `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
 Page view counting is off unless `config.umami.url` and `config.umami.websiteId` are both set.
 Setting one alone fails the render. With none of them set the
 release works as before. The schema accepts a plain `http` `config.umami.url`, but the
 application refuses it at startup unless the host is `localhost`, a loopback address or a name
 inside the cluster.
+
+The pickup mail is off while `mail.smtpAddr` is empty. Turning it on needs `mail.smtpAddr`,
+`mail.from` and `mail.budgetKey`. The schema rejects each of these alone, and rejects any other
+`mail.*` value while `mail.smtpAddr` is empty, like the service's own startup check. The relay
+connection always uses TLS: STARTTLS by default, implicit TLS with `mail.implicitTls`.
+
+The mail settings that are secret never appear as values. Create the Secrets yourself. The chart
+mounts each as files and passes only the paths:
+
+- `mail.budgetKey` names the Secret and the key holding the HMAC key of the mail budget. It is
+  wired into `MAIL_BUDGET_KEY_FILE`. The service accepts exactly 64 hex characters, which is 32
+  random bytes, and refuses an all zero key. Every pod needs the same key, so one Secret serves
+  all replicas. Make a key with `openssl rand -hex 32` and store it in the secret manager that
+  backs the Secret. The service refuses a shorter or longer value, or one that is not hex, at
+  startup.
+- `mail.existingSecret` names the relay login. It is optional and wired into
+  `MAIL_SMTP_USERNAME_FILE` and `MAIL_SMTP_PASSWORD_FILE`. Set both keys or neither, a single key
+  fails the render, as does a key without a Secret name or a Secret name without a key.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set mail.smtpAddr=smtp.example.org:587 \
+  --set mail.from=burnlink@example.org \
+  --set mail.budgetKey.name=burnlink-mail-budget \
+  --set mail.budgetKey.key=hmac \
+  --set mail.existingSecret.name=burnlink-mail \
+  --set mail.existingSecret.usernameKey=username \
+  --set mail.existingSecret.passwordKey=password
+```
+
+The mail budget of `mail.maxPerHour` is one limit for the whole application. The pods count in
+the store, so more replicas do not raise it. The default egress policy opens the relay port, see
+"Egress policy".
 
 The rate limit budget lives in each pod, so a release with several replicas allows the burst once
 per replica.
@@ -67,6 +117,80 @@ helm install burnlink charts/burnlink \
   --set existingSecret.name=burnlink-store \
   --set existingSecret.passwordKey=password
 ```
+
+## Egress policy
+
+The chart renders one NetworkPolicy for the pods of the release. It is on by default, and
+`networkPolicy.enabled=false` turns it off. It selects the pods for egress only and allows exactly
+this:
+
+- DNS, port 53 over UDP and TCP, to `networkPolicy.dns.to`.
+- The store, on the port in `config.store.addr`, to `networkPolicy.store.to`.
+- The mail relay, on the port in `mail.smtpAddr`, to `networkPolicy.mail.to`. Only with mail on.
+- Umami, on the port in `config.umami.url`, to `networkPolicy.umami.to`. Only with counting on.
+  The port is 443 for `https` and 80 for `http` when the URL names none.
+- Anything in `networkPolicy.extraEgress`.
+
+Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
+except on a port that a rule with an empty `to` opens, see below. The policy sets no ingress
+rule, so ingress stays as the cluster has it. Kubelet probes are not affected by an egress
+policy. A NetworkPolicy only acts where the cluster's network plugin enforces it.
+
+### What is open by default
+
+- DNS goes to the CoreDNS pods labelled `k8s-app=kube-dns` in the namespace `kube-system`. That is
+  the usual CoreDNS labelling, and `networkPolicy.dns.to` overrides it. A cluster with a node local
+  DNS cache or another label needs its own value. It must not be empty.
+- The store, relay and Umami rules open only their port. The chart cannot derive the pods or
+  addresses behind a host name, so with `to` empty the rule matches every destination on that
+  port. A default install therefore lets the pod reach TCP 6379, or whatever port
+  `config.store.addr` names, anywhere. That includes the metadata address and the Kubernetes API
+  when they listen on that port. Port 80 for an `http` Umami URL without a port is the common
+  case. Set `to` to close that.
+- Port 443 is the exception. The webhook uses only 443, so an empty `to` on 443 would cancel
+  `networkPolicy.webhook.allowPublic=false`. While that switch is false, the render fails when the
+  store, relay or Umami rule opens 443 with an empty `to`. The message names the value to set. Set
+  it, or turn `allowPublic` on.
+
+### Narrowing a rule
+
+Set `to` for the rule to restrict where its port opens. Each entry is a NetworkPolicy peer: a
+`podSelector`, a `namespaceSelector`, both, or an `ipBlock`. The schema rejects an empty peer,
+which would match every destination.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set 'networkPolicy.store.to[0].podSelector.matchLabels.app\.kubernetes\.io/name=valkey'
+```
+
+NetworkPolicy ports are the ports of the destination pod, after the Service has forwarded. The
+policy opens the port in the address. A store or relay behind a Service whose port differs from
+its target port needs `networkPolicy.extraEgress` for the real port.
+
+### Webhook
+
+The pickup webhook calls a URL the sender chooses, so its target is an untrusted public host. An
+egress policy cannot list it by name. The service has no switch to turn the webhook off. It
+accepts only `https` on port 443, and it refuses private, loopback, link local and other special
+addresses itself when it connects. The chart gives the operator one decision:
+
+- `networkPolicy.webhook.allowPublic` false, the default. The policy blocks every webhook call,
+  because no rule opens TCP 443 to an unnamed destination: the render refuses that. A rule you add
+  in `networkPolicy.extraEgress` is not checked and can open it. The service logs a failed
+  delivery and drops the notification. Storing and redeeming a secret is not affected. The mail
+  notification is not affected either, it uses the relay rule.
+- `networkPolicy.webhook.allowPublic` true. The pod may open TCP 443 to every public address. The
+  rule leaves out the same ranges the service refuses, so it cannot reach cluster or node
+  addresses. It also cannot name a host, so a sender can make the pod send one fixed POST to any
+  public host. This is the risk the service accepts for its own webhook. A cluster whose pod or
+  service CIDR lies in public address space is outside the excluded ranges. With this switch on,
+  a store, relay or Umami rule on 443 may keep an empty `to`, and then opens 443 to every
+  destination, the excluded ranges included.
+
+Turn the switch on when the installation should deliver webhooks. With it off, a sender who adds
+a webhook URL gets a notification that never arrives. The page already says that delivery has no
+guarantee.
 
 ## Verification
 

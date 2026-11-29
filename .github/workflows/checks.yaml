@@ -320,6 +320,21 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
       - run: task test:helm
 
+  # Builds the image in this job, installs the chart into a kind cluster next to
+  # a throwaway Valkey from charts/burnlink/ci/, waits with "helm install
+  # --wait", then probes the pod through its Service. kind and kubectl come from
+  # mise, Docker comes with the runner image. No secrets, and the cluster is
+  # deleted at the end of the script, a failure included.
+  chart-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - run: task test:chart-install
+
   # The shared reusable workflow pins addlicense itself and takes the file
   # set as complete "find" invocations, one per line. task lint:license
   # keeps the same invocation for local development, and AGENTS.md records

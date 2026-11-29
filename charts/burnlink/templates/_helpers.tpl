@@ -53,6 +53,29 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
+The trailing port of a host:port address, or an empty string when it has none.
+Handles a bracketed IPv6 host. The schema and the service check the range.
+*/}}
+{{- define "burnlink.addrPort" -}}
+{{- regexFind ":[0-9]+$" . | trimPrefix ":" -}}
+{{- end -}}
+
+{{/*
+One TCP egress rule for networkPolicy, from a dict with "to" (a list of peers)
+and "port". An empty "to" leaves the "to" key out, which opens the port to any
+destination.
+*/}}
+{{- define "burnlink.egressRule" -}}
+{{- with .to }}
+to:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+ports:
+  - protocol: TCP
+    port: {{ .port }}
+{{- end -}}
+
+{{/*
 Create the name of the service account to use.
 */}}
 {{- define "burnlink.serviceAccountName" -}}

@@ -32,6 +32,16 @@ spec:
   {{- if and (or .Values.config.umami.url .Values.config.umami.websiteId) (not (and .Values.config.umami.url .Values.config.umami.websiteId)) }}
   {{ fail "config.umami.url and config.umami.websiteId must be set together or not at all." }}
   {{- end }}
+  {{- if .Values.mail.existingSecret.name }}
+  {{- if and (not .Values.mail.existingSecret.usernameKey) (not .Values.mail.existingSecret.passwordKey) }}
+  {{ fail "mail.existingSecret.name is set but neither mail.existingSecret.usernameKey nor mail.existingSecret.passwordKey names a key in it." }}
+  {{- end }}
+  {{- if ne (empty .Values.mail.existingSecret.usernameKey) (empty .Values.mail.existingSecret.passwordKey) }}
+  {{ fail "mail.existingSecret.usernameKey and mail.existingSecret.passwordKey must be set together or not at all: the service refuses a login with only one half." }}
+  {{- end }}
+  {{- else if or .Values.mail.existingSecret.usernameKey .Values.mail.existingSecret.passwordKey }}
+  {{ fail "mail.existingSecret.usernameKey or mail.existingSecret.passwordKey is set but mail.existingSecret.name is empty, so no Secret is mounted." }}
+  {{- end }}
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
@@ -131,11 +141,50 @@ spec:
             - name: UMAMI_WEBSITE_ID
               value: {{ .Values.config.umami.websiteId | quote }}
             {{- end }}
-          {{- if .Values.existingSecret.name }}
+            {{- /* Mail is on exactly when mail.smtpAddr is set; the schema rejects any other mail value without it. */}}
+            {{- if .Values.mail.smtpAddr }}
+            - name: MAIL_SMTP_ADDR
+              value: {{ .Values.mail.smtpAddr | quote }}
+            - name: MAIL_FROM
+              value: {{ .Values.mail.from | quote }}
+            {{- if .Values.mail.implicitTls }}
+            - name: MAIL_SMTP_IMPLICIT_TLS
+              value: "true"
+            {{- end }}
+            {{- if .Values.mail.maxPerHour }}
+            - name: MAIL_MAX_PER_HOUR
+              value: {{ .Values.mail.maxPerHour | int64 | quote }}
+            {{- end }}
+            - name: MAIL_BUDGET_KEY_FILE
+              value: /var/run/secrets/burnlink-mail-budget/key
+            {{- if .Values.mail.existingSecret.name }}
+            {{- if .Values.mail.existingSecret.usernameKey }}
+            - name: MAIL_SMTP_USERNAME_FILE
+              value: /var/run/secrets/burnlink-mail/username
+            {{- end }}
+            {{- if .Values.mail.existingSecret.passwordKey }}
+            - name: MAIL_SMTP_PASSWORD_FILE
+              value: /var/run/secrets/burnlink-mail/password
+            {{- end }}
+            {{- end }}
+            {{- end }}
+          {{- if or .Values.existingSecret.name .Values.mail.smtpAddr }}
           volumeMounts:
+            {{- if .Values.existingSecret.name }}
             - name: store-credentials
               mountPath: /var/run/secrets/burnlink-store
               readOnly: true
+            {{- end }}
+            {{- if .Values.mail.smtpAddr }}
+            - name: mail-budget-key
+              mountPath: /var/run/secrets/burnlink-mail-budget
+              readOnly: true
+            {{- end }}
+            {{- if .Values.mail.existingSecret.name }}
+            - name: mail-credentials
+              mountPath: /var/run/secrets/burnlink-mail
+              readOnly: true
+            {{- end }}
           {{- end }}
           {{- if .Values.startupProbe.enabled }}
           startupProbe:
@@ -162,8 +211,9 @@ spec:
             failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- if .Values.existingSecret.name }}
+      {{- if or .Values.existingSecret.name .Values.mail.smtpAddr }}
       volumes:
+        {{- if .Values.existingSecret.name }}
         - name: store-credentials
           secret:
             secretName: {{ .Values.existingSecret.name | quote }}
@@ -177,6 +227,31 @@ spec:
               - key: {{ .Values.existingSecret.passwordKey | quote }}
                 path: password
               {{- end }}
+        {{- end }}
+        {{- if .Values.mail.smtpAddr }}
+        - name: mail-budget-key
+          secret:
+            secretName: {{ .Values.mail.budgetKey.name | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.mail.budgetKey.key | quote }}
+                path: key
+        {{- end }}
+        {{- if .Values.mail.existingSecret.name }}
+        - name: mail-credentials
+          secret:
+            secretName: {{ .Values.mail.existingSecret.name | quote }}
+            defaultMode: 0440
+            items:
+              {{- if .Values.mail.existingSecret.usernameKey }}
+              - key: {{ .Values.mail.existingSecret.usernameKey | quote }}
+                path: username
+              {{- end }}
+              {{- if .Values.mail.existingSecret.passwordKey }}
+              - key: {{ .Values.mail.existingSecret.passwordKey | quote }}
+                path: password
+              {{- end }}
+        {{- end }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

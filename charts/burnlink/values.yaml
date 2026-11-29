@@ -199,6 +199,51 @@ config:
     # The website's UUID in Umami, fed into UMAMI_WEBSITE_ID.
     websiteId: ""
 
+# Pickup notification by mail, through an SMTP relay the operator runs. Off
+# while smtpAddr is empty. Every other mail value without smtpAddr is
+# rejected by the schema, like the service's own startup check. The relay
+# connection always uses TLS: STARTTLS by default, implicit TLS with
+# implicitTls. With networkPolicy.enabled, the pod may reach the relay only
+# on the port of smtpAddr, to any destination until networkPolicy.mail.to
+# narrows it. On port 443 that destination is required, see networkPolicy.
+mail:
+  # host:port of the relay, fed into MAIL_SMTP_ADDR, for example
+  # smtp.example.org:587.
+  smtpAddr: ""
+  # Sender address of every mail, fed into MAIL_FROM. Required once smtpAddr
+  # is set.
+  from: ""
+  # Speak TLS from the first byte, as on port 465, fed into
+  # MAIL_SMTP_IMPLICIT_TLS. Default STARTTLS.
+  implicitTls: false
+  # Mails the whole application sends in an hour, 1 to 10000, fed into
+  # MAIL_MAX_PER_HOUR. Empty keeps the application default 60. The count is
+  # kept in the store and shared by all pods, so more replicas do not raise
+  # the number.
+  maxPerHour: ""
+  # The HMAC key of the mail budget: exactly 64 hex characters (32 random
+  # bytes), not all zero, the same for every pod. Make one with
+  # openssl rand -hex 32. Required once smtpAddr is set, rejected by the
+  # schema without it. It is never a value: name an existing Secret and the
+  # key in it. It is mounted as a file and reaches the service through
+  # MAIL_BUDGET_KEY_FILE.
+  budgetKey:
+    # Name of the Secret, in the release's namespace.
+    name: ""
+    # Key in that Secret holding the HMAC key.
+    key: ""
+  # The relay login. Like the store's credentials, it is never a value: name
+  # an existing Secret. It is mounted as files and reaches the service
+  # through MAIL_SMTP_USERNAME_FILE and MAIL_SMTP_PASSWORD_FILE. Set both
+  # keys or neither: a relay with no login needs no Secret.
+  existingSecret:
+    # Name of the Secret, in the release's namespace.
+    name: ""
+    # Key in that Secret holding the relay username.
+    usernameKey: ""
+    # Key in that Secret holding the relay password.
+    passwordKey: ""
+
 # The store's credentials. This chart never creates a Secret from plaintext
 # values: name an existing Secret that holds them. The Secret is mounted as
 # files and reaches the service through STORE_USERNAME_FILE and
@@ -212,3 +257,70 @@ existingSecret:
   usernameKey: ""
   # Key in that Secret holding the password. Empty means unused.
   passwordKey: ""
+
+# Egress policy of the pod: a NetworkPolicy that denies all egress except the
+# rules below. On by default. The chart cannot derive where the store, the
+# relay or Umami run from a host name, so each of their destinations is a
+# value. Left empty, the rule opens only the port, to any destination. Set
+# the destination to narrow it. An empty destination on port 443 is refused
+# while webhook.allowPublic is false, because it would let the pod reach every
+# host on the one port a webhook uses. A rule never restricts ingress: this chart
+# sets no ingress policy. The namespace's own default deny policy stays the
+# baseline, see the README.
+networkPolicy:
+  enabled: true
+
+  # Where DNS lookups go, port 53 over UDP and TCP. The default is CoreDNS
+  # as most distributions label it, the pods labelled k8s-app=kube-dns in
+  # kube-system. Override it when the cluster resolves differently, for
+  # example a node local DNS cache. Must not be empty.
+  dns:
+    to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+
+  # Where the store runs. The port is the one in config.store.addr. Empty
+  # opens that port to any destination. Each entry is a NetworkPolicy peer: a
+  # podSelector, a namespaceSelector, both, or an ipBlock. For example the
+  # pods of an in-cluster Valkey:
+  #   to:
+  #     - podSelector:
+  #         matchLabels:
+  #           app.kubernetes.io/name: valkey
+  store:
+    to: []
+
+  # Where the mail relay runs. Used only when mail.smtpAddr is set. The port
+  # is the one in mail.smtpAddr. Empty opens that port to any destination.
+  # Same peer shape as store.to. An external relay is an ipBlock.
+  mail:
+    to: []
+
+  # Where Umami runs. Used only when config.umami.url is set. The port is the
+  # one in config.umami.url, 443 for https and 80 for http without one. Empty
+  # opens that port to any destination. Same peer shape as store.to.
+  umami:
+    to: []
+
+  # The pickup webhook calls a URL a sender supplies, so the target is an
+  # untrusted public host that no rule can list by name. The service has no
+  # switch for it. With allowPublic false, the policy blocks every webhook
+  # call: the service logs a failed delivery and drops the notification, and
+  # the secret itself is unaffected. With true, the pod may open TCP 443 to
+  # every public address. The rule leaves out the private, loopback, link
+  # local, carrier grade NAT, documentation, multicast and reserved ranges
+  # the service itself refuses, so it cannot reach the cluster or the node
+  # network. A cluster whose pod or service CIDR lies in public address space
+  # is outside that exclusion. Whoever sets this accepts that a sender can
+  # make the pod send one fixed POST to any public host on port 443.
+  webhook:
+    allowPublic: false
+
+  # Further egress rules in NetworkPolicy egress rule syntax, appended as
+  # they are. For anything else the pod needs, for example a tracing
+  # collector.
+  extraEgress: []
