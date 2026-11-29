@@ -30,7 +30,7 @@ kubeconform = "0.8.0"
 # kind and kubectl serve test:chart-install, a CI only target that needs a container engine.
 # Pinned to the patch, so the node image kind starts and the kubectl skew move deliberately.
 kind = "0.33.0"
-kubectl = "1.37.1"
+kubectl = "1.37.3"
 # addlicense has no short name in the mise registry. It is the one entry here
 # that needs the explicit aqua backend prefix to resolve.
 "aqua:google/addlicense" = "1.2.0"
