@@ -70,7 +70,7 @@ mail needs a relay the operator sets up, and the Helm chart carries no mail sett
 
 The request-link feature, the reverse direction where an owner publishes a link and a stranger
 seals a secret back to it, is implemented: the crypto, `internal/webapp/requestlink`'s four
-endpoints, and the two views above. It is not yet reachable from the running binary:
+endpoints, and its two views, see `web/AGENTS.md`. It is not yet reachable from the running binary:
 `cmd/burnlink`'s handler registers no routes under `internal/webapp/requestlink` because doing so
 needs a `store.Store` backed by something that survives a restart and is shared across replicas.
 `redisstore.Client` is that store; only the wiring is missing. `internal/store/memstore` exists
