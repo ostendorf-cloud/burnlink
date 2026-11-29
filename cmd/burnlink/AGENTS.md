@@ -1,0 +1,18 @@
+# cmd/burnlink
+
+`cmd/burnlink` wires the app: `main.go` builds the public handler (the embedded SPA behind
+govue's default security headers and access log) and the admin handler (health, readiness and
+metrics on a second listener, through `httpserver.RunAdmin`), and runs both.
+`embed.go` embeds `dist/` (the built SPA, written by `task web:build`) next to the Go source
+file, which is why it sits under `cmd/` rather than `internal/`.
+
+## Page view counting
+
+Page views are counted by govue's `analytics`, wired in `cmd/burnlink` directly around the mux
+(innermost: it reads the route pattern the mux sets, which `RequestID` and the security
+middleware would hide). `UMAMI_URL` and `UMAMI_WEBSITE_ID` come from
+`internal/config`, and so does `SITE_URL` (default `https://burnlink.de`), whose bare hostname
+is the one reported. `mountLegal` rewrites the origin the web build bakes into the legal
+pages, `sitemap.xml` and `robots.txt` to `SITE_URL`. Never count an id, a query or an API
+route; the tests in `cmd/burnlink/analytics_test.go` pin that. A change to what is reported
+also changes the "What is counted" card in `SecurityView.vue`.
