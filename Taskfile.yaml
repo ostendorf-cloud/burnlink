@@ -132,6 +132,14 @@ tasks:
     cmds:
       - helm unittest charts/burnlink
 
+  # CI only: not part of "check", because it needs a container engine, for the image build and
+  # for kind. The cluster is deleted on every exit, see scripts/test-chart-install.sh.
+  test:chart-install:
+    desc: Build the image, install the chart into a kind cluster with a Valkey store and probe the pod
+    cmds:
+      - docker build --tag burnlink:local .
+      - scripts/test-chart-install.sh burnlink:local
+
   build:
     desc: Compile the burnlink binary
     deps: [web:build]

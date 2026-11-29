@@ -1,0 +1,2 @@
+# The manifests of the install test (scripts/test-chart-install.sh) are not part of the chart.
+ci/

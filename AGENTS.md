@@ -25,7 +25,7 @@ below that directory is read.
 - `internal/webapp/requestlink` answers the request link's endpoints, see
   `internal/webapp/requestlink/AGENTS.md`.
 - `web/` is the Vue SPA and the legal pages, see `web/AGENTS.md`.
-- `charts/burnlink/` is the Helm chart. See its own `README.md` for installation and values.
+- `charts/burnlink/` is the Helm chart, see `README.md`. `test:chart-install` runs in CI only.
 
 ## A build needs the frontend first
 

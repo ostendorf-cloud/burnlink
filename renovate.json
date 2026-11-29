@@ -4,6 +4,9 @@
     "github>ostendorf-cloud/workflows#v0",
     "github>ostendorf-cloud/workflows:govue-lockfile#v0"
   ],
+  "kubernetes": {
+    "managerFilePatterns": ["/^charts/burnlink/ci/.+\\.yaml$/"]
+  },
   "customManagers": [
     {
       "description": "Renovate's npm manager skips the govue pnpm git dependency (skipReason unversioned-reference) because of its '&path:/web' suffix. This manager reads the tag out of web/package.json so the npm half is updated like any other dependency.",
