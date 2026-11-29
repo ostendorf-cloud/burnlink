@@ -75,6 +75,13 @@ func NewMailBudget(store BudgetStore, key [BudgetKeyBytes]byte, perHour int) (*M
 	return &MailBudget{store: store, key: key, perHour: perHour}, nil
 }
 
+// String keeps the key out of %v, %+v and %s. The value receiver covers a
+// MailBudget and a pointer to one.
+func (MailBudget) String() string { return "notify.MailBudget" }
+
+// GoString keeps the key out of %#v.
+func (MailBudget) GoString() string { return "notify.MailBudget" }
+
 // recipientKey is the store key of addr: the hex of the HMAC of the lower case
 // address, never the address.
 func (b *MailBudget) recipientKey(addr string) string {
@@ -91,7 +98,7 @@ func (b *MailBudget) recipientKey(addr string) string {
 // A store failure returns errBudgetUnavailable and no cause: the cause could
 // carry a key, and the key holds the address hash.
 func (b *MailBudget) allow(ctx context.Context, addr string) (bool, error) {
-	if b == nil {
+	if b == nil || b.store == nil {
 		return false, errBudgetUnavailable
 	}
 	n, err := b.store.Incr(ctx, b.recipientKey(addr), budgetWindow)

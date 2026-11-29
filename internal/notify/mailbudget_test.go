@@ -43,6 +43,19 @@ func (downStore) Incr(context.Context, string, time.Duration) (int64, error) {
 	return 0, errors.New("dial tcp redis.internal.example:6379: connect: connection refused for anna.schmidt@private-mail.example")
 }
 
+// totalDownStore answers every key but the total's, which it cannot reach. The
+// address draw succeeds and the total draw fails.
+type totalDownStore struct {
+	BudgetStore
+}
+
+func (s totalDownStore) Incr(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	if key == totalBudgetKey {
+		return 0, errors.New("dial tcp redis.internal.example:6379: connect: connection refused")
+	}
+	return s.BudgetStore.Incr(ctx, key, ttl)
+}
+
 func TestMailBudget(t *testing.T) {
 	t.Parallel()
 
@@ -253,6 +266,29 @@ func TestNewMailBudgetRefuses(t *testing.T) {
 	}
 }
 
+// TestMailBudgetPrintsNoKey pins that no print verb shows the HMAC key, for the
+// budget and for a pointer to it.
+func TestMailBudgetPrintsNoKey(t *testing.T) {
+	t.Parallel()
+
+	b := testBudget(t, clockStore(newClock()), 100)
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%x"} {
+		for name, arg := range map[string]any{"value": *b, "pointer": b} {
+			t.Run(verb+" of a "+name, func(t *testing.T) {
+				t.Parallel()
+				got := fmt.Sprintf(verb, arg)
+				// The key starts 1, 2, 3, 4 and is printed that way by %v or
+				// as 01020304 by %x.
+				for _, leak := range []string{"1 2 3 4", "1, 2, 3, 4", "01020304", "0x1, 0x2"} {
+					if strings.Contains(got, leak) {
+						t.Errorf("Sprintf(%q) = %q, holds the key as %q", verb, got, leak)
+					}
+				}
+			})
+		}
+	}
+}
+
 // TestMailBudgetUnavailableSendsNoMail names the behaviour when the counter
 // store is down: the mail is not sent, and the log says why without naming
 // the address, the key or the store host.
@@ -264,7 +300,9 @@ func TestMailBudgetUnavailableSendsNoMail(t *testing.T) {
 		budget *MailBudget
 	}{
 		{name: "the store is down", budget: testBudget(t, downStore{}, 100)},
+		{name: "only the total draw fails", budget: testBudget(t, totalDownStore{BudgetStore: clockStore(newClock())}, 100)},
 		{name: "no budget is set", budget: nil},
+		{name: "a budget built without its constructor", budget: &MailBudget{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
