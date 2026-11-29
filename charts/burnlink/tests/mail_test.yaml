@@ -1,0 +1,363 @@
+suite: pickup notification by mail
+templates:
+  - templates/deployment.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: sets no mail variable and mounts nothing by default
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 1
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+
+  - it: wires the relay, the sender and the budget key file, and nothing else, when only those are set
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_SMTP_ADDR
+            value: smtp.example.org:587
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_FROM
+            value: burnlink@example.org
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_BUDGET_KEY_FILE
+            value: /var/run/secrets/burnlink-mail-budget/key
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 4
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_BUDGET_KEY
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+
+  - it: mounts the budget key from the named Secret as one read only file
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: mail-budget-key
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: burnlink-mail-budget
+      - equal:
+          path: spec.template.spec.volumes[0].secret.items
+          value:
+            - key: hmac
+              path: key
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /var/run/secrets/burnlink-mail-budget
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].readOnly
+          value: true
+
+  - it: wires implicit TLS and the hourly budget
+    set:
+      mail:
+        smtpAddr: smtp.example.org:465
+        from: burnlink@example.org
+        implicitTls: true
+        maxPerHour: 120
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_SMTP_IMPLICIT_TLS
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_MAX_PER_HOUR
+            value: "120"
+
+  - it: mounts the relay login as files and wires both _FILE variables
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+        existingSecret:
+          name: burnlink-mail
+          usernameKey: user
+          passwordKey: pass
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_SMTP_USERNAME_FILE
+            value: /var/run/secrets/burnlink-mail/username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_SMTP_PASSWORD_FILE
+            value: /var/run/secrets/burnlink-mail/password
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_SMTP_PASSWORD
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_SMTP_USERNAME
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: mail-credentials
+      - equal:
+          path: spec.template.spec.volumes[1].secret.secretName
+          value: burnlink-mail
+      - equal:
+          path: spec.template.spec.volumes[1].secret.items
+          value:
+            - key: user
+              path: username
+            - key: pass
+              path: password
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].mountPath
+          value: /var/run/secrets/burnlink-mail
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].readOnly
+          value: true
+
+  - it: keeps the store, the budget key and the relay login in separate volumes
+    set:
+      existingSecret:
+        name: burnlink-store
+        passwordKey: pass
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+        existingSecret:
+          name: burnlink-mail
+          usernameKey: user
+          passwordKey: pass
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 3
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: burnlink-store
+      - equal:
+          path: spec.template.spec.volumes[1].secret.secretName
+          value: burnlink-mail-budget
+      - equal:
+          path: spec.template.spec.volumes[2].secret.secretName
+          value: burnlink-mail
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 3
+
+  - it: fails when a Secret is named without any key
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+        existingSecret:
+          name: burnlink-mail
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mail.existingSecret.name is set but neither mail.existingSecret.usernameKey nor
+            mail.existingSecret.passwordKey names a key in it.
+
+  - it: fails when only the username key is set
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+        existingSecret:
+          name: burnlink-mail
+          usernameKey: user
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mail.existingSecret.usernameKey and mail.existingSecret.passwordKey must be set
+            together or not at all: the service refuses a login with only one half.
+
+  - it: fails when only the password key is set
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+        existingSecret:
+          name: burnlink-mail
+          passwordKey: pass
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mail.existingSecret.usernameKey and mail.existingSecret.passwordKey must be set
+            together or not at all: the service refuses a login with only one half.
+
+  - it: fails when a key is set but no Secret is named
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+        existingSecret:
+          usernameKey: user
+          passwordKey: pass
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mail.existingSecret.usernameKey or mail.existingSecret.passwordKey is set but
+            mail.existingSecret.name is empty, so no Secret is mounted.
+
+  - it: rejects a relay without a sender through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a relay without a budget key through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a budget key with a Secret name but no key through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a budget key with a key but no Secret name through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          key: hmac
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a sender without a relay through the schema
+    set:
+      mail:
+        from: burnlink@example.org
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a budget key without a relay through the schema
+    set:
+      mail:
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects implicit TLS without a relay through the schema
+    set:
+      mail:
+        implicitTls: true
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a budget without a relay through the schema
+    set:
+      mail:
+        maxPerHour: 30
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a login Secret without a relay through the schema
+    set:
+      mail:
+        existingSecret:
+          name: burnlink-mail
+          usernameKey: user
+          passwordKey: pass
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a relay without a port through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a sender with a display name through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: Burnlink <burnlink@example.org>
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a budget of zero through the schema
+    set:
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        maxPerHour: 0
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - failedTemplate: {}

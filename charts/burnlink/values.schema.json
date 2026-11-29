@@ -138,6 +138,91 @@
         }
       }
     },
+    "mail": {
+      "type": "object",
+      "description": "Pickup notification by mail through an SMTP relay. Off while smtpAddr is empty. Every other value without smtpAddr is rejected, and smtpAddr without from or without budgetKey is rejected.",
+      "properties": {
+        "smtpAddr": {
+          "type": "string",
+          "description": "host:port of the relay, fed into MAIL_SMTP_ADDR. Empty turns the mail off.",
+          "pattern": "^((\\[[0-9A-Fa-f:.]+\\]|[^:/@\\s\\[\\]]+):[1-9][0-9]{0,4})?$"
+        },
+        "from": {
+          "type": "string",
+          "description": "Sender address, fed into MAIL_FROM. Required once smtpAddr is set.",
+          "pattern": "^([^@\\s<>]+@[^@\\s<>]+\\.[^@\\s<>]+)?$"
+        },
+        "implicitTls": { "type": "boolean" },
+        "maxPerHour": {
+          "type": ["integer", "string"],
+          "description": "Mails one pod sends in an hour, fed into MAIL_MAX_PER_HOUR. Empty keeps the application default.",
+          "minimum": 1,
+          "maximum": 10000,
+          "pattern": "^[0-9]*$"
+        },
+        "budgetKey": {
+          "type": "object",
+          "description": "An existing Secret and the key in it that hold the shared HMAC key of the mail budget, at least 32 bytes, mounted as a file. Required once smtpAddr is set.",
+          "properties": {
+            "name": { "type": "string" },
+            "key": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "existingSecret": {
+          "type": "object",
+          "description": "An existing Secret holding the relay login, mounted as files. Both keys or neither; enforced by a template fail guard.",
+          "properties": {
+            "name": { "type": "string" },
+            "usernameKey": { "type": "string" },
+            "passwordKey": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": ["smtpAddr"],
+            "properties": { "smtpAddr": { "minLength": 1 } }
+          },
+          "then": {
+            "required": ["from", "budgetKey"],
+            "properties": {
+              "from": { "minLength": 1 },
+              "budgetKey": {
+                "required": ["name", "key"],
+                "properties": {
+                  "name": { "minLength": 1 },
+                  "key": { "minLength": 1 }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "from": { "const": "" },
+              "budgetKey": {
+                "properties": {
+                  "name": { "const": "" },
+                  "key": { "const": "" }
+                }
+              },
+              "implicitTls": { "const": false },
+              "maxPerHour": { "const": "" },
+              "existingSecret": {
+                "properties": {
+                  "name": { "const": "" },
+                  "usernameKey": { "const": "" },
+                  "passwordKey": { "const": "" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "existingSecret": {
       "type": "object",
       "description": "An existing Secret holding the store's credentials, mounted as files. Both keys are optional.",

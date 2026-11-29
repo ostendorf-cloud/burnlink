@@ -35,12 +35,51 @@ helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 | `config.siteUrl` | Public origin of the site, wired into `SITE_URL`. Base of sitemap, robots.txt and canonical links; its bare host is reported to Umami | `""`, application default `https://burnlink.de` |
 | `config.umami.url` | Base URL of the Umami instance, wired into `UMAMI_URL`. Not a secret | `""`, counting off |
 | `config.umami.websiteId` | UUID of the website in Umami, wired into `UMAMI_WEBSITE_ID`. Not a secret | `""`, counting off |
+| `mail.smtpAddr` | Relay `host:port`, wired into `MAIL_SMTP_ADDR`. Empty turns the pickup mail off | `""`, mail off |
+| `mail.from` | Sender address of every mail, wired into `MAIL_FROM`. Required with `mail.smtpAddr` | `""` |
+| `mail.implicitTls` | Speak TLS from the first byte, as on port 465, wired into `MAIL_SMTP_IMPLICIT_TLS` | `false`, STARTTLS |
+| `mail.maxPerHour` | Mails one pod sends in an hour, wired into `MAIL_MAX_PER_HOUR` | unset, application default `60` |
+| `mail.budgetKey.name` | Existing Secret holding the shared HMAC key of the mail budget. Required with `mail.smtpAddr` | `""` |
+| `mail.budgetKey.key` | Key of the HMAC key in that Secret, at least 32 bytes. Required with `mail.smtpAddr` | `""` |
+| `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
+| `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
+| `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
 
 Page view counting is off unless `config.umami.url` and `config.umami.websiteId` are both set.
 Setting one alone fails the render. With none of them set the
 release works as before. The schema accepts a plain `http` `config.umami.url`, but the
 application refuses it at startup unless the host is `localhost`, a loopback address or a name
 inside the cluster.
+
+The pickup mail is off while `mail.smtpAddr` is empty. Turning it on needs `mail.smtpAddr`,
+`mail.from` and `mail.budgetKey`. The schema rejects each of these alone, and rejects any other
+`mail.*` value while `mail.smtpAddr` is empty, like the service's own startup check. The relay
+connection always uses TLS: STARTTLS by default, implicit TLS with `mail.implicitTls`.
+
+The mail settings that are secret never appear as values. Create the Secrets yourself. The chart
+mounts each as files and passes only the paths:
+
+- `mail.budgetKey` names the Secret and the key holding the HMAC key shared by all pods, at least
+  32 bytes. It is wired into `MAIL_BUDGET_KEY_FILE`.
+- `mail.existingSecret` names the relay login. It is optional and wired into
+  `MAIL_SMTP_USERNAME_FILE` and `MAIL_SMTP_PASSWORD_FILE`. Set both keys or neither, a single key
+  fails the render, as does a key without a Secret name or a Secret name without a key.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set mail.smtpAddr=smtp.example.org:587 \
+  --set mail.from=burnlink@example.org \
+  --set mail.budgetKey.name=burnlink-mail-budget \
+  --set mail.budgetKey.key=hmac \
+  --set mail.existingSecret.name=burnlink-mail \
+  --set mail.existingSecret.usernameKey=username \
+  --set mail.existingSecret.passwordKey=password
+```
+
+The chart creates no NetworkPolicy, so it opens no egress to the relay port. A cluster that
+denies egress by default needs a rule for `mail.smtpAddr` from outside this chart. The mail
+budget of `mail.maxPerHour` lives in each pod, so N replicas allow N times the number.
 
 The rate limit budget lives in each pod, so a release with several replicas allows the burst once
 per replica.
