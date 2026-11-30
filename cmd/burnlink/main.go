@@ -202,9 +202,16 @@ func buildHandler(logger *slog.Logger, cfg config.Config, st appStore) (http.Han
 // docs/concepts/mail-notification.md. Its budget counts in counters, so every
 // pod draws from the same one.
 func newNotifier(logger *slog.Logger, cfg config.Config, counters notify.BudgetStore) (*notify.Notifier, error) {
-	nc := notify.Config{Logger: logger, WebhookDisabled: !cfg.WebhookEnabled}
-	if !cfg.WebhookEnabled {
+	nc := notify.Config{Logger: logger, WebhookDisabled: !cfg.WebhookEnabled, WebhookSigningKey: cfg.WebhookSigningKey}
+	switch {
+	case !cfg.WebhookEnabled:
 		logger.Info("pickup notification by webhook is off")
+	case cfg.WebhookSigningKey.IsSet():
+		logger.Info("pickup notification by webhook is signed")
+	default:
+		// Not a startup error: an existing installation keeps working. The
+		// receiver of an unsigned request cannot tell it from a forged one.
+		logger.Warn("pickup notification by webhook is unsigned, NOTIFY_WEBHOOK_SIGNING_KEY is not set")
 	}
 	if cfg.Mail.Enabled() {
 		sender, err := notify.NewSMTP(notify.SMTPConfig{

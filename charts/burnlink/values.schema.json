@@ -88,7 +88,16 @@
           "type": "object",
           "description": "The pickup webhook. enabled false turns it off in the application, fed into NOTIFY_WEBHOOK_ENABLED.",
           "properties": {
-            "enabled": { "type": "boolean" }
+            "enabled": { "type": "boolean" },
+            "signingKey": {
+              "type": "object",
+              "description": "An existing Secret and the key in it that hold the operator key which signs every webhook request, mounted as a file and fed into NOTIFY_WEBHOOK_SIGNING_KEY_FILE. The key is base64 of 24 to 64 random bytes, with an optional whsec_ prefix, for example from openssl rand -base64 32. Name and key are set together or not at all. Without a key the webhook is sent unsigned.",
+              "properties": {
+                "name": { "type": "string" },
+                "key": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
           },
           "additionalProperties": false
         },

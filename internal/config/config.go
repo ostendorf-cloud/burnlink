@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 
+	"github.com/ostendorf-cloud/burnlink/internal/notify"
 	"github.com/ostendorf-cloud/govue/analytics"
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/envconf"
@@ -26,8 +27,9 @@ import (
 const DefaultSiteURL = "https://burnlink.de"
 
 // Config is every setting this binary reads from the environment. The
-// store's and the mail relay's credentials are its only secret-shaped
-// fields, and each has a _FILE twin; see Store and Mail.
+// store's and the mail relay's credentials and the webhook signing key are its
+// only secret-shaped fields, and each has a _FILE twin; see Store, Mail and
+// WebhookSigningKey.
 type Config struct {
 	// Addr is the public HTTP listener's address.
 	Addr string
@@ -58,6 +60,14 @@ type Config struct {
 	// secret is redeemed. It has no effect on the mail. The value is not
 	// secret shaped, so it has no _FILE twin.
 	WebhookEnabled bool
+	// WebhookSigningKey is the operator key that signs every webhook
+	// notification, from NOTIFY_WEBHOOK_SIGNING_KEY or the file named by
+	// NOTIFY_WEBHOOK_SIGNING_KEY_FILE: base64 of 24 to 64 random bytes, with
+	// an optional whsec_ prefix. Unset means the notification is sent
+	// unsigned. It never appears in an error, a log line or any fmt verb, also
+	// when Config is printed whole. Never hold a Config in an unexported field
+	// that gets printed.
+	WebhookSigningKey notify.SigningKey
 
 	// Secrets are the size and lifetime limits of a stored secret.
 	Secrets Secrets
@@ -89,6 +99,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.Store, problems = loadStore(l, problems)
 	cfg.Mail, problems = loadMail(l, problems)
 	cfg.WebhookEnabled = l.Bool("NOTIFY_WEBHOOK_ENABLED", true)
+	cfg.WebhookSigningKey, problems = loadSigningKey(l, problems)
 	cfg.Secrets, cfg.RateLimit, problems = loadSecrets(l, problems)
 	level, err := logging.Level(l.String("LOG_LEVEL", "info"))
 	if err != nil {

@@ -189,8 +189,22 @@ config:
   # any request. The mail notification is not affected. Fed into
   # NOTIFY_WEBHOOK_ENABLED, which the chart sets only when this is false.
   # networkPolicy.webhook.allowPublic is a separate, network level switch.
+  #
+  # signingKey is the one operator key that signs every webhook request. The
+  # receiver learns the key out of band. It is never a value: name an existing
+  # Secret and the key in it. The key is base64 of 24 to 64 random bytes, with
+  # an optional whsec_ prefix, for example from openssl rand -base64 32. It is
+  # mounted as a file and reaches the service through
+  # NOTIFY_WEBHOOK_SIGNING_KEY_FILE. Set both name and key or neither. Without
+  # a key the service still sends the webhook, unsigned, and logs a warning at
+  # start.
   webhook:
     enabled: true
+    signingKey:
+      # Name of the Secret, in the release's namespace.
+      name: ""
+      # Key in that Secret holding the signing key.
+      key: ""
 
   # The public origin of the site, fed into SITE_URL: an origin with no path,
   # such as https://burnlink.de. It is the base of the sitemap, robots.txt

@@ -26,6 +26,7 @@ import (
 	"net"
 	"net/http"
 	"net/textproto"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -87,6 +88,9 @@ type Config struct {
 	// is a negative flag so the zero Config keeps the webhook on. The mail
 	// is not affected.
 	WebhookDisabled bool
+	// WebhookSigningKey signs every webhook request, see SigningKey. The zero
+	// value sends the request unsigned. The mail is not affected.
+	WebhookSigningKey SigningKey
 	// Now returns the current time. Defaults to time.Now. Tests only.
 	Now func() time.Time
 	// Transport replaces the guarded transport. Tests only: production code
@@ -108,6 +112,8 @@ type Notifier struct {
 	mail   *Mail
 	// noWebhook is Config.WebhookDisabled.
 	noWebhook bool
+	// signKey is Config.WebhookSigningKey.
+	signKey SigningKey
 
 	mu     sync.Mutex
 	closed bool
@@ -148,6 +154,7 @@ func New(cfg Config) *Notifier {
 		now:       now,
 		mail:      cfg.Mail,
 		noWebhook: cfg.WebhookDisabled,
+		signKey:   cfg.WebhookSigningKey,
 		log:       logger,
 		client: &http.Client{
 			Transport: rt,
@@ -274,7 +281,7 @@ func (n *Notifier) deliver(ctx context.Context, target string, body Body) error 
 				return err
 			}
 		}
-		last = n.attempt(ctx, target, raw)
+		last = n.attempt(ctx, target, body.ID, raw)
 		if last == nil || errors.Is(last, errPermanent) {
 			return last
 		}
@@ -340,8 +347,10 @@ func (n *Notifier) sendOnce(ctx context.Context, addr string, msg []byte) error 
 }
 
 // attempt makes one request. A failure that retrying cannot change wraps
-// errPermanent.
-func (n *Notifier) attempt(ctx context.Context, target string, raw []byte) error {
+// errPermanent. With a signing key the request carries the id, the send time
+// of this attempt and the signature over both and the body, so a retry is
+// signed afresh and its time is the time it was sent.
+func (n *Notifier) attempt(ctx context.Context, target, id string, raw []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(raw))
@@ -350,6 +359,12 @@ func (n *Notifier) attempt(ctx context.Context, target string, raw []byte) error
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "burnlink-notify")
+	if n.signKey.IsSet() {
+		unix := n.now().Unix()
+		req.Header.Set(headerID, id)
+		req.Header.Set(headerTimestamp, strconv.FormatInt(unix, 10))
+		req.Header.Set(headerSignature, n.signKey.sign(id, unix, raw))
+	}
 
 	resp, err := n.client.Do(req)
 	if err != nil {

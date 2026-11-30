@@ -60,6 +60,9 @@ const iterations = PBKDF2_ITERATIONS.toLocaleString('en-US').replace(/,/g, ' ')
             443, that points to a private or internal network, or that redirects elsewhere. It tries
             three times at most and gives up quietly: a notification can be lost. The address
             belongs to a third party's service if you chose one, and that service sees the request.
+            The operator may sign the request with one key of their own, so the receiver can check
+            who sent it and when. The key is the operator's, not yours, and the server stores
+            nothing about it for your link.
           </dd>
           <dd class="text-base text-text-muted" data-testid="notification-mail">
             A mail address works the same way, where the operator offers it. The server stores the
