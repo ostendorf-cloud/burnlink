@@ -44,10 +44,22 @@ onMounted(async () => {
   try {
     config.value = await getConfig(apiClient)
     lifetime.value = String(config.value.lifetime.defaultSeconds)
+    // The operator switched the webhook off: the field goes, so does anything typed.
+    if (config.value.notifyWebhook === false) notifyUrl.value = ''
   } catch {
     config.value = null
   }
 })
+
+// Offered unless the server said it is off. Without a config the field stays,
+// and the server refuses an address it does not take.
+const webhookOffered = computed(() => config.value?.notifyWebhook !== false)
+
+const mailHint = computed(
+  () =>
+    "Enter your own address. The server stores it until the link is opened or expires, and so learns it. When the link is opened, it sends you one short mail with the link's id and the time, never the secret, and then deletes the address. Delivery is tried a few times and is not guaranteed." +
+    (webhookOffered.value ? ' Use either this or the webhook.' : ''),
+)
 
 const PRESETS: [number, string][] = [
   [300, '5 minutes'],
@@ -222,6 +234,7 @@ async function copy() {
         <GovueSelect v-model="lifetime" :options="lifetimeOptions" />
       </GovueField>
       <GovueField
+        v-if="webhookOffered"
         label="Notify me when it is opened (optional webhook URL)"
         hint="The server stores this address until the link is opened or expires, and so learns it, and who wants to know. When the link is opened, it sends one request there with the link's id and the time, never the secret. Delivery is tried a few times and is not guaranteed. Use a public https address on port 443."
       >
@@ -229,8 +242,12 @@ async function copy() {
       </GovueField>
       <GovueField
         v-if="config?.notifyMail"
-        label="Or mail me when it is opened (optional address)"
-        hint="Enter your own address. The server stores it until the link is opened or expires, and so learns it. When the link is opened, it sends you one short mail with the link's id and the time, never the secret, and then deletes the address. Delivery is tried a few times and is not guaranteed. Use either this or the webhook."
+        :label="
+          webhookOffered
+            ? 'Or mail me when it is opened (optional address)'
+            : 'Mail me when it is opened (optional address)'
+        "
+        :hint="mailHint"
       >
         <GovueInput
           v-model="notifyMail"

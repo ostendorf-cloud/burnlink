@@ -182,6 +182,16 @@ config:
     burst: ""
     per: ""
 
+  # The pickup webhook, the notifyUrl a sender may add to a secret. enabled
+  # true, the default, keeps it. false turns it off in the application: the
+  # form offers no webhook field, the service refuses a notifyUrl with a 400,
+  # and a target stored before the switch is dropped at redeem time without
+  # any request. The mail notification is not affected. Fed into
+  # NOTIFY_WEBHOOK_ENABLED, which the chart sets only when this is false.
+  # networkPolicy.webhook.allowPublic is a separate, network level switch.
+  webhook:
+    enabled: true
+
   # The public origin of the site, fed into SITE_URL: an origin with no path,
   # such as https://burnlink.de. It is the base of the sitemap, robots.txt
   # and canonical links, and its bare host is reported to Umami as the
@@ -309,8 +319,9 @@ networkPolicy:
     to: []
 
   # The pickup webhook calls a URL a sender supplies, so the target is an
-  # untrusted public host that no rule can list by name. The service has no
-  # switch for it. With allowPublic false, the policy blocks every webhook
+  # untrusted public host that no rule can list by name. The application
+  # switch config.webhook.enabled turns the webhook off for good. With
+  # allowPublic false, the policy blocks every webhook
   # call: the service logs a failed delivery and drops the notification, and
   # the secret itself is unaffected. With true, the pod may open TCP 443 to
   # every public address. The rule leaves out the private, loopback, link

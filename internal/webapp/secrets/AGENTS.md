@@ -4,3 +4,5 @@
 `/api/v1` (store, check, open, config, version), written against `store.Secrets`. Every link it
 will not serve gets one fixed 404, see "API surface" in `docs/concepts/burnlink.md`. It uses
 govue's `ratelimit`, `clientip`, `csrf` and `api`, and `internal/buildinfo` for the version.
+`GET /api/v1/config` reports `notifyWebhook` and `notifyMail`. With the webhook switched off the
+store call refuses `notifyUrl` with the usual fixed 400, see `internal/notify/AGENTS.md`.

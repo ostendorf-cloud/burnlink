@@ -14,6 +14,8 @@ export interface SecretConfig {
   lifetime: { minSeconds: number; maxSeconds: number; defaultSeconds: number }
   /** True when the server has a mail relay, so a notifyMail address works. */
   notifyMail: boolean
+  /** False when the operator switched the webhook off, so no notifyUrl works. */
+  notifyWebhook: boolean
 }
 
 export interface StoredSecret {

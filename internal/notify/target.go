@@ -18,6 +18,10 @@ const MaxTargetBytes = 2048
 // URL can hold a token, and the error can reach a log.
 var ErrInvalidTarget = errors.New("notify: invalid webhook url")
 
+// ErrWebhookDisabled is returned by Notifier.Validate when the operator
+// switched the webhook off, so a target is never kept that nothing will call.
+var ErrWebhookDisabled = errors.New("notify: webhook is not enabled")
+
 // Validate checks a sender supplied webhook URL before it is stored. It is
 // the early, cheap half of the guard: it can refuse a URL that is wrong on
 // its face, and so gives the sender an answer at once. It cannot know what a

@@ -1020,7 +1020,7 @@ func TestConfigAndVersion(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("config = %d", rec.Code)
 	}
-	want := `{"maxCiphertextBytes":16,"lifetime":{"minSeconds":60,"maxSeconds":3600,"defaultSeconds":600},"notifyMail":false}`
+	want := `{"maxCiphertextBytes":16,"lifetime":{"minSeconds":60,"maxSeconds":3600,"defaultSeconds":600},"notifyMail":false,"notifyWebhook":false}`
 	if rec.Body.String() != want {
 		t.Errorf("config body = %s, want %s", rec.Body, want)
 	}

@@ -151,6 +151,59 @@ func TestBuildHandlerWiresTheNotifier(t *testing.T) {
 	}
 }
 
+// TestBuildHandlerWiresTheWebhookSwitch proves NOTIFY_WEBHOOK_ENABLED reaches
+// the secret endpoint: with it false a public https target is refused and the
+// config response tells the page. Nothing is opened, so nothing is delivered.
+func TestBuildHandlerWiresTheWebhookSwitch(t *testing.T) {
+	load := func(enabled string) config.Config {
+		cfg, err := config.Load(func(key string) string {
+			switch key {
+			case "STORE_ADDR":
+				return "store.invalid:6379"
+			case "NOTIFY_WEBHOOK_ENABLED":
+				return enabled
+			}
+			return ""
+		})
+		if err != nil {
+			t.Fatalf("config.Load() error = %v", err)
+		}
+		return cfg
+	}
+	cases := []struct {
+		name       string
+		cfg        config.Config
+		wantStatus int
+		wantConfig string
+	}{
+		{name: "default", cfg: load(""), wantStatus: http.StatusCreated, wantConfig: `"notifyWebhook":true`},
+		{name: "switched off", cfg: load("false"), wantStatus: http.StatusBadRequest, wantConfig: `"notifyWebhook":false`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			handler, err := buildHandler(testLogger(), tc.cfg, testVault())
+			if err != nil {
+				t.Fatalf("buildHandler() error = %v", err)
+			}
+			serve := func(method, path, body string) *httptest.ResponseRecorder {
+				req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				req.RemoteAddr = "198.51.100.9:4000"
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+				return rec
+			}
+			rec := serve(http.MethodPost, "/api/v1/secrets", `{"ciphertext":"c2VjcmV0","notifyUrl":"https://hooks.example.com/burnlink"}`)
+			if rec.Code != tc.wantStatus {
+				t.Errorf("a webhook target = %d, want %d", rec.Code, tc.wantStatus)
+			}
+			if got := serve(http.MethodGet, "/api/v1/config", "").Body.String(); !strings.Contains(got, tc.wantConfig) {
+				t.Errorf("config = %s, want it to hold %s", got, tc.wantConfig)
+			}
+		})
+	}
+}
+
 // TestBuildHandlerWiresTheMail proves the mail target follows the operator's
 // settings: refused with no relay, accepted with one. Nothing is opened, so
 // no connection to the relay is made.

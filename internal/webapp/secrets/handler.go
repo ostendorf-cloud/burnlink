@@ -78,10 +78,13 @@ var _ Vault = (*store.Secrets)(nil)
 // Notifier validates a sender's webhook URL or mail address and delivers the
 // notification. *notify.Notifier is the production implementation. Notify
 // returns at once and never fails: a delivery that does not succeed is the
-// notifier's to log. ValidateMail fails when no mail relay is configured, and
-// MailEnabled tells the page whether to offer the field.
+// notifier's to log. Validate fails when the operator switched the webhook off,
+// and WebhookEnabled tells the page whether to offer the field. ValidateMail
+// fails when no mail relay is configured, and MailEnabled tells the page
+// whether to offer the field.
 type Notifier interface {
 	Validate(raw string) error
+	WebhookEnabled() bool
 	ValidateMail(raw string) error
 	MailEnabled() bool
 	Notify(ctx context.Context, id string, redeemedAt time.Time, target string)
@@ -424,6 +427,9 @@ type configResponse struct {
 	// NotifyMail tells the page whether the server can send the redeem mail,
 	// so it shows the field only then.
 	NotifyMail bool `json:"notifyMail"`
+	// NotifyWebhook tells the page whether the operator left the webhook on,
+	// so it shows the field only then.
+	NotifyWebhook bool `json:"notifyWebhook"`
 }
 
 type lifetimeLimits struct {
@@ -436,6 +442,7 @@ type lifetimeLimits struct {
 func (h *Handler) config(w http.ResponseWriter, _ *http.Request) error {
 	return api.Write(w, http.StatusOK, configResponse{
 		NotifyMail:         h.cfg.Notifier != nil && h.cfg.Notifier.MailEnabled(),
+		NotifyWebhook:      h.cfg.Notifier != nil && h.cfg.Notifier.WebhookEnabled(),
 		MaxCiphertextBytes: h.cfg.MaxBytes,
 		Lifetime: lifetimeLimits{
 			MinSeconds:     int64(h.cfg.LifetimeMin / time.Second),

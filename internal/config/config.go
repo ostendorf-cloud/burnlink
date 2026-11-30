@@ -52,6 +52,13 @@ type Config struct {
 	// Mail is the relay of the optional redeem mail. Off unless configured.
 	Mail Mail
 
+	// WebhookEnabled is NOTIFY_WEBHOOK_ENABLED, default true. False turns the
+	// redeem webhook off: the page offers no target, the server refuses one
+	// and sends no request, and a target stored earlier is dropped when the
+	// secret is redeemed. It has no effect on the mail. The value is not
+	// secret shaped, so it has no _FILE twin.
+	WebhookEnabled bool
+
 	// Secrets are the size and lifetime limits of a stored secret.
 	Secrets Secrets
 	// RateLimit is the per client address budget of the secret endpoints.
@@ -81,6 +88,7 @@ func Load(getenv func(string) string) (Config, error) {
 	var problems []error
 	cfg.Store, problems = loadStore(l, problems)
 	cfg.Mail, problems = loadMail(l, problems)
+	cfg.WebhookEnabled = l.Bool("NOTIFY_WEBHOOK_ENABLED", true)
 	cfg.Secrets, cfg.RateLimit, problems = loadSecrets(l, problems)
 	level, err := logging.Level(l.String("LOG_LEVEL", "info"))
 	if err != nil {

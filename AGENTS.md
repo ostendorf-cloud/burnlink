@@ -76,6 +76,9 @@ listener, the Helm chart, the container build, the store client and the five sec
 exist, and so does the page that encrypts in the browser, calls the endpoints and reveals a
 secret once. The pickup notification exists as a webhook and as a mail, see `internal/notify`. The
 mail needs a relay the operator sets up. The Helm chart carries the mail settings and an egress policy.
+The operator turns the webhook off with `NOTIFY_WEBHOOK_ENABLED=false`, chart value
+`config.webhook.enabled`, default on. Then the form offers no webhook field, the server refuses a
+`notifyUrl` and a stored target is dropped at redeem time without a request.
 
 The request-link feature, the reverse direction where an owner publishes a link and a stranger
 seals a secret back to it, is implemented: the crypto, `internal/webapp/requestlink`'s four

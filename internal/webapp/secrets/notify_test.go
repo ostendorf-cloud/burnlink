@@ -28,6 +28,8 @@ const hook = "https://hooks.example.com/burnlink?token=t0ken"
 type fakeNotifier struct {
 	// noMail stands for a server without a mail relay.
 	noMail bool
+	// noWebhook stands for a server whose operator switched the webhook off.
+	noWebhook bool
 
 	mu   sync.Mutex
 	sent []delivery
@@ -39,7 +41,14 @@ type delivery struct {
 	target     string
 }
 
-func (*fakeNotifier) Validate(raw string) error { return notify.Validate(raw) }
+func (f *fakeNotifier) Validate(raw string) error {
+	if f.noWebhook {
+		return notify.ErrWebhookDisabled
+	}
+	return notify.Validate(raw)
+}
+
+func (f *fakeNotifier) WebhookEnabled() bool { return !f.noWebhook }
 
 func (f *fakeNotifier) MailEnabled() bool { return !f.noMail }
 

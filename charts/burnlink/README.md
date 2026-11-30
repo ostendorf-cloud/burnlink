@@ -37,6 +37,7 @@ for you.
 | `config.secrets.lifetimeDefault` | Lifetime used when none is asked for, wired into `SECRET_LIFETIME_DEFAULT` | unset, application default `24h` |
 | `config.rateLimit.burst` | Requests per client address at once, wired into `RATE_LIMIT_BURST` | unset, application default `10` |
 | `config.rateLimit.per` | Period over which the burst refills, wired into `RATE_LIMIT_PER` | unset, application default `1m` |
+| `config.webhook.enabled` | Keep the pickup webhook. `false` turns it off in the application, see "Webhook". Wired into `NOTIFY_WEBHOOK_ENABLED`, set only when `false`. Must be a boolean | `true` |
 | `config.siteUrl` | Public origin of the site, wired into `SITE_URL`. Base of sitemap, robots.txt and canonical links; its bare host is reported to Umami | `""`, application default `https://burnlink.de` |
 | `config.umami.url` | Base URL of the Umami instance, wired into `UMAMI_URL`. Not a secret | `""`, counting off |
 | `config.umami.websiteId` | UUID of the website in Umami, wired into `UMAMI_WEBSITE_ID`. Not a secret | `""`, counting off |
@@ -184,9 +185,17 @@ its target port needs `networkPolicy.extraEgress` for the real port.
 ### Webhook
 
 The pickup webhook calls a URL the sender chooses, so its target is an untrusted public host. An
-egress policy cannot list it by name. The service has no switch to turn the webhook off. It
-accepts only `https` on port 443, and it refuses private, loopback, link local and other special
-addresses itself when it connects. The chart gives the operator one decision:
+egress policy cannot list it by name. The service accepts only `https` on port 443, and it refuses
+private, loopback, link local and other special addresses itself when it connects. The chart gives
+the operator two decisions.
+
+The first is the application switch `config.webhook.enabled`, default `true`. Set it to `false`
+and the chart sets `NOTIFY_WEBHOOK_ENABLED=false`. The form then offers no webhook field and the
+service refuses a `notifyUrl` with a 400. A webhook target stored before the switch is dropped when
+its secret is redeemed, and no request leaves the pod. The mail notification is not affected. The
+switch needs no release and no change of the network policy. Rolling it out restarts the pods.
+
+The second is the network rule:
 
 - `networkPolicy.webhook.allowPublic` false, the default. The policy blocks every webhook call,
   because no rule opens TCP 443 to an unnamed destination: the render refuses that. A rule you add
@@ -201,9 +210,10 @@ addresses itself when it connects. The chart gives the operator one decision:
   a store, relay or Umami rule on 443 may keep an empty `to`, and then opens 443 to every
   destination, the excluded ranges included.
 
-Turn the switch on when the installation should deliver webhooks. With it off, a sender who adds
-a webhook URL gets a notification that never arrives. The page already says that delivery has no
-guarantee.
+Turn `allowPublic` on only when the installation should deliver webhooks. A webhook that is off in
+the application needs no egress rule, so leave `allowPublic` false then. With `allowPublic` off and
+the webhook on, a sender who adds a webhook URL gets a notification that never arrives. The page
+already says that delivery has no guarantee.
 
 ## Verification
 
