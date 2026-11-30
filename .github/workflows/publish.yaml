@@ -172,7 +172,8 @@ jobs:
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Package the chart
-        run: helm package charts/burnlink
+        # The chart depends on the ostendorf-netpol library chart, which the package embeds.
+        run: helm package --dependency-update charts/burnlink
 
       - name: Verify the packaged chart version matches the release
         env:

@@ -38,6 +38,9 @@ web/playwright-report/
 # which is what a sandboxed run does.
 .pnpm-store/
 
+# The chart dependencies, built by task helm:deps from Chart.yaml.
+charts/burnlink/charts/
+
 # Task's scratch directory. task test:helm builds a helm plugin directory here
 # rather than relying on helm's own, which a cached tool install never populates.
 .task/
