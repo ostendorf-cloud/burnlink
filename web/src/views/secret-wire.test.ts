@@ -49,6 +49,7 @@ const wire = vi.hoisted(() => {
           maxCiphertextBytes: 65536,
           lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
           notifyMail: false,
+          notifyWebhook: true,
         }),
       )
     }

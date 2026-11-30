@@ -496,6 +496,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 1024,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: false,
+      notifyWebhook: true,
     })
     render(ShareSecret)
     await userEvent.click(screen.getByRole('button', { name: 'Create link' }))
@@ -514,6 +515,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 4096,
       lifetime: { minSeconds: 3600, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: false,
+      notifyWebhook: true,
     })
     // Reka's select needs these pointer APIs, which jsdom lacks.
     Object.assign(HTMLElement.prototype, {
@@ -562,6 +564,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 10,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: false,
+      notifyWebhook: true,
     })
     render(ShareSecret)
     await waitFor(() => expect(getConfig).toHaveBeenCalled())
@@ -581,6 +584,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 100,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: false,
+      notifyWebhook: true,
     })
     render(ShareSecret)
     await waitFor(() => expect(getConfig).toHaveBeenCalled())
@@ -630,6 +634,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 1024,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: false,
+      notifyWebhook: true,
     })
     const off = render(ShareSecret)
     await waitFor(() => expect(getConfig).toHaveBeenCalled())
@@ -641,6 +646,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 1024,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: true,
+      notifyWebhook: true,
     })
     render(ShareSecret)
     const field = await screen.findByLabelText(/mail me when it is opened/i)
@@ -656,11 +662,61 @@ describe('share and reveal', () => {
     expect(text).toMatch(/not guaranteed/)
   })
 
+  it('offers no webhook field when the operator switched it off', async () => {
+    vi.mocked(getConfig).mockResolvedValue({
+      maxCiphertextBytes: 1024,
+      lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
+      notifyMail: true,
+      notifyWebhook: false,
+    })
+    render(ShareSecret)
+    const mail = await screen.findByLabelText(/mail me when it is opened/i)
+    expect(screen.queryByLabelText(/Notify me when it is opened/)).not.toBeInTheDocument()
+    const text = (mail.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+    expect(text).not.toMatch(/webhook/)
+
+    await userEvent.type(screen.getByPlaceholderText('Type the secret here'), 'hi')
+    await userEvent.click(screen.getByRole('button', { name: 'Create link' }))
+    await screen.findByLabelText('Secret link')
+    expect(vi.mocked(storeSecret).mock.calls[0][3]).toBe('')
+  })
+
+  it('drops a webhook address typed before the config said it is off', async () => {
+    let answer: (c: Awaited<ReturnType<typeof getConfig>>) => void = () => {}
+    vi.mocked(getConfig).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    render(ShareSecret)
+    await userEvent.type(screen.getByPlaceholderText('Type the secret here'), 'hi')
+    await userEvent.type(
+      screen.getByLabelText(/Notify me when it is opened/),
+      'https://hooks.example.com/x',
+    )
+    answer({
+      maxCiphertextBytes: 1024,
+      lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
+      notifyMail: false,
+      notifyWebhook: false,
+    })
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/Notify me when it is opened/)).not.toBeInTheDocument(),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Create link' }))
+    await screen.findByLabelText('Secret link')
+    expect(vi.mocked(storeSecret).mock.calls[0][3]).toBe('')
+  })
+
   it('sends the mail address once, forgets it, and says so', async () => {
     vi.mocked(getConfig).mockResolvedValue({
       maxCiphertextBytes: 1024,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: true,
+      notifyWebhook: true,
     })
     render(ShareSecret)
     await userEvent.type(screen.getByPlaceholderText('Type the secret here'), 'hi')
@@ -684,6 +740,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 1024,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: true,
+      notifyWebhook: true,
     })
     render(ShareSecret)
     await userEvent.type(screen.getByPlaceholderText('Type the secret here'), 'hi')
@@ -706,6 +763,7 @@ describe('share and reveal', () => {
       maxCiphertextBytes: 1024,
       lifetime: { minSeconds: 60, maxSeconds: 604800, defaultSeconds: 86400 },
       notifyMail: true,
+      notifyWebhook: true,
     })
     vi.mocked(storeSecret).mockRejectedValueOnce(
       new ApiError({ code: 'invalid_argument', message: 'bad', status: 400 }),
