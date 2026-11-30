@@ -64,6 +64,11 @@ task check
 
 `task --list` shows the individual targets, including the small ones `task check` aggregates.
 
+`task lint:agents-md` is part of `task check`. It limits the root file to 150 lines and each
+nested file to 100, and fails in `fail` mode, set as `MODE` in `Taskfile.yaml`. The shared task is
+a remote include, so a run without a terminal and every `task` call in CI pass
+`--trusted-hosts github.com`.
+
 ## Scope of this milestone
 
 The Go entry point, the embedded Vue build, health, readiness and metrics on govue's admin
