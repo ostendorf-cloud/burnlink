@@ -204,6 +204,55 @@ func TestBuildHandlerWiresTheWebhookSwitch(t *testing.T) {
 	}
 }
 
+// TestNewNotifierSaysWhetherTheWebhookIsSigned pins the start up line of each
+// case: signed, unsigned because no key is set, and none when the webhook is
+// off. The line never holds the key.
+func TestNewNotifierSaysWhetherTheWebhookIsSigned(t *testing.T) {
+	// Not a secret: a fixed test value, 32 bytes of 0x01 to 0x20, built at run time so a secret
+	// scanner finds no literal to flag.
+	raw := make([]byte, 32)
+	for i := range raw {
+		raw[i] = byte(i + 1)
+	}
+	key := base64.StdEncoding.EncodeToString(raw)
+	cases := []struct {
+		name    string
+		env     map[string]string
+		want    string
+		wantNot string
+	}{
+		{name: "signed", env: map[string]string{"NOTIFY_WEBHOOK_SIGNING_KEY": key}, want: "pickup notification by webhook is signed", wantNot: "unsigned"},
+		{name: "unsigned", env: nil, want: "level=WARN msg=\"pickup notification by webhook is unsigned, NOTIFY_WEBHOOK_SIGNING_KEY is not set\""},
+		{name: "off", env: map[string]string{"NOTIFY_WEBHOOK_ENABLED": "false"}, want: "pickup notification by webhook is off", wantNot: "signed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := config.Load(func(k string) string {
+				if k == "STORE_ADDR" {
+					return "store.invalid:6379"
+				}
+				return tc.env[k]
+			})
+			if err != nil {
+				t.Fatalf("config.Load() error = %v", err)
+			}
+			var logs bytes.Buffer
+			if _, err := newNotifier(slog.New(slog.NewTextHandler(&logs, nil)), cfg, testVault()); err != nil {
+				t.Fatalf("newNotifier() error = %v", err)
+			}
+			if !strings.Contains(logs.String(), tc.want) {
+				t.Errorf("log = %q, want it to hold %q", logs.String(), tc.want)
+			}
+			if tc.wantNot != "" && strings.Contains(logs.String(), tc.wantNot) {
+				t.Errorf("log = %q, want it without %q", logs.String(), tc.wantNot)
+			}
+			if strings.Contains(logs.String(), key) || strings.Contains(logs.String(), "AQIDBAUG") {
+				t.Errorf("log %q holds the key", logs.String())
+			}
+		})
+	}
+}
+
 // TestBuildHandlerWiresTheMail proves the mail target follows the operator's
 // settings: refused with no relay, accepted with one. Nothing is opened, so
 // no connection to the relay is made.
