@@ -71,7 +71,7 @@ func TestLegalPagesAreServedInBothLanguages(t *testing.T) {
 		{"/de/imprint", `lang="de"`, "Frankenstr. 8", `href="/de/imprint"`, `href="/de/privacy"`},
 		{"/en/imprint", `lang="en"`, "Frankenstr. 8", `href="/en/imprint"`, `href="/en/privacy"`},
 		{"/de/privacy", `lang="de"`, "Datenschutz", `href="/de/imprint"`, `href="/de/privacy"`},
-		{"/en/privacy", `lang="en"`, "Page view counting", `href="/en/imprint"`, `href="/en/privacy"`},
+		{"/en/privacy", `lang="en"`, "Visitor statistics with Umami", `href="/en/imprint"`, `href="/en/privacy"`},
 	} {
 		rec := getPath(t, h, tt.path)
 		if rec.Code != http.StatusOK {

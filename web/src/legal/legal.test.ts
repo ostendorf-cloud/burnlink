@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { files, ORIGIN } from '../site'
 import LegalView from './LegalView.vue'
+import { OPERATOR } from './operator'
 import { legalPageForPath } from './pages'
 
 function mount(page: 'imprint' | 'privacy', locale: 'de' | 'en') {
@@ -25,18 +26,51 @@ describe('legal pages', () => {
       const { container } = mount('imprint', locale)
 
       const text = container.textContent ?? ''
-      for (const fact of ['Simon Ostendorf', 'Frankenstr. 8', '52070 Aachen', 'DE362164357']) {
+      for (const fact of [
+        OPERATOR.name,
+        OPERATOR.street,
+        `${OPERATOR.postalCode} ${OPERATOR.city}`,
+        OPERATOR.vatId,
+      ]) {
         expect(text).toContain(fact)
       }
-      expect(screen.getByRole('link', { name: 'info@burnlink.de' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: OPERATOR.email })).toHaveAttribute(
         'href',
-        'mailto:info@burnlink.de',
+        `mailto:${OPERATOR.email}`,
       )
-      expect(screen.getByRole('link', { name: '+49 1573 0971784' })).toBeVisible()
+      expect(screen.getByRole('link', { name: OPERATOR.phone })).toHaveAttribute(
+        'href',
+        OPERATOR.phoneHref,
+      )
       expect(text).not.toMatch(dispute)
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     },
   )
+
+  it.each([
+    ['de', ['Kontakt', 'Umsatzsteuer-ID', 'Redaktionell verantwortlich nach § 18 Abs. 2 MStV']],
+    ['en', ['Contact', 'VAT ID', 'Editorially responsible under Section 18(2)']],
+  ] as const)(
+    'the %s imprint has the sections of the ostendorf.tech imprint',
+    (locale, headings) => {
+      const { container } = mount('imprint', locale)
+
+      const found = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim() ?? '')
+      for (const heading of headings) {
+        expect(found.some((h) => h.startsWith(heading))).toBe(true)
+      }
+      expect(found).toHaveLength(headings.length)
+    },
+  )
+
+  it.each([
+    ['de', 'Rechtlich verbindlich ist die deutsche Fassung.'],
+    ['en', 'The German version is the legally binding one.'],
+  ] as const)('the %s imprint says that the German text is the binding one', (locale, sentence) => {
+    const { container } = mount('imprint', locale)
+
+    expect((container.textContent ?? '').replace(/\s+/g, ' ')).toContain(sentence)
+  })
 
   it.each(['de', 'en'] as const)(
     'the %s privacy text states what is counted and links the security page',
