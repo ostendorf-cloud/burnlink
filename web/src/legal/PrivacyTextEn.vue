@@ -357,7 +357,9 @@ import { OPERATOR, STORAGE } from './operator'
           This website sets no cookies. We therefore do not ask for consent for them and show no
           cookie banner. Our server redirects the addresses of the imprint and the privacy policy
           without a language (/imprint and /privacy) by the language setting your browser sends with
-          every request (Accept-Language). Nothing is stored on your device for this.
+          every request (Accept-Language). If your browser sends a cookie named “govue-language”,
+          the server reads that first, but this website never sets it. Nothing is stored on your
+          device for this.
         </p>
       </div>
 
@@ -372,21 +374,34 @@ import { OPERATOR, STORAGE } from './operator'
             STORAGE.themeKey
           }}”. On your next visit your browser reads the colour scheme from there. Neither choice is
           sent to our server. You can delete them in your browser settings. Beyond that, we
-          currently store no other information on your device (for the link and the key see the next
-          section), do not access information stored there and use no device fingerprinting in the
-          browser.
+          currently store no other information on your device and access no other information stored
+          there, except for the databases that the next section on the link and the key names. We
+          also use no device fingerprinting in the browser.
         </p>
       </div>
 
       <div class="flex flex-col gap-3">
         <h3 class="text-lg font-semibold text-text">Link and key in the browser</h3>
         <p>
-          A secret, its plaintext, the key and a passphrase stay in the memory of the open page only
-          and are saved nowhere. When you leave the page, it clears them from memory. After a
-          reveal, the page removes the key from the address bar. The link itself is in your
-          clipboard, and your browser records it with the key in its history when the page loads.
-          Removing the key from the address bar does not delete that history entry, so someone with
-          access to your browser can still open a link that was not revealed yet.
+          When you share or open a secret, the secret, its plaintext, the key and a passphrase stay
+          in the memory of the open page only and are saved nowhere. When you leave the page, it
+          clears them from memory. After a reveal, the page removes the key from the address bar.
+          The link itself is in your clipboard, and your browser records it with the key in its
+          history when the page loads. Removing the key from the address bar does not delete that
+          history entry, so someone with access to your browser can still open a link that was not
+          revealed yet.
+        </p>
+        <p>
+          When it loads, the page of a request link (<code>/r/&#123;id&#125;</code>) opens the
+          IndexedDB database “burnlink-request-links” in your browser and reads there whether your
+          browser holds the key to this request link. If the database is missing, your browser
+          creates it at that moment. It holds the keys of the request links you created in this
+          browser. The home page writes a key there as soon as you have created a request link. If
+          your browser holds the key, the page also opens the database
+          “burnlink-request-link-submissions”. It holds the submissions to your request links that
+          this browser has fetched. Both databases stay on your device and are not sent to our
+          server. You can delete them in your browser settings, and the keys and the saved
+          submissions are then lost.
         </p>
       </div>
 

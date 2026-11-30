@@ -387,8 +387,9 @@ import { OPERATOR, STORAGE } from './operator'
           Diese Website setzt keine Cookies. Deshalb fragen wir dafür keine Einwilligung ab und
           zeigen kein Cookie-Banner an. Die Adressen des Impressums und der Datenschutzerklärung
           ohne Sprachangabe (/imprint und /privacy) leitet unser Server anhand der Spracheinstellung
-          weiter, die Ihr Browser bei jeder Anfrage mitsendet (Accept-Language). Dafür wird nichts
-          bei Ihnen gespeichert.
+          weiter, die Ihr Browser bei jeder Anfrage mitsendet (Accept-Language). Sendet Ihr Browser
+          ein Cookie namens „govue-language“, wertet der Server zuerst dieses aus, doch diese
+          Website setzt es nie. Dafür wird nichts bei Ihnen gespeichert.
         </p>
       </div>
 
@@ -404,22 +405,36 @@ import { OPERATOR, STORAGE } from './operator'
           diese Wahl dort, unter dem Schlüssel „{{ STORAGE.themeKey }}“. Beim nächsten Besuch liest
           Ihr Browser die Farbdarstellung dort wieder aus. Beide Wahlen werden nicht an unseren
           Server gesendet. Sie können sie in den Einstellungen Ihres Browsers löschen. Darüber
-          hinaus speichern wir zurzeit keine weiteren Informationen in Ihrem Endgerät (zu Link und
-          Schlüssel siehe den folgenden Abschnitt), greifen nicht auf dort gespeicherte
-          Informationen zu und setzen auch kein Device-Fingerprinting im Browser ein.
+          hinaus speichern wir zurzeit keine weiteren Informationen in Ihrem Endgerät und greifen
+          auf keine anderen dort gespeicherten Informationen zu, außer auf die Datenbanken, die der
+          folgende Abschnitt zu Link und Schlüssel nennt. Wir setzen auch kein Device-Fingerprinting
+          im Browser ein.
         </p>
       </div>
 
       <div class="flex flex-col gap-3">
         <h3 class="text-lg font-semibold text-text">Link und Schlüssel im Browser</h3>
         <p>
-          Ein Geheimnis, sein Klartext, der Schlüssel und eine Passphrase bleiben nur im
-          Arbeitsspeicher der geöffneten Seite und werden nirgends gespeichert. Beim Verlassen der
-          Seite löscht sie diese Inhalte aus dem Arbeitsspeicher. Nach dem Öffnen entfernt die Seite
-          den Schlüssel aus der Adresszeile. Der Link selbst steht in der Zwischenablage, und Ihr
-          Browser zeichnet ihn beim Laden der Seite samt Schlüssel in seinem Verlauf auf. Das
-          Entfernen aus der Adresszeile löscht diesen Verlaufseintrag nicht. Ein noch nicht
-          geöffneter Link kann daher von jemandem mit Zugriff auf Ihren Browser geöffnet werden.
+          Beim Teilen und Öffnen eines Geheimnisses bleiben das Geheimnis, sein Klartext, der
+          Schlüssel und eine Passphrase nur im Arbeitsspeicher der geöffneten Seite und werden
+          nirgends gespeichert. Beim Verlassen der Seite löscht sie diese Inhalte aus dem
+          Arbeitsspeicher. Nach dem Öffnen entfernt die Seite den Schlüssel aus der Adresszeile. Der
+          Link selbst steht in der Zwischenablage, und Ihr Browser zeichnet ihn beim Laden der Seite
+          samt Schlüssel in seinem Verlauf auf. Das Entfernen aus der Adresszeile löscht diesen
+          Verlaufseintrag nicht. Ein noch nicht geöffneter Link kann daher von jemandem mit Zugriff
+          auf Ihren Browser geöffnet werden.
+        </p>
+        <p>
+          Die Seite eines Anfrage-Links (<code>/r/&#123;id&#125;</code>) öffnet beim Laden die
+          IndexedDB-Datenbank „burnlink-request-links“ in Ihrem Browser und liest dort, ob Ihr
+          Browser den Schlüssel zu diesem Anfrage-Link hält. Fehlt die Datenbank, legt Ihr Browser
+          sie dabei an. Sie enthält die Schlüssel der Anfrage-Links, die Sie in diesem Browser
+          erstellt haben. Die Startseite schreibt einen Schlüssel dorthin, sobald Sie einen
+          Anfrage-Link erstellt haben. Hält Ihr Browser den Schlüssel, öffnet die Seite außerdem die
+          Datenbank „burnlink-request-link-submissions“. Sie enthält die Einsendungen zu Ihren
+          Anfrage-Links, die dieser Browser abgerufen hat. Beide Datenbanken bleiben auf Ihrem Gerät
+          und werden nicht an unseren Server gesendet. Sie können sie in den Einstellungen Ihres
+          Browsers löschen, dann gehen die Schlüssel und die gespeicherten Einsendungen verloren.
         </p>
       </div>
 

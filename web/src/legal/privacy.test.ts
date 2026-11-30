@@ -111,6 +111,12 @@ describe('privacy text', () => {
         `unter dem Schlüssel „${STORAGE.languageKey}“`,
         `unter dem Schlüssel „${STORAGE.themeKey}“`,
         'Beide Wahlen werden nicht an unseren Server gesendet.',
+        'Die Seite eines Anfrage-Links (/r/{id}) öffnet beim Laden die IndexedDB-Datenbank „burnlink-request-links“ in Ihrem Browser und liest dort, ob Ihr Browser den Schlüssel zu diesem Anfrage-Link hält.',
+        'Sie enthält die Schlüssel der Anfrage-Links, die Sie in diesem Browser erstellt haben.',
+        'Die Startseite schreibt einen Schlüssel dorthin, sobald Sie einen Anfrage-Link erstellt haben.',
+        'Hält Ihr Browser den Schlüssel, öffnet die Seite außerdem die Datenbank „burnlink-request-link-submissions“.',
+        'Beide Datenbanken bleiben auf Ihrem Gerät und werden nicht an unseren Server gesendet.',
+        'Sendet Ihr Browser ein Cookie namens „govue-language“, wertet der Server zuerst dieses aus, doch diese Website setzt es nie.',
       ],
     ],
     [
@@ -140,6 +146,12 @@ describe('privacy text', () => {
         `under the key “${STORAGE.languageKey}”`,
         `under the key “${STORAGE.themeKey}”`,
         'Neither choice is sent to our server.',
+        'When it loads, the page of a request link (/r/{id}) opens the IndexedDB database “burnlink-request-links” in your browser and reads there whether your browser holds the key to this request link.',
+        'It holds the keys of the request links you created in this browser.',
+        'The home page writes a key there as soon as you have created a request link.',
+        'If your browser holds the key, the page also opens the database “burnlink-request-link-submissions”.',
+        'Both databases stay on your device and are not sent to our server.',
+        'If your browser sends a cookie named “govue-language”, the server reads that first, but this website never sets it.',
       ],
     ],
   ] as const)('the %s text states the claims the code backs', (locale, clauses) => {
@@ -186,6 +198,7 @@ describe('privacy text', () => {
         /Soziale Medien|Links zu anderen Anbietern/,
         /Nichts zeichnet auf/,
         /nicht geändert/,
+        /greifen nicht auf dort gespeicherte/,
       ],
     ],
     [
@@ -197,6 +210,7 @@ describe('privacy text', () => {
         /Social media|Links to other providers/i,
         /Nothing records/,
         /not modified/i,
+        /do not access information stored there/,
       ],
     ],
   ] as const)(
