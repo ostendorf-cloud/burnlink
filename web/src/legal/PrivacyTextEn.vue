@@ -373,9 +373,9 @@ import { OPERATOR, STORAGE } from './operator'
           the system), your browser keeps this choice there too, under the key “{{
             STORAGE.themeKey
           }}”. On your next visit your browser reads the colour scheme from there. Neither choice is
-          sent to our server. You can delete them in your browser settings. Beyond that, we
-          currently store no other information on your device and access no other information stored
-          there, except for the databases that the next section on the link and the key names. We
+          sent to our server. You can delete them in your browser settings. Beyond that, except for
+          the databases that the next section on the link and the key names, we currently store no
+          other information on your device and access no other information stored there either. We
           also use no device fingerprinting in the browser.
         </p>
       </div>
@@ -399,9 +399,10 @@ import { OPERATOR, STORAGE } from './operator'
           browser. The home page writes a key there as soon as you have created a request link. If
           your browser holds the key, the page also opens the database
           “burnlink-request-link-submissions”. It holds the submissions to your request links that
-          this browser has fetched. Both databases stay on your device and are not sent to our
-          server. You can delete them in your browser settings, and the keys and the saved
-          submissions are then lost.
+          this browser has fetched. The database stores them decrypted, as text or as file name,
+          file type and file data, and anyone with access to this browser profile can read them.
+          Both databases stay on your device and are not sent to our server. You can delete them in
+          your browser settings, and the keys and the saved submissions are then lost.
         </p>
       </div>
 

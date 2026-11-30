@@ -405,10 +405,10 @@ import { OPERATOR, STORAGE } from './operator'
           diese Wahl dort, unter dem Schlüssel „{{ STORAGE.themeKey }}“. Beim nächsten Besuch liest
           Ihr Browser die Farbdarstellung dort wieder aus. Beide Wahlen werden nicht an unseren
           Server gesendet. Sie können sie in den Einstellungen Ihres Browsers löschen. Darüber
-          hinaus speichern wir zurzeit keine weiteren Informationen in Ihrem Endgerät und greifen
-          auf keine anderen dort gespeicherten Informationen zu, außer auf die Datenbanken, die der
-          folgende Abschnitt zu Link und Schlüssel nennt. Wir setzen auch kein Device-Fingerprinting
-          im Browser ein.
+          hinaus speichern wir zurzeit, außer in den Datenbanken, die der folgende Abschnitt zu Link
+          und Schlüssel nennt, keine weiteren Informationen in Ihrem Endgerät und greifen auch auf
+          keine anderen dort gespeicherten Informationen zu. Wir setzen auch kein
+          Device-Fingerprinting im Browser ein.
         </p>
       </div>
 
@@ -432,8 +432,10 @@ import { OPERATOR, STORAGE } from './operator'
           erstellt haben. Die Startseite schreibt einen Schlüssel dorthin, sobald Sie einen
           Anfrage-Link erstellt haben. Hält Ihr Browser den Schlüssel, öffnet die Seite außerdem die
           Datenbank „burnlink-request-link-submissions“. Sie enthält die Einsendungen zu Ihren
-          Anfrage-Links, die dieser Browser abgerufen hat. Beide Datenbanken bleiben auf Ihrem Gerät
-          und werden nicht an unseren Server gesendet. Sie können sie in den Einstellungen Ihres
+          Anfrage-Links, die dieser Browser abgerufen hat. Die Datenbank speichert sie
+          entschlüsselt, als Text oder als Dateiname, Dateityp und Dateidaten, und jeder mit Zugriff
+          auf dieses Browserprofil kann sie lesen. Beide Datenbanken bleiben auf Ihrem Gerät und
+          werden nicht an unseren Server gesendet. Sie können sie in den Einstellungen Ihres
           Browsers löschen, dann gehen die Schlüssel und die gespeicherten Einsendungen verloren.
         </p>
       </div>
