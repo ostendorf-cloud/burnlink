@@ -1,5 +1,18 @@
 version: "3"
 
+# Shared AGENTS.md line check. The tag and the checksum move by hand together.
+# CI and a run without a terminal need --trusted-hosts github.com for the remote include.
+# Task loads the include on every call, so every task call in CI passes that flag.
+# The shared task reads MODE from here, so a local run and CI both fail on a long file.
+vars:
+  MODE: fail
+
+includes:
+  shared:
+    taskfile: https://github.com/ostendorf-cloud/workflows.git//taskfiles/agents-md.yaml?ref=v0.10.0
+    checksum: 9309c557cf02835bfef5932ad1c07e3d63325b0d4fa523df5b53befbc9834410
+    flatten: true
+
 tasks:
   setup:
     desc: Install the pinned toolchain
@@ -235,6 +248,7 @@ tasks:
       - task: lint:vet
       - task: lint:golangci
       - task: lint:markdown
+      - task: lint:agents-md
       - task: lint:yaml
       - task: lint:actions
       - task: lint:secrets
