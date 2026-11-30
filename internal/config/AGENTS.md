@@ -7,3 +7,6 @@ never prints a credential. `config.Mail` (`MAIL_*`) is the same for the mail rel
 `MAIL_SMTP_ADDR` is set, and any other `MAIL_*` without it is a startup error.
 
 `internal/config` also loads `SECRET_*` and `RATE_LIMIT_*`, none of them secret shaped.
+`NOTIFY_WEBHOOK_ENABLED` (default true, no `_FILE` twin) turns the redeem webhook off with
+`false`, see "Pickup notification" in `docs/concepts/burnlink.md`. Any value `strconv.ParseBool`
+refuses is a startup error, so a typo never leaves the webhook on.
