@@ -28,10 +28,17 @@ through govue's own API client.
 ## Legal pages
 
 The legal pages (`web/src/legal/`: `ImprintText.vue`, `PrivacyText.vue`, `LegalView.vue`) are
-the site's own texts in German and English. `web/src/site.ts` is the SSR entry: `pnpm run
+the site's own texts in German and English. The two text files only pick the language. The texts
+are `ImprintTextDe.vue`, `ImprintTextEn.vue`, `PrivacyTextDe.vue` and `PrivacyTextEn.vue`, and
+`operator.ts` holds the operator facts and the storage keys. They follow the ostendorf.tech texts
+in order and wording and differ where burnlink does something else: it stores encrypted secrets,
+can notify a third party and sets no cookie. Retention periods, the hosting place and the ingress
+log fields are the owner's promise, the code sets none of them. Check each statement against the
+code, not against the template. `privacy.test.ts` pins the sections and the claims, and
+`legal.test.ts` the imprint. `web/src/site.ts` is the SSR entry: `pnpm run
 build` runs the client build, the SSR build into `web/.ssr`, `govue-prerender --out-dir` and
 `govue-check-legal`, all into `cmd/burnlink/dist`. `cmd/burnlink/legal.go` serves the four
 pages and mounts `language.HandleLegal` without `Terms`: the site has no terms, so no
 `/terms` and no `/agb`. `main.ts` mounts the legal view when the path is a legal page, else
-`App`. A change to what the server stores, logs or counts changes `PrivacyText.vue` in the
-same commit.
+`App`. A change to what the server stores, logs or counts changes `PrivacyTextDe.vue` and
+`PrivacyTextEn.vue` in the same commit.
