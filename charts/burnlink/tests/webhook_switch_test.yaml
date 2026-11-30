@@ -1,0 +1,56 @@
+suite: webhook switch
+templates:
+  - templates/deployment.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: leaves the webhook to the application default when nothing is set
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_ENABLED
+            value: "false"
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 1
+
+  - it: sets no variable while the webhook is enabled
+    set:
+      config:
+        webhook:
+          enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 1
+
+  - it: turns the webhook off in the application
+    set:
+      config:
+        webhook:
+          enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_ENABLED
+            value: "false"
+
+  - it: rejects a value that is not a boolean
+    set:
+      config:
+        webhook:
+          enabled: "off"
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects an unknown key under config.webhook
+    set:
+      config:
+        webhook:
+          url: https://example.com
+    asserts:
+      - failedTemplate: {}

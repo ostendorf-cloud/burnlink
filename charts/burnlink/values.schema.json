@@ -84,6 +84,14 @@
       "type": "object",
       "properties": {
         "trustedProxies": { "type": "string" },
+        "webhook": {
+          "type": "object",
+          "description": "The pickup webhook. enabled false turns it off in the application, fed into NOTIFY_WEBHOOK_ENABLED.",
+          "properties": {
+            "enabled": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
         "siteUrl": {
           "type": "string",
           "description": "Public origin of the site, fed into SITE_URL. Empty keeps the application default https://burnlink.de.",
