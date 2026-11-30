@@ -45,7 +45,7 @@ onMounted(async () => {
     config.value = await getConfig(apiClient)
     lifetime.value = String(config.value.lifetime.defaultSeconds)
     // The operator switched the webhook off: the field goes, so does anything typed.
-    if (!config.value.notifyWebhook) notifyUrl.value = ''
+    if (config.value.notifyWebhook === false) notifyUrl.value = ''
   } catch {
     config.value = null
   }

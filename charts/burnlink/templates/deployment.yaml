@@ -130,7 +130,7 @@ spec:
               value: {{ .Values.config.rateLimit.per | quote }}
             {{- end }}
             {{- /* The service default is on, so the variable is set only to turn the webhook off. */}}
-            {{- if not .Values.config.webhook.enabled }}
+            {{- if eq .Values.config.webhook.enabled false }}
             - name: NOTIFY_WEBHOOK_ENABLED
               value: "false"
             {{- end }}
