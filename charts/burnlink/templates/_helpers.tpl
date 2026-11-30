@@ -61,21 +61,6 @@ Handles a bracketed IPv6 host. The schema and the service check the range.
 {{- end -}}
 
 {{/*
-One TCP egress rule for networkPolicy, from a dict with "to" (a list of peers)
-and "port". An empty "to" leaves the "to" key out, which opens the port to any
-destination.
-*/}}
-{{- define "burnlink.egressRule" -}}
-{{- with .to }}
-to:
-  {{- toYaml . | nindent 2 }}
-{{- end }}
-ports:
-  - protocol: TCP
-    port: {{ .port }}
-{{- end -}}
-
-{{/*
 Create the name of the service account to use.
 */}}
 {{- define "burnlink.serviceAccountName" -}}

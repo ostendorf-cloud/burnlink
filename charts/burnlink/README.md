@@ -9,6 +9,11 @@ health, readiness and metrics on a second, administrative listener.
 helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 ```
 
+The chart depends on the `ostendorf-netpol` library chart, which renders its NetworkPolicy. A
+published chart carries it. A checkout needs it first: `helm dependency build charts/burnlink`
+pulls it from `oci://ghcr.io/ostendorf-cloud/charts`, and every `task` target below does that
+for you.
+
 ## Values
 
 | Key | Description | Default |
@@ -45,11 +50,12 @@ helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
 | `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
 | `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
 | `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `true` |
-| `networkPolicy.dns.to` | Where DNS runs, a list of NetworkPolicy peers. Must not be empty | kube-dns pods in `kube-system` |
-| `networkPolicy.store.to` | Where the store runs, a list of peers. Empty opens the store port to any destination | `[]` |
-| `networkPolicy.mail.to` | Where the relay runs, a list of peers. Empty opens the relay port to any destination. Used only with `mail.smtpAddr` | `[]` |
-| `networkPolicy.umami.to` | Where Umami runs, a list of peers. Empty opens the Umami port to any destination. Used only with `config.umami.url` | `[]` |
-| `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook | `false` |
+| `networkPolicy.dns.to` | Where DNS runs, a raw list of NetworkPolicy peers. An empty list fails the render | kube-dns pods in `kube-system` |
+| `networkPolicy.store.to` | Where the store runs, a raw peer list. Empty opens the store port only, to any destination | `[]` |
+| `networkPolicy.mail.to` | Where the relay runs, a raw peer list. Empty opens the relay port only, to any destination. Used only with `mail.smtpAddr` | `[]` |
+| `networkPolicy.umami.to` | Where Umami runs, a raw peer list. Empty opens the Umami port only, to any destination. Used only with `config.umami.url` | `[]` |
+| `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. Must be a boolean | `false` |
+| `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. Any rule makes `Ingress` a policy type | `[]` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
 Page view counting is off unless `config.umami.url` and `config.umami.websiteId` are both set.
@@ -121,20 +127,26 @@ helm install burnlink charts/burnlink \
 ## Egress policy
 
 The chart renders one NetworkPolicy for the pods of the release. It is on by default, and
-`networkPolicy.enabled=false` turns it off. It selects the pods for egress only and allows exactly
-this:
+`networkPolicy.enabled=false` turns it off. The `ostendorf-netpol` library chart renders it, and
+the values `networkPolicy.enabled`, `dns.to`, the `<target>.to` lists, `extraEgress` and
+`extraIngress` follow its contract. The policy limits egress and allows exactly this, in this
+order:
 
 - DNS, port 53 over UDP and TCP, to `networkPolicy.dns.to`.
 - The store, on the port in `config.store.addr`, to `networkPolicy.store.to`.
 - The mail relay, on the port in `mail.smtpAddr`, to `networkPolicy.mail.to`. Only with mail on.
 - Umami, on the port in `config.umami.url`, to `networkPolicy.umami.to`. Only with counting on.
   The port is 443 for `https` and 80 for `http` when the URL names none.
+- TCP 443 to public addresses, only with `networkPolicy.webhook.allowPublic`, see "Webhook".
 - Anything in `networkPolicy.extraEgress`.
 
 Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
-except on a port that a rule with an empty `to` opens, see below. The policy sets no ingress
-rule, so ingress stays as the cluster has it. Kubelet probes are not affected by an egress
-policy. A NetworkPolicy only acts where the cluster's network plugin enforces it.
+except on a port that a rule with an empty `to` opens, see below. The chart has no ingress rule
+of its own, so the policy leaves ingress as the cluster has it. Any rule in
+`networkPolicy.extraIngress` adds `Ingress` to the policy types. Those rules then add to the rules
+of any other policy that selects the pods, because policies add up and do not replace each other.
+Kubelet probes are not affected by an egress policy. A NetworkPolicy only acts where the cluster's
+network plugin enforces it.
 
 ### What is open by default
 
@@ -150,7 +162,8 @@ policy. A NetworkPolicy only acts where the cluster's network plugin enforces it
 - Port 443 is the exception. The webhook uses only 443, so an empty `to` on 443 would cancel
   `networkPolicy.webhook.allowPublic=false`. While that switch is false, the render fails when the
   store, relay or Umami rule opens 443 with an empty `to`. The message names the value to set. Set
-  it, or turn `allowPublic` on.
+  it, or turn `allowPublic` on. The check compares port numbers and reads only these three rules,
+  so a rule in `networkPolicy.extraEgress` or on a named port such as `https` gets past it.
 
 ### Narrowing a rule
 

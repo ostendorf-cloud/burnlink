@@ -76,8 +76,24 @@ tasks:
       - shellcheck scripts/*.sh
       - shfmt --diff --indent 2 --case-indent scripts/*.sh
 
+  # The chart depends on the ostendorf-netpol library chart from ghcr, and every Helm target below
+  # needs it in charts/burnlink/charts/. The timestamp method skips the pull while the packaged
+  # dependency is newer than Chart.yaml.
+  helm:deps:
+    desc: Pull the chart dependencies into charts/burnlink/charts
+    internal: true
+    run: once
+    method: timestamp
+    sources:
+      - charts/burnlink/Chart.yaml
+    generates:
+      - charts/burnlink/charts/*.tgz
+    cmds:
+      - helm dependency build charts/burnlink
+
   lint:helm:
     desc: Helm chart lint
+    deps: [helm:deps]
     cmds:
       # config.store.addr has no usable default, so a render needs one.
       - helm lint charts/burnlink --set config.store.addr=valkey:6379
@@ -87,6 +103,7 @@ tasks:
   # volumes to the Deployment and the relay and Umami rules to the NetworkPolicy.
   validate:kubeconform:
     desc: Schema validation of the rendered Helm chart
+    deps: [helm:deps]
     cmds:
       - |
         helm template charts/burnlink \
@@ -126,7 +143,7 @@ tasks:
 
   test:helm:
     desc: Helm chart unit tests
-    deps: [helm:plugins]
+    deps: [helm:plugins, helm:deps]
     env:
       HELM_PLUGINS: .task/helm-plugins
     cmds:
@@ -136,6 +153,7 @@ tasks:
   # for kind. The cluster is deleted on every exit, see scripts/test-chart-install.sh.
   test:chart-install:
     desc: Build the image, install the chart into a kind cluster with a Valkey store and probe the pod
+    deps: [helm:deps]
     cmds:
       - docker build --tag burnlink:local .
       - scripts/test-chart-install.sh burnlink:local

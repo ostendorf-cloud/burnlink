@@ -570,8 +570,8 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: >-
-            networkPolicy.store.to must name the destination: its rule opens TCP 443, and with no
-            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.store.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
             networkPolicy.webhook.allowPublic=false. Set networkPolicy.store.to, or set
             networkPolicy.webhook.allowPublic=true.
 
@@ -586,8 +586,8 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: >-
-            networkPolicy.mail.to must name the destination: its rule opens TCP 443, and with no
-            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.mail.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
             networkPolicy.webhook.allowPublic=false. Set networkPolicy.mail.to, or set
             networkPolicy.webhook.allowPublic=true.
 
@@ -600,8 +600,8 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: >-
-            networkPolicy.umami.to must name the destination: its rule opens TCP 443, and with no
-            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.umami.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
             networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
             networkPolicy.webhook.allowPublic=true.
 
@@ -614,8 +614,35 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: >-
-            networkPolicy.umami.to must name the destination: its rule opens TCP 443, and with no
-            destination it lets the pod reach every host on 443, which cancels
+            networkPolicy.umami.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: fails when the store address names port 0443 and store.to is empty
+    set:
+      config:
+        store:
+          addr: valkey:0443
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.store.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.store.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: fails when an Umami URL names port 0443 and umami.to is empty
+    set:
+      config:
+        umami:
+          url: https://umami.example.com:0443
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.umami.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
             networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
             networkPolicy.webhook.allowPublic=true.
 
@@ -704,6 +731,78 @@ tests:
                   a: b
     asserts:
       - failedTemplate: {}
+
+  - it: adds Ingress to the policy types and renders the extra ingress rules as they are
+    set:
+      networkPolicy:
+        extraIngress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - protocol: TCP
+                port: 8081
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+            - Ingress
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: monitoring
+              ports:
+                - protocol: TCP
+                  port: 8081
+
+  - it: puts the DNS rule first, the chart's rules next and the extra egress last
+    set:
+      config:
+        umami:
+          url: https://umami.example.com:8443
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+      networkPolicy:
+        webhook:
+          allowPublic: true
+        extraEgress:
+          - ports:
+              - protocol: TCP
+                port: 4317
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 5
+      - equal:
+          path: spec.egress[0].ports[0].port
+          value: 53
+      - equal:
+          path: spec.egress[1].ports[0].port
+          value: 6379
+      - equal:
+          path: spec.egress[2].ports[0].port
+          value: 8443
+      - equal:
+          path: spec.egress[3].to[0].ipBlock.cidr
+          value: 0.0.0.0/0
+      - equal:
+          path: spec.egress[4].ports[0].port
+          value: 4317
+
+  - it: fails with the store message, not a missing port, when the store address is empty
+    set:
+      config:
+        store:
+          addr: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            config.store.addr must be set to the Redis-compatible store's host:port, for example
+            valkey:6379; the service refuses to start without it.
 
   - it: rejects a webhook switch that is not a boolean through the schema
     set:
