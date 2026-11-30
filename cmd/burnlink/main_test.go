@@ -152,9 +152,8 @@ func TestBuildHandlerWiresTheNotifier(t *testing.T) {
 }
 
 // TestBuildHandlerWiresTheWebhookSwitch proves NOTIFY_WEBHOOK_ENABLED reaches
-// the secret endpoint: with it false a public https target is refused, the
-// page is told, and a mail target is not affected. Nothing is opened, so
-// nothing is delivered.
+// the secret endpoint: with it false a public https target is refused and the
+// config response tells the page. Nothing is opened, so nothing is delivered.
 func TestBuildHandlerWiresTheWebhookSwitch(t *testing.T) {
 	load := func(enabled string) config.Config {
 		cfg, err := config.Load(func(key string) string {
