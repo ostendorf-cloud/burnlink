@@ -619,6 +619,33 @@ tests:
             networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
             networkPolicy.webhook.allowPublic=true.
 
+  - it: fails when the store address names port 0443 and store.to is empty
+    set:
+      config:
+        store:
+          addr: valkey:0443
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.store.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.store.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
+  - it: fails when an Umami URL names port 0443 and umami.to is empty
+    set:
+      config:
+        umami:
+          url: https://umami.example.com:0443
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.umami.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.umami.to, or set
+            networkPolicy.webhook.allowPublic=true.
+
   - it: renders a port only rule on 443 once the destination is set
     set:
       config:

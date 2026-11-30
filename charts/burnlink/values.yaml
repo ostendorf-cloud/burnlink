@@ -324,7 +324,8 @@ networkPolicy:
 
   # Further rules in NetworkPolicy rule syntax, appended as they are. For
   # anything else the pod needs, for example a tracing collector. Any
-  # extraIngress rule makes Ingress a policy type of the policy, which then
-  # denies every other ingress to the pods.
+  # extraIngress rule makes Ingress a policy type of the policy. Its rules add
+  # to the rules of any other policy that selects the pods, policies add up
+  # and do not replace each other.
   extraIngress: []
   extraEgress: []

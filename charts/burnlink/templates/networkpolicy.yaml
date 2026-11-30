@@ -21,14 +21,19 @@ on a rule without a port first, with a message that does not name the cause.
 {{- if not $storePort }}
 {{ fail "config.store.addr must end in :port so networkPolicy can open that port." }}
 {{- end }}
-{{- $umamiPort := "" }}
+{{- /*
+Every port in $targets is a number. The guard below compares ports as text, and the rule helper
+turns a digit string into a number, so a port such as 0443 would pass the guard as "0443" and
+render as 443. A number reads the same in both.
+*/}}
+{{- $umamiPort := 0 }}
 {{- if .Values.config.umami.url }}
 {{- $umami := urlParse .Values.config.umami.url }}
-{{- $umamiPort = include "burnlink.addrPort" $umami.host | default (ternary 80 443 (eq $umami.scheme "http")) }}
+{{- $umamiPort = include "burnlink.addrPort" $umami.host | default (ternary "80" "443" (eq $umami.scheme "http")) | atoi }}
 {{- end }}
-{{- $targets := list (dict "key" "store" "to" $np.store.to "port" $storePort) }}
+{{- $targets := list (dict "key" "store" "to" $np.store.to "port" (atoi $storePort)) }}
 {{- if .Values.mail.smtpAddr }}
-{{- $targets = append $targets (dict "key" "mail" "to" $np.mail.to "port" (include "burnlink.addrPort" .Values.mail.smtpAddr)) }}
+{{- $targets = append $targets (dict "key" "mail" "to" $np.mail.to "port" (include "burnlink.addrPort" .Values.mail.smtpAddr | atoi)) }}
 {{- end }}
 {{- if .Values.config.umami.url }}
 {{- $targets = append $targets (dict "key" "umami" "to" $np.umami.to "port" $umamiPort) }}

@@ -143,9 +143,10 @@ order:
 Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
 except on a port that a rule with an empty `to` opens, see below. The chart has no ingress rule
 of its own, so the policy leaves ingress as the cluster has it. Any rule in
-`networkPolicy.extraIngress` adds `Ingress` to the policy types, and then only the rules in that
-list admit traffic to the pods. Kubelet probes are not affected by an egress policy. A
-NetworkPolicy only acts where the cluster's network plugin enforces it.
+`networkPolicy.extraIngress` adds `Ingress` to the policy types. Those rules then add to the rules
+of any other policy that selects the pods, because policies add up and do not replace each other.
+Kubelet probes are not affected by an egress policy. A NetworkPolicy only acts where the cluster's
+network plugin enforces it.
 
 ### What is open by default
 
