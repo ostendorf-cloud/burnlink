@@ -217,10 +217,54 @@ Built for the webhook, as decided:
   from `config.webhook.enabled`. It is separate from `networkPolicy.webhook.allowPublic`, which
   only opens or closes egress on 443. A test with a transport that fails on any request proves
   that a disabled webhook sends nothing.
+- Signature: see "Webhook signature" below.
 - Guarantee: none beyond this. A notification can be lost, and the page says so.
 - Known limits: a sender can make the server send one fixed POST to any public https host on
-  port 443, bounded by the rate limit and the cap of 32. The request is not signed. A server
-  restart drops notifications in flight, the shutdown waits for them up to a fixed time.
+  port 443, bounded by the rate limit and the cap of 32. A server restart drops notifications in
+  flight, the shutdown waits for them up to a fixed time.
+
+#### Webhook signature
+
+The receiver of a webhook cannot tell a real notification from a request anyone else sends to its
+URL. A signature lets it check that the service sent the request and that the request is fresh.
+
+- Key choice: one operator key signs every notification. The operator sets it in an operator
+  secret and tells the receiver out of band. The service stores nothing new per link and learns
+  nothing new from a sender.
+- Rejected, a per sender secret stored with the link: the sender would give the server a secret
+  at store time, and each receiver would verify with its own. That is more personal data the
+  server stores, so it needs a privacy text change and a new form field. It also adds a second
+  secret to the `notify:<id>` record that the redeem step must read and delete. One operator key
+  needs none of this. The cost is that every receiver of one installation shares the same key.
+  A receiver can tell it came from this installation, not which sender made the link.
+- Scheme: Standard Webhooks, symmetric version `v1`, as published at standardwebhooks.com and
+  checked on 2026-11-30. It is a well known format, so a receiver can use an existing library.
+- Headers: `Webhook-Id` holds the `id` of the body, `Webhook-Timestamp` the send time in Unix
+  seconds, `Webhook-Signature` holds `v1,` and the base64 of the HMAC.
+- Signed string: `<id>.<timestamp>.<body>`, joined by full stops, with the body exactly as sent.
+  The MAC is HMAC-SHA256 with the key bytes.
+- Key form: base64 of 24 to 64 random bytes, an optional `whsec_` prefix, as the scheme defines
+  it. The service refuses an all zero key. `NOTIFY_WEBHOOK_SIGNING_KEY` or
+  `NOTIFY_WEBHOOK_SIGNING_KEY_FILE` sets it, never both, like the other secrets. The chart mounts
+  a Secret and sets the `_FILE` variable. The key is never logged, never part of a body and never
+  part of an error text. The type that holds it prints a fixed marker under every format verb and
+  in a log record, and a bad key gives one fixed startup error that does not repeat the value.
+- Replay: the timestamp is part of the signed string, so a replayed request keeps its old
+  timestamp and a changed timestamp breaks the signature. The receiver rejects a request whose
+  timestamp is outside a window it chooses, for example five minutes, and may remember
+  `Webhook-Id` to drop a repeat inside the window. Each retry gets a new timestamp and a new
+  signature, the id stays the same. The scheme names no window, so the choice is the receiver's.
+- No key: the service sends the webhook unsigned and logs one warning at startup. The other
+  choice, refusing to start with the webhook on, would break every installation that runs today
+  with the default. An unsigned request is what every receiver gets now, so a receiver that wants
+  proof must not accept a request without the three headers. A test pins that no key means no
+  signature headers. A key that is set but invalid always stops the start, even with the webhook
+  off, so a typo never turns into silent unsigned delivery.
+- Test: the send path is run with a fake transport. The test verifies the signature in the
+  captured request as a receiver would, with its own code and a golden vector made with
+  `openssl`, and shows that a changed body, id, timestamp or key fails the check.
+- Visitor facing text: the security page says that a notification is signed with an operator key.
+  The form and the privacy text stay as they are, since nothing new is stored or sent.
 
 ### Page view counting
 
@@ -262,8 +306,8 @@ Built for the webhook, as decided:
   after a failed store. Next step: a follow up issue if either is wanted.
 - Pickup notification by mail: designed in [mail-notification.md](mail-notification.md), with its
   own open questions. The webhook variant is built and decided, see "Pickup notification". Still
-  open there: a signature on the request and whether port 443 is too strict. The operator switch
-  to turn the webhook off is built.
+  open there: whether port 443 is too strict. The operator switch to turn the webhook off and the
+  signature on the request are built.
 
 ## Related ADRs
 
