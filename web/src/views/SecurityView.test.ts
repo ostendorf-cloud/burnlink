@@ -52,6 +52,15 @@ describe('SecurityView', () => {
     expect(screen.getByTestId('status')).not.toHaveTextContent(/does not exist yet/i)
   })
 
+  it('says that the operator may sign a webhook request with one key of their own', () => {
+    render(SecurityView)
+
+    const notification = screen.getByTestId('notification')
+    expect(notification).toHaveTextContent(/may sign the request with one key of their own/i)
+    expect(notification).toHaveTextContent(/the operator's, not yours/i)
+    expect(notification).toHaveTextContent(/stores nothing about it for your link/i)
+  })
+
   it('says what a notification mail holds, who sees it and that the address is deleted', () => {
     render(SecurityView)
 
