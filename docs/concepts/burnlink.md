@@ -207,6 +207,16 @@ Built for the webhook, as decided:
   stop at once. At most 32 notifications run at the same time, a further one is dropped and
   logged.
 - Logging: one line with a fixed reason, never the URL, the host or the id.
+- Operator switch: `NOTIFY_WEBHOOK_ENABLED`, default true, `false` turns the webhook off with no
+  release. The notifier is the one place that enforces it. Its store time check refuses every URL
+  with the same fixed `400`, so the sender gets no hint that the switch is the cause. A target
+  stored before the switch was set is taken and deleted at redeem time as usual, and the notifier
+  drops it before any goroutine, lookup or request. The log line carries the fixed reason
+  `webhook not enabled`. `GET /api/v1/config` reports `notifyWebhook`, and the form shows no
+  webhook field when it is false. The mail target is not affected. The chart sets the variable
+  from `config.webhook.enabled`. It is separate from `networkPolicy.webhook.allowPublic`, which
+  only opens or closes egress on 443. A test with a transport that fails on any request proves
+  that a disabled webhook sends nothing.
 - Guarantee: none beyond this. A notification can be lost, and the page says so.
 - Known limits: a sender can make the server send one fixed POST to any public https host on
   port 443, bounded by the rate limit and the cap of 32. The request is not signed. A server
@@ -252,8 +262,8 @@ Built for the webhook, as decided:
   after a failed store. Next step: a follow up issue if either is wanted.
 - Pickup notification by mail: designed in [mail-notification.md](mail-notification.md), with its
   own open questions. The webhook variant is built and decided, see "Pickup notification". Still
-  open there: an operator switch to turn the webhook off, a signature on the request, and
-  whether port 443 is too strict.
+  open there: a signature on the request and whether port 443 is too strict. The operator switch
+  to turn the webhook off is built.
 
 ## Related ADRs
 
