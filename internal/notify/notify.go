@@ -109,7 +109,7 @@ type Notifier struct {
 	// noWebhook is Config.WebhookDisabled.
 	noWebhook bool
 
-	mu    sync.Mutex
+	mu     sync.Mutex
 	closed bool
 	wg     sync.WaitGroup
 }
