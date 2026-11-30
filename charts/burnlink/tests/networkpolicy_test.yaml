@@ -470,6 +470,77 @@ tests:
             - 2002::/16
             - 3fff::/20
 
+  - it: opens the public rule with the webhook switched on explicitly
+    set:
+      config:
+        webhook:
+          enabled: true
+      networkPolicy:
+        webhook:
+          allowPublic: true
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2].to[0].ipBlock.cidr
+          value: 0.0.0.0/0
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 443
+
+  - it: drops the public rule when the webhook is off, whatever allowPublic says
+    set:
+      config:
+        webhook:
+          enabled: false
+      networkPolicy:
+        webhook:
+          allowPublic: true
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - notExists:
+          path: spec.egress[2]
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - protocol: TCP
+              port: 6379
+
+  - it: renders the same two rules with the webhook off and allowPublic at its default
+    set:
+      config:
+        webhook:
+          enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  - it: keeps the extra egress rules after the chart's own when the webhook is off
+    set:
+      config:
+        webhook:
+          enabled: false
+      networkPolicy:
+        webhook:
+          allowPublic: true
+        extraEgress:
+          - ports:
+              - protocol: TCP
+                port: 4317
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2].ports[0].port
+          value: 4317
+
   - it: appends extra egress rules as they are, after the chart's own
     set:
       networkPolicy:
@@ -683,6 +754,72 @@ tests:
           count: 3
       - notExists:
           path: spec.egress[1].to
+
+  - it: renders a store rule on 443 with no destination when the webhook is off
+    set:
+      config:
+        store:
+          addr: valkey:443
+        webhook:
+          enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1]
+          value:
+            ports:
+              - protocol: TCP
+                port: 443
+
+  - it: renders a relay rule on 443 with no destination when the webhook is off
+    set:
+      config:
+        webhook:
+          enabled: false
+      mail:
+        smtpAddr: smtp.example.org:443
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - notExists:
+          path: spec.egress[2].to
+
+  - it: renders an https Umami rule on 443 with no destination when the webhook is off
+    set:
+      config:
+        webhook:
+          enabled: false
+        umami:
+          url: https://umami.example.com
+          websiteId: 0f3a5b7c-1111-2222-3333-444455556666
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - notExists:
+          path: spec.egress[2].to
+
+  - it: fails the 443 guard with the webhook on explicitly and allowPublic false
+    set:
+      config:
+        store:
+          addr: valkey:443
+        webhook:
+          enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.store.to must name the destination: its rule opens port 443, and with no
+            destination it lets the pod reach every host on that port, which cancels
+            networkPolicy.webhook.allowPublic=false. Set networkPolicy.store.to, or set
+            networkPolicy.webhook.allowPublic=true.
 
   - it: renders an http Umami URL without a port as port only on 80
     set:

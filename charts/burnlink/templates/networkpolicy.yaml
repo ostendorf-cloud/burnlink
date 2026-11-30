@@ -44,13 +44,20 @@ empty "to" on that port lets the pod reach every destination there, which undoes
 of webhook.allowPublic=false and opens the node, metadata and cluster addresses the except lists
 keep out. The guard refuses such a rule. The operator names the destination, or accepts public
 webhooks. The guard checks the rules above only, not extraEgress.
+
+With config.webhook.enabled=false the service sends no webhook, so port 443 has nothing to
+protect. The public rule is not rendered whatever allowPublic says, and the guard passes: its
+"allowed" switch is on when the webhook is off. Only the value "false" turns the webhook off,
+like the NOTIFY_WEBHOOK_ENABLED wiring in templates/deployment.yaml.
 */}}
-{{- include "ostendorf-netpol.guardPortOnly" (dict "rules" $targets "port" 443 "allowed" $np.webhook.allowPublic "switch" "networkPolicy.webhook.allowPublic") }}
+{{- $webhookOff := eq .Values.config.webhook.enabled false }}
+{{- $publicWebhook := and (not $webhookOff) $np.webhook.allowPublic }}
+{{- include "ostendorf-netpol.guardPortOnly" (dict "rules" $targets "port" 443 "allowed" (or $webhookOff $np.webhook.allowPublic) "switch" "networkPolicy.webhook.allowPublic") }}
 {{- $egress := list }}
 {{- range $targets }}
 {{- $egress = append $egress (include "ostendorf-netpol.egressRule" . | fromYaml) }}
 {{- end }}
-{{- if $np.webhook.allowPublic }}
+{{- if $publicWebhook }}
 {{- /* The service refuses these ranges itself, see internal/notify/guard.go. */}}
 {{- $public := fromYamlArray `
 - ipBlock:
