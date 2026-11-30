@@ -113,4 +113,23 @@ func TestLoadedConfigNeverPrintsTheSigningKey(t *testing.T) {
 			t.Errorf("printed Config carries the signing key: %q", got)
 		}
 	}
+
+	// The integer verbs print a byte slice element by element. The leak is the
+	// rendering of the first key bytes under the same verb, without brackets.
+	keyBytes := make([]byte, 32)
+	for i := range keyBytes {
+		keyBytes[i] = byte(i + 1)
+	}
+	for _, verb := range []string{"%d", "%o", "%b", "%c", "%U", "%x", "%X"} {
+		leak := strings.Trim(fmt.Sprintf(verb, keyBytes[:8]), "[]")
+		for name, got := range map[string]string{
+			"value":   fmt.Sprintf(verb, cfg),
+			"pointer": fmt.Sprintf(verb, &cfg),
+			"plus":    fmt.Sprintf("%+"+verb[1:], cfg),
+		} {
+			if strings.Contains(got, leak) {
+				t.Errorf("Config %s under %s carries the signing key bytes", name, verb)
+			}
+		}
+	}
 }

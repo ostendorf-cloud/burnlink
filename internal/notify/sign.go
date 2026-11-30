@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -40,7 +42,10 @@ var ErrInvalidSigningKey = errors.New("notify: invalid webhook signing key")
 
 // SigningKey is the one operator key that signs every webhook notification.
 // The zero value is no key, and a notification is then sent unsigned. The key
-// never appears in an error, in a log line or in the output of any fmt verb.
+// never appears in an error, in a log line or in the output of any fmt verb,
+// also inside a struct that holds it in an exported field. fmt cannot call a
+// method on an unexported field and prints its bytes, so such a struct is never
+// printed.
 type SigningKey struct {
 	key []byte
 }
@@ -72,6 +77,16 @@ func (k SigningKey) String() string {
 		return "notify.SigningKey{unset}"
 	}
 	return "notify.SigningKey{set}"
+}
+
+// Format writes String under every verb. String alone does not cover the
+// integer verbs %d, %o, %b, %c and %U, which print the bytes of the key, also
+// inside a struct that holds it. Format takes precedence over String and
+// GoString, so %#v prints the same marker.
+func (k SigningKey) Format(f fmt.State, _ rune) {
+	// A failed write to the print state has no caller to report to, fmt
+	// itself ignores it.
+	_, _ = io.WriteString(f, k.String())
 }
 
 // GoString keeps the key out of %#v.

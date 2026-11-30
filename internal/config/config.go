@@ -64,7 +64,9 @@ type Config struct {
 	// notification, from NOTIFY_WEBHOOK_SIGNING_KEY or the file named by
 	// NOTIFY_WEBHOOK_SIGNING_KEY_FILE: base64 of 24 to 64 random bytes, with
 	// an optional whsec_ prefix. Unset means the notification is sent
-	// unsigned. It never appears in an error, a log line or any fmt verb.
+	// unsigned. It never appears in an error, a log line or any fmt verb, also
+	// when Config is printed whole. Never hold a Config in an unexported field
+	// that gets printed.
 	WebhookSigningKey notify.SigningKey
 
 	// Secrets are the size and lifetime limits of a stored secret.

@@ -13,8 +13,10 @@ and drops a stored webhook target in `Notify` before any request. A test pins ze
 `sign.go` signs each webhook attempt with the one operator key `Config.WebhookSigningKey`
 (Standard Webhooks `v1`: headers `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature`, HMAC-SHA256
 over `id.timestamp.body`). The timestamp is taken per attempt. No key sends no headers.
-`SigningKey` prints a fixed marker under every verb and in a log. The key never reaches a body,
-a log or an error text, and tests pin that. Concept: "Webhook signature" in
+`SigningKey` prints a fixed marker under every verb and in a log, also inside a struct with an
+exported field of that type. fmt cannot call a method on an unexported field, so never print
+`Notifier` (field `signKey`). The key never reaches a body, a log or an error text, and tests pin
+that. Concept: "Webhook signature" in
 `docs/concepts/burnlink.md`.
 
 The mail target (`notifyMail`, `mail*.go`, `smtp.go`, "Pickup notification by mail" in

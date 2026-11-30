@@ -248,7 +248,9 @@ URL. A signature lets it check that the service sent the request and that the re
   `NOTIFY_WEBHOOK_SIGNING_KEY_FILE` sets it, never both, like the other secrets. The chart mounts
   a Secret and sets the `_FILE` variable. The key is never logged, never part of a body and never
   part of an error text. The type that holds it prints a fixed marker under every format verb and
-  in a log record, and a bad key gives one fixed startup error that does not repeat the value.
+  in a log record, also inside a struct with an exported field of that type. The standard library
+  cannot call a method on an unexported field, so a struct that holds the key in one must not be
+  printed. A bad key gives one fixed startup error that does not repeat the value.
 - Replay: the timestamp is part of the signed string, so a replayed request keeps its old
   timestamp and a changed timestamp breaks the signature. The receiver rejects a request whose
   timestamp is outside a window it chooses, for example five minutes, and may remember

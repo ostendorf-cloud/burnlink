@@ -143,6 +143,32 @@ func TestSigningKeyIsNeverPrinted(t *testing.T) {
 		}
 	}
 
+	// The integer verbs print a byte slice element by element, so they need
+	// their own check. The leak is the rendering of the first key bytes under
+	// the same verb, without the brackets.
+	type holder struct{ K SigningKey }
+	keyBytes := make([]byte, 32)
+	for i := range keyBytes {
+		keyBytes[i] = byte(i + 1)
+	}
+	for _, verb := range []string{"%d", "%o", "%b", "%c", "%U", "%x", "%X", "%q", "%t", "%e", "%p"} {
+		leak := strings.Trim(fmt.Sprintf(verb, keyBytes[:8]), "[]")
+		for name, got := range map[string]string{
+			"key":            fmt.Sprintf(verb, k),
+			"pointer":        fmt.Sprintf(verb, &k),
+			"struct":         fmt.Sprintf(verb, holder{k}),
+			"slice of keys":  fmt.Sprintf(verb, []SigningKey{k}),
+			"pointer struct": fmt.Sprintf(verb, &holder{k}),
+		} {
+			if strings.Contains(got, leak) {
+				t.Errorf("%s under %s = %q, contains the key bytes", name, verb, got)
+			}
+		}
+	}
+	if got, want := fmt.Sprintf("%d", k), k.String(); got != want {
+		t.Errorf("%%d of the key = %q, want %q", got, want)
+	}
+
 	var logs bytes.Buffer
 	slog.New(slog.NewTextHandler(&logs, nil)).Info("x", "key", k)
 	slog.New(slog.NewJSONHandler(&logs, nil)).Info("x", "key", k)
