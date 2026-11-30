@@ -82,6 +82,11 @@ type Config struct {
 	Logger *slog.Logger
 	// Mail enables the mail target. Without it every mail target is refused.
 	Mail *Mail
+	// WebhookDisabled turns the webhook target off: Validate refuses every
+	// URL and Notify sends no request, even for a target stored earlier. It
+	// is a negative flag so the zero Config keeps the webhook on. The mail
+	// is not affected.
+	WebhookDisabled bool
 	// Now returns the current time. Defaults to time.Now. Tests only.
 	Now func() time.Time
 	// Transport replaces the guarded transport. Tests only: production code
@@ -101,8 +106,10 @@ type Notifier struct {
 	slots  chan struct{}
 	now    func() time.Time
 	mail   *Mail
+	// noWebhook is Config.WebhookDisabled.
+	noWebhook bool
 
-	mu     sync.Mutex
+	mu    sync.Mutex
 	closed bool
 	wg     sync.WaitGroup
 }
@@ -138,9 +145,10 @@ func New(cfg Config) *Notifier {
 		now = time.Now
 	}
 	return &Notifier{
-		now:  now,
-		mail: cfg.Mail,
-		log:  logger,
+		now:       now,
+		mail:      cfg.Mail,
+		noWebhook: cfg.WebhookDisabled,
+		log:       logger,
 		client: &http.Client{
 			Transport: rt,
 			Timeout:   attemptTimeout,
@@ -155,8 +163,17 @@ func New(cfg Config) *Notifier {
 }
 
 // Validate is the package function of that name, as a method so the
-// handler's consumer interface needs one value.
-func (*Notifier) Validate(raw string) error { return Validate(raw) }
+// handler's consumer interface needs one value. It fails with
+// ErrWebhookDisabled when the operator switched the webhook off.
+func (n *Notifier) Validate(raw string) error {
+	if n.noWebhook {
+		return ErrWebhookDisabled
+	}
+	return Validate(raw)
+}
+
+// WebhookEnabled reports whether the operator left the webhook on.
+func (n *Notifier) WebhookEnabled() bool { return !n.noWebhook }
 
 // MailEnabled reports whether the operator configured a mail relay.
 func (n *Notifier) MailEnabled() bool { return n.mail != nil }
@@ -176,6 +193,12 @@ func (n *Notifier) ValidateMail(raw string) error {
 // dropped. The delivery does not end with ctx, it ends with its own bounds,
 // because the request that redeemed the secret ends first.
 func (n *Notifier) Notify(ctx context.Context, id string, redeemedAt time.Time, target string) {
+	// A webhook target stored before the switch was turned off ends here,
+	// before any goroutine, slot or request.
+	if _, isMail := strings.CutPrefix(target, mailPrefix); !isMail && n.noWebhook {
+		n.log.WarnContext(ctx, "pickup notification dropped", "reason", reason(ErrWebhookDisabled))
+		return
+	}
 	n.mu.Lock()
 	if n.closed {
 		n.mu.Unlock()
@@ -373,6 +396,8 @@ func reason(err error) string {
 		return "invalid address"
 	case errors.Is(err, ErrMailDisabled):
 		return "mail not enabled"
+	case errors.Is(err, ErrWebhookDisabled):
+		return "webhook not enabled"
 	case errors.Is(err, errMailBudget):
 		return "mail budget used up"
 	case errors.Is(err, errBudgetUnavailable):

@@ -7,6 +7,8 @@ are never followed, no proxy, the body is `id` and `redeemedAt` only. Delivery i
 and never blocks or undoes a redemption. Retry: 3 attempts, 5 s each, 20 s total, backoff 1 s
 then 4 s, only 5xx, 429, 408 and transport errors retry, at most 32 in flight, response read
 to 4 KiB. No delivery guarantee. A change here changes `PrivacyText.vue` and `SecurityView.vue`.
+`Config.WebhookDisabled` (from `NOTIFY_WEBHOOK_ENABLED=false`) refuses every URL in `Validate`
+and drops a stored webhook target in `Notify` before any request. A test pins zero requests.
 
 The mail target (`notifyMail`, `mail*.go`, `smtp.go`, "Pickup notification by mail" in
 `docs/concepts/mail-notification.md`) excludes the webhook and exists only with a relay. It has a
