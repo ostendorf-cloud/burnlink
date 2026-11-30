@@ -273,8 +273,9 @@ existingSecret:
 # relay or Umami run from a host name, so each of their destinations is a
 # value. Left empty, the rule opens only the port, to any destination. Set
 # the destination to narrow it. An empty destination on port 443 is refused
-# while webhook.allowPublic is false, because it would let the pod reach every
-# host on the one port a webhook uses. The chart sets no ingress rules of its
+# while webhook.allowPublic is false, whatever config.webhook.enabled says,
+# because it would let the pod reach every host on the one port a webhook
+# uses. The chart sets no ingress rules of its
 # own, so the policy limits egress only until extraIngress holds a rule. The
 # namespace's own default deny policy stays the baseline, see the README.
 # The shared part of this block, enabled, dns, the "to" lists and the extra
@@ -320,11 +321,12 @@ networkPolicy:
 
   # The pickup webhook calls a URL a sender supplies, so the target is an
   # untrusted public host that no rule can list by name. The application
-  # switch config.webhook.enabled turns the webhook off for good. With
-  # allowPublic false, the policy blocks every webhook
-  # call: the service logs a failed delivery and drops the notification, and
-  # the secret itself is unaffected. With true, the pod may open TCP 443 to
-  # every public address. The rule leaves out the private, loopback, link
+  # switch config.webhook.enabled turns the webhook off for good. While it is
+  # false, the chart renders no public rule, whatever allowPublic says, but
+  # the check on port 443 stays on. With allowPublic false, the policy blocks
+  # every webhook call: the service logs a failed delivery and drops the
+  # notification, and the secret itself is unaffected. With true, the pod may
+  # open TCP 443 to every public address. The rule leaves out the private, loopback, link
   # local, carrier grade NAT, documentation, multicast and reserved ranges
   # the service itself refuses, so it cannot reach the cluster or the node
   # network. A cluster whose pod or service CIDR lies in public address space
