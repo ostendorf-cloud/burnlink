@@ -239,23 +239,17 @@
         "enabled": { "type": "boolean" },
         "dns": {
           "type": "object",
+          "description": "Where DNS runs, port 53 over UDP and TCP. An empty list fails the render.",
           "properties": { "to": { "$ref": "#/definitions/peers" } },
           "additionalProperties": false
         },
-        "store": {
-          "type": "object",
-          "properties": { "to": { "$ref": "#/definitions/peers" } },
-          "additionalProperties": false
-        },
-        "mail": {
-          "type": "object",
-          "properties": { "to": { "$ref": "#/definitions/peers" } },
-          "additionalProperties": false
-        },
-        "umami": {
-          "type": "object",
-          "properties": { "to": { "$ref": "#/definitions/peers" } },
-          "additionalProperties": false
+        "store": { "$ref": "#/definitions/target" },
+        "mail": { "$ref": "#/definitions/target" },
+        "umami": { "$ref": "#/definitions/target" },
+        "extraIngress": {
+          "type": "array",
+          "description": "Further ingress rules in NetworkPolicy ingress rule syntax, appended as they are.",
+          "items": { "type": "object" }
         },
         "webhook": {
           "type": "object",
@@ -273,6 +267,12 @@
     }
   },
   "definitions": {
+    "target": {
+      "type": "object",
+      "description": "One target the chart opens a port to. An empty to opens the port to any destination.",
+      "properties": { "to": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
     "peers": {
       "type": "array",
       "description": "NetworkPolicy peers. An empty peer would match every destination, so each needs a selector or an ipBlock.",

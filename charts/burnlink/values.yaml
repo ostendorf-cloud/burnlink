@@ -264,9 +264,11 @@ existingSecret:
 # value. Left empty, the rule opens only the port, to any destination. Set
 # the destination to narrow it. An empty destination on port 443 is refused
 # while webhook.allowPublic is false, because it would let the pod reach every
-# host on the one port a webhook uses. A rule never restricts ingress: this chart
-# sets no ingress policy. The namespace's own default deny policy stays the
-# baseline, see the README.
+# host on the one port a webhook uses. The chart sets no ingress rules of its
+# own, so the policy limits egress only until extraIngress holds a rule. The
+# namespace's own default deny policy stays the baseline, see the README.
+# The shared part of this block, enabled, dns, the "to" lists and the extra
+# rules, is the contract of the ostendorf-netpol library chart.
 networkPolicy:
   enabled: true
 
@@ -320,7 +322,9 @@ networkPolicy:
   webhook:
     allowPublic: false
 
-  # Further egress rules in NetworkPolicy egress rule syntax, appended as
-  # they are. For anything else the pod needs, for example a tracing
-  # collector.
+  # Further rules in NetworkPolicy rule syntax, appended as they are. For
+  # anything else the pod needs, for example a tracing collector. Any
+  # extraIngress rule makes Ingress a policy type of the policy, which then
+  # denies every other ingress to the pods.
+  extraIngress: []
   extraEgress: []
