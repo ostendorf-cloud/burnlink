@@ -45,14 +45,16 @@ of webhook.allowPublic=false and opens the node, metadata and cluster addresses 
 keep out. The guard refuses such a rule. The operator names the destination, or accepts public
 webhooks. The guard checks the rules above only, not extraEgress.
 
-With config.webhook.enabled=false the service sends no webhook, so port 443 has nothing to
-protect. The public rule is not rendered whatever allowPublic says, and the guard passes: its
-"allowed" switch is on when the webhook is off. Only the value "false" turns the webhook off,
-like the NOTIFY_WEBHOOK_ENABLED wiring in templates/deployment.yaml.
+With config.webhook.enabled=false the service sends no webhook, so the public rule is not
+rendered whatever allowPublic says. The guard stays on all the same: its "allowed" switch is
+allowPublic alone, so a rule with an empty "to" on 443 still fails the render while allowPublic is
+false. Without that, such a rule would open 443 to every destination, the node, metadata and
+cluster addresses included. Only the value "false" turns the webhook off, like the
+NOTIFY_WEBHOOK_ENABLED wiring in templates/deployment.yaml.
 */}}
 {{- $webhookOff := eq .Values.config.webhook.enabled false }}
 {{- $publicWebhook := and (not $webhookOff) $np.webhook.allowPublic }}
-{{- include "ostendorf-netpol.guardPortOnly" (dict "rules" $targets "port" 443 "allowed" (or $webhookOff $np.webhook.allowPublic) "switch" "networkPolicy.webhook.allowPublic") }}
+{{- include "ostendorf-netpol.guardPortOnly" (dict "rules" $targets "port" 443 "allowed" $np.webhook.allowPublic "switch" "networkPolicy.webhook.allowPublic") }}
 {{- $egress := list }}
 {{- range $targets }}
 {{- $egress = append $egress (include "ostendorf-netpol.egressRule" . | fromYaml) }}

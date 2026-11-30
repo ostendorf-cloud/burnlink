@@ -55,7 +55,7 @@ for you.
 | `networkPolicy.store.to` | Where the store runs, a raw peer list. Empty opens the store port only, to any destination | `[]` |
 | `networkPolicy.mail.to` | Where the relay runs, a raw peer list. Empty opens the relay port only, to any destination. Used only with `mail.smtpAddr` | `[]` |
 | `networkPolicy.umami.to` | Where Umami runs, a raw peer list. Empty opens the Umami port only, to any destination. Used only with `config.umami.url` | `[]` |
-| `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. Has no effect while `config.webhook.enabled` is `false`. Must be a boolean | `false` |
+| `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. While `config.webhook.enabled` is `false`, the chart renders no public rule, but the check on 443 stays on. Must be a boolean | `false` |
 | `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. Any rule makes `Ingress` a policy type | `[]` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
@@ -162,8 +162,8 @@ network plugin enforces it.
   when they listen on that port. Port 80 for an `http` Umami URL without a port is the common
   case. Set `to` to close that.
 - Port 443 is the exception. The webhook uses only 443, so an empty `to` on 443 would cancel
-  `networkPolicy.webhook.allowPublic=false`. While that switch is false and the webhook is on, the
-  render fails when the store, relay or Umami rule opens 443 with an empty `to`. The message names
+  `networkPolicy.webhook.allowPublic=false`. While that switch is false, with the webhook on or off,
+  the render fails when the store, relay or Umami rule opens 443 with an empty `to`. The message names
   the value to set. Set it, or turn `allowPublic` on. The check compares port numbers and reads
   only these three rules, so a rule in `networkPolicy.extraEgress` or on a named port such as
   `https` gets past it.
@@ -213,8 +213,9 @@ The second is the network rule:
   destination, the excluded ranges included.
 
 Turn `allowPublic` on only when the installation should deliver webhooks. With
-`config.webhook.enabled` false the chart renders no public 443 rule, whatever `allowPublic` says,
-and the 443 check above passes too, because no webhook is sent. With `allowPublic` off and
+`config.webhook.enabled` false the chart renders no public 443 rule, whatever `allowPublic` says.
+The 443 check above stays on: only the public rule is dropped, so a store, relay or Umami rule on
+443 with an empty `to` still fails while `allowPublic` is off. With `allowPublic` off and
 the webhook on, a sender who adds a webhook URL gets a notification that never arrives. The page
 already says that delivery has no guarantee.
 
