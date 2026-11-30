@@ -26,6 +26,10 @@ below that directory is read.
   `internal/webapp/requestlink/AGENTS.md`.
 - `web/` is the Vue SPA and the legal pages, see `web/AGENTS.md`.
 - `charts/burnlink/` is the Helm chart, see `README.md`. `test:chart-install` runs in CI only.
+  Its NetworkPolicy comes from the `ostendorf-netpol` library chart of `ostendorf-cloud/charts`,
+  pinned in `Chart.yaml` and pulled by `task helm:deps`. The chart keeps the target list and the
+  port of each target, the library owns the rule helpers, the DNS rule and the guard on 443. The
+  `networkPolicy` values follow the library's contract. Never copy its templates here.
 
 ## A build needs the frontend first
 
