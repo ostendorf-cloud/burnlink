@@ -1,0 +1,148 @@
+suite: webhook signing key
+templates:
+  - templates/deployment.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: sets no signing variable and mounts nothing by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_SIGNING_KEY_FILE
+            value: /var/run/secrets/burnlink-webhook-signing/key
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 1
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+
+  - it: wires the key file variable and never the key itself
+    set:
+      config:
+        webhook:
+          signingKey:
+            name: burnlink-webhook
+            key: signing
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_SIGNING_KEY_FILE
+            value: /var/run/secrets/burnlink-webhook-signing/key
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_SIGNING_KEY
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 2
+
+  - it: mounts the key from the named Secret as one read only file
+    set:
+      config:
+        webhook:
+          signingKey:
+            name: burnlink-webhook
+            key: signing
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: webhook-signing-key
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: burnlink-webhook
+      - equal:
+          path: spec.template.spec.volumes[0].secret.items
+          value:
+            - key: signing
+              path: key
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /var/run/secrets/burnlink-webhook-signing
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].readOnly
+          value: true
+
+  - it: keeps the key beside the store credentials and the mail budget key
+    set:
+      existingSecret:
+        name: burnlink-store
+        passwordKey: password
+      mail:
+        smtpAddr: smtp.example.org:587
+        from: burnlink@example.org
+        budgetKey:
+          name: burnlink-mail-budget
+          key: hmac
+      config:
+        webhook:
+          signingKey:
+            name: burnlink-webhook
+            key: signing
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 3
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 3
+
+  - it: wires the key while the webhook is off, and the switch stays separate
+    set:
+      config:
+        webhook:
+          enabled: false
+          signingKey:
+            name: burnlink-webhook
+            key: signing
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_ENABLED
+            value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NOTIFY_WEBHOOK_SIGNING_KEY_FILE
+            value: /var/run/secrets/burnlink-webhook-signing/key
+
+  - it: fails when a Secret is named without a key
+    set:
+      config:
+        webhook:
+          signingKey:
+            name: burnlink-webhook
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            config.webhook.signingKey.name and config.webhook.signingKey.key must be set together
+            or not at all: the service needs a Secret and a key in it.
+
+  - it: fails when a key is set but no Secret is named
+    set:
+      config:
+        webhook:
+          signingKey:
+            key: signing
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            config.webhook.signingKey.name and config.webhook.signingKey.key must be set together
+            or not at all: the service needs a Secret and a key in it.
+
+  - it: rejects an unknown key under config.webhook.signingKey
+    set:
+      config:
+        webhook:
+          signingKey:
+            name: burnlink-webhook
+            key: signing
+            value: not-a-place-for-the-key
+    asserts:
+      - failedTemplate: {}

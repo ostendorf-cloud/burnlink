@@ -42,6 +42,9 @@ spec:
   {{- else if or .Values.mail.existingSecret.usernameKey .Values.mail.existingSecret.passwordKey }}
   {{ fail "mail.existingSecret.usernameKey or mail.existingSecret.passwordKey is set but mail.existingSecret.name is empty, so no Secret is mounted." }}
   {{- end }}
+  {{- if ne (empty .Values.config.webhook.signingKey.name) (empty .Values.config.webhook.signingKey.key) }}
+  {{ fail "config.webhook.signingKey.name and config.webhook.signingKey.key must be set together or not at all: the service needs a Secret and a key in it." }}
+  {{- end }}
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
@@ -134,6 +137,10 @@ spec:
             - name: NOTIFY_WEBHOOK_ENABLED
               value: "false"
             {{- end }}
+            {{- if .Values.config.webhook.signingKey.name }}
+            - name: NOTIFY_WEBHOOK_SIGNING_KEY_FILE
+              value: /var/run/secrets/burnlink-webhook-signing/key
+            {{- end }}
             {{- if .Values.config.siteUrl }}
             - name: SITE_URL
               value: {{ .Values.config.siteUrl | quote }}
@@ -173,11 +180,16 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
-          {{- if or .Values.existingSecret.name .Values.mail.smtpAddr }}
+          {{- if or .Values.existingSecret.name .Values.mail.smtpAddr .Values.config.webhook.signingKey.name }}
           volumeMounts:
             {{- if .Values.existingSecret.name }}
             - name: store-credentials
               mountPath: /var/run/secrets/burnlink-store
+              readOnly: true
+            {{- end }}
+            {{- if .Values.config.webhook.signingKey.name }}
+            - name: webhook-signing-key
+              mountPath: /var/run/secrets/burnlink-webhook-signing
               readOnly: true
             {{- end }}
             {{- if .Values.mail.smtpAddr }}
@@ -216,7 +228,7 @@ spec:
             failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- if or .Values.existingSecret.name .Values.mail.smtpAddr }}
+      {{- if or .Values.existingSecret.name .Values.mail.smtpAddr .Values.config.webhook.signingKey.name }}
       volumes:
         {{- if .Values.existingSecret.name }}
         - name: store-credentials
@@ -232,6 +244,15 @@ spec:
               - key: {{ .Values.existingSecret.passwordKey | quote }}
                 path: password
               {{- end }}
+        {{- end }}
+        {{- if .Values.config.webhook.signingKey.name }}
+        - name: webhook-signing-key
+          secret:
+            secretName: {{ .Values.config.webhook.signingKey.name | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.config.webhook.signingKey.key | quote }}
+                path: key
         {{- end }}
         {{- if .Values.mail.smtpAddr }}
         - name: mail-budget-key

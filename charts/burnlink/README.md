@@ -38,6 +38,8 @@ for you.
 | `config.rateLimit.burst` | Requests per client address at once, wired into `RATE_LIMIT_BURST` | unset, application default `10` |
 | `config.rateLimit.per` | Period over which the burst refills, wired into `RATE_LIMIT_PER` | unset, application default `1m` |
 | `config.webhook.enabled` | Keep the pickup webhook. `false` turns it off in the application, see "Webhook". Wired into `NOTIFY_WEBHOOK_ENABLED`, set only when `false`. Must be a boolean | `true` |
+| `config.webhook.signingKey.name` | Existing Secret holding the operator key that signs every webhook request, see "Webhook signing". Set with `key` or not at all | `""`, webhook unsigned |
+| `config.webhook.signingKey.key` | Key of the signing key in that Secret. Base64 of 24 to 64 random bytes, optional `whsec_` prefix | `""` |
 | `config.siteUrl` | Public origin of the site, wired into `SITE_URL`. Base of sitemap, robots.txt and canonical links; its bare host is reported to Umami | `""`, application default `https://burnlink.de` |
 | `config.umami.url` | Base URL of the Umami instance, wired into `UMAMI_URL`. Not a secret | `""`, counting off |
 | `config.umami.websiteId` | UUID of the website in Umami, wired into `UMAMI_WEBSITE_ID`. Not a secret | `""`, counting off |
@@ -123,6 +125,30 @@ helm install burnlink charts/burnlink \
   --set config.store.addr=valkey:6379 \
   --set existingSecret.name=burnlink-store \
   --set existingSecret.passwordKey=password
+```
+
+### Webhook signing
+
+One operator key signs every webhook request. The receiver learns the key from you, out of band.
+The service stores nothing per link for it.
+
+- `config.webhook.signingKey` names the Secret and the key holding it. It is mounted as one
+  read only file and wired into `NOTIFY_WEBHOOK_SIGNING_KEY_FILE`. Set both values or neither, a
+  single one fails the render.
+- The service accepts base64 of 24 to 64 random bytes, with an optional `whsec_` prefix, and
+  refuses an all zero key at startup. Make one with `openssl rand -base64 32`. Every pod needs
+  the same key, so one Secret serves all replicas.
+- Without a key the service still sends the webhook, unsigned, and logs a warning at start.
+- The signature follows the Standard Webhooks scheme. Each request carries `Webhook-Id`,
+  `Webhook-Timestamp` and `Webhook-Signature`. The receiver checks the signature and rejects an
+  old timestamp, see "Pickup notification" in `docs/concepts/burnlink.md`.
+- The key works while `config.webhook.enabled` is `false`, but nothing is sent then.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set config.webhook.signingKey.name=burnlink-webhook \
+  --set config.webhook.signingKey.key=signing
 ```
 
 ## Egress policy
