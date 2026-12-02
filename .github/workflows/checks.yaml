@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:fmt
 
   golangci-config:
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:golangci-config
 
   vet:
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - name: Cache Go modules and build output
         # Module cache avoids re-downloading dependencies, build cache keeps
         # a recompile fast instead of starting cold.
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - name: Cache Go modules, build output and golangci-lint
         # Caches the same module and build directories as the other Go
         # jobs, plus golangci-lint's own analysis cache.
@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:markdown
 
   agents-md:
@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:agents-md
 
   yamllint:
@@ -106,7 +106,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:yaml
 
   actionlint:
@@ -114,7 +114,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:actions
 
   gitleaks:
@@ -124,7 +124,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:secrets
 
   web-lint:
@@ -132,7 +132,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com web:lint
 
   web-format:
@@ -140,7 +140,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com web:format
 
   web-types:
@@ -148,7 +148,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com web:types
 
   web-test:
@@ -156,7 +156,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com web:test
 
   build:
@@ -164,7 +164,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - name: Cache Go modules and build output
         # Module cache avoids re-downloading dependencies, build cache keeps
         # a recompile fast instead of starting cold.
@@ -210,7 +210,7 @@ jobs:
       BURNLINK_TEST_REDIS_ADDR: 127.0.0.1:6379
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - name: Cache Go modules and build output
         # Module cache avoids re-downloading dependencies, build cache keeps
         # a recompile fast instead of starting cold.
@@ -236,7 +236,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - name: Cache Go modules and build output
         # check:govue-version runs go test against internal/depsync, which
         # needs the same module and build cache as the other Go jobs.
@@ -262,7 +262,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:docker
 
   goreleaser:
@@ -270,7 +270,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:goreleaser
 
   shell:
@@ -278,7 +278,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:shell
 
   docker-build:
@@ -309,7 +309,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com lint:helm
 
   kubeconform:
@@ -317,7 +317,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com validate:kubeconform
 
   helm-unittest:
@@ -325,7 +325,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com test:helm
 
   # Builds the image in this job, installs the chart into a kind cluster next to
@@ -340,7 +340,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78  # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4  # v5.4.0
       - run: task --trusted-hosts github.com test:chart-install
 
   # The shared reusable workflow pins addlicense itself and takes the file
