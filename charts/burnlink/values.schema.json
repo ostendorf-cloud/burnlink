@@ -83,7 +83,11 @@
     "config": {
       "type": "object",
       "properties": {
-        "trustedProxies": { "type": "string" },
+        "trustedProxies": {
+          "type": "string",
+          "description": "Comma separated CIDRs of the proxies whose X-Forwarded-For entry is trusted, fed into TRUSTED_PROXIES. List the controller pods, not the whole pod range. A range with prefix length 0 (0.0.0.0/0 or ::/0) is refused. Required while ingress or httpRoute is enabled; enforced by a template fail guard.",
+          "not": { "pattern": "/0+([^0-9]|$)" }
+        },
         "webhook": {
           "type": "object",
           "description": "The pickup webhook. enabled false turns it off in the application, fed into NOTIFY_WEBHOOK_ENABLED.",
@@ -263,6 +267,10 @@
         "store": { "$ref": "#/definitions/target" },
         "mail": { "$ref": "#/definitions/target" },
         "umami": { "$ref": "#/definitions/target" },
+        "ingressController": {
+          "$ref": "#/definitions/source",
+          "description": "The pods that may reach the application port: the ingress controller pods, or the Gateway pods. Required while ingress or httpRoute is enabled and the policy is on; enforced by a template fail guard, not minItems, since the empty default is valid without a route."
+        },
         "extraIngress": {
           "type": "array",
           "description": "Further ingress rules in NetworkPolicy ingress rule syntax, appended as they are.",
@@ -288,6 +296,12 @@
       "type": "object",
       "description": "One target the chart opens a port to. An empty to opens the port to any destination.",
       "properties": { "to": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "description": "One source the chart admits to a port. An empty from is refused while a route is enabled.",
+      "properties": { "from": { "$ref": "#/definitions/peers" } },
       "additionalProperties": false
     },
     "peers": {

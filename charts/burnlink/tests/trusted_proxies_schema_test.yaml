@@ -1,0 +1,101 @@
+suite: config.trustedProxies schema
+templates:
+  - templates/deployment.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: refuses the IPv4 range with prefix length 0
+    set:
+      config:
+        trustedProxies: "0.0.0.0/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses the IPv6 range with prefix length 0
+    set:
+      config:
+        trustedProxies: "::/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses a prefix length written as 00
+    set:
+      config:
+        trustedProxies: "0.0.0.0/00"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses a prefix length 0 at the end of a list
+    set:
+      config:
+        trustedProxies: "10.0.0.0/8,0.0.0.0/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses a prefix length 0 in the middle of a list, with spaces
+    set:
+      config:
+        trustedProxies: "10.0.0.0/8, ::/0 , 192.168.0.0/16"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses a prefix length 0 followed by a no break space
+    set:
+      config:
+        trustedProxies: "0.0.0.0/0 "
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses a prefix length 0 followed by a vertical tab
+    set:
+      config:
+        trustedProxies: "::/0\v"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: accepts a mixed list of narrow ranges and a single address
+    set:
+      config:
+        trustedProxies: "10.0.0.0/8, 100.64.0.0/10, fd00::/80, ::1/128, 10.42.1.10"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            value: "10.0.0.0/8, 100.64.0.0/10, fd00::/80, ::1/128, 10.42.1.10"
+
+  - it: accepts a list of narrow ranges
+    set:
+      config:
+        trustedProxies: "10.42.0.0/16,192.168.0.0/16,fd00::/8"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            value: "10.42.0.0/16,192.168.0.0/16,fd00::/8"
+
+  - it: accepts ranges whose prefix length only starts or ends in 0
+    set:
+      config:
+        trustedProxies: "10.0.0.0/10,10.128.0.0/30,2001:db8::/32"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            value: "10.0.0.0/10,10.128.0.0/30,2001:db8::/32"
+
+  - it: accepts an empty value while no route is enabled
+    asserts:
+      - hasDocuments:
+          count: 1
