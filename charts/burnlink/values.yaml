@@ -156,10 +156,11 @@ config:
   # client address resolution of the access log and the rate limit. Left
   # empty, the resolver trusts no proxy and attributes every request to its
   # TCP peer, the secure default behind no proxy at all, but the wrong one
-  # behind this chart's own Ingress, where every sender would otherwise
-  # collapse onto the ingress controller's own pod address and share one
-  # rate limit bucket. templates/deployment.yaml rejects an install or
-  # template render that leaves this empty while ingress.enabled is true.
+  # behind this chart's own Ingress or HTTPRoute, where every sender would
+  # otherwise collapse onto the proxy's own pod address and share one rate
+  # limit bucket. templates/deployment.yaml rejects an install or template
+  # render that leaves this empty while ingress.enabled or httpRoute.enabled
+  # is true.
   trustedProxies: ""
 
   # Limits of a stored secret. An empty value leaves the variable unset, so
