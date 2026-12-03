@@ -29,7 +29,10 @@ below that directory is read.
   Its NetworkPolicy comes from the `ostendorf-netpol` library chart of `ostendorf-cloud/charts`,
   pinned in `Chart.yaml` and pulled by `task helm:deps`. The chart keeps the target list and the
   port of each target, the library owns the rule helpers, the DNS rule and the guard on 443. The
-  `networkPolicy` values follow the library's contract. Never copy its templates here.
+  `networkPolicy` values follow the library's contract. Never copy its templates here. While a
+  route is on, the chart also passes the library an ingress rule for `service.port` from
+  `networkPolicy.ingressController.from`, required then. `config.trustedProxies` is required
+  while a route is on and its schema refuses a `/0` range.
 
 ## A build needs the frontend first
 

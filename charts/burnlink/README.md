@@ -30,7 +30,7 @@ for you.
 | `existingSecret.name` | Existing Secret holding the store credentials | `""` |
 | `existingSecret.usernameKey` | Key of the store username in that Secret | `""` |
 | `existingSecret.passwordKey` | Key of the store password in that Secret | `""` |
-| `config.trustedProxies` | CIDRs whose `X-Forwarded-For` entry is trusted, wired into `TRUSTED_PROXIES` | `""` |
+| `config.trustedProxies` | Comma separated CIDRs whose `X-Forwarded-For` entry is trusted, wired into `TRUSTED_PROXIES`. List the controller pods, not the whole pod range. Required with `ingress.enabled` or `httpRoute.enabled`. A range with prefix length 0 is refused | `""` |
 | `config.secrets.maxBytes` | Largest ciphertext in bytes, wired into `SECRET_MAX_BYTES` | unset, application default `1048576` |
 | `config.secrets.lifetimeMin` | Shortest lifetime a sender may ask for, wired into `SECRET_LIFETIME_MIN` | unset, application default `1m` |
 | `config.secrets.lifetimeMax` | Longest lifetime, wired into `SECRET_LIFETIME_MAX` | unset, application default `7d` |
@@ -58,6 +58,7 @@ for you.
 | `networkPolicy.mail.to` | Where the relay runs, a raw peer list. Empty opens the relay port only, to any destination. Used only with `mail.smtpAddr` | `[]` |
 | `networkPolicy.umami.to` | Where Umami runs, a raw peer list. Empty opens the Umami port only, to any destination. Used only with `config.umami.url` | `[]` |
 | `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. While `config.webhook.enabled` is `false`, the chart renders no public rule, but the check on 443 stays on. Must be a boolean | `false` |
+| `networkPolicy.ingressController.from` | The ingress controller pods or Gateway pods that may reach `service.port`, a raw peer list. Required while `ingress.enabled` or `httpRoute.enabled` is `true` and the policy is on, see "Ingress". Unused without a route | `[]` |
 | `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. Any rule makes `Ingress` a policy type | `[]` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
@@ -107,10 +108,15 @@ per replica.
 `ingress.enabled` and `httpRoute.enabled` are mutually exclusive: enabling both fails the
 render. Neither routes to the admin port; that stays cluster-internal.
 
-Rendering with `ingress.enabled` true and `config.trustedProxies` left empty also fails the
-render: left unset behind this chart's own Ingress, the client address resolution that setting
-feeds collapses every sender onto the ingress controller's own pod address. Set it to the
-ingress controller's pod or Service CIDR.
+Rendering with `ingress.enabled` or `httpRoute.enabled` true and `config.trustedProxies` left
+empty also fails the render: left unset behind this chart's own Ingress or Gateway, the client
+address resolution that setting feeds collapses every sender onto the proxy's own pod address.
+
+`config.trustedProxies` lists the ingress controller pods or the Gateway pods, as comma separated
+CIDRs. It does not list the whole pod range, because a wider range trusts more pods than the
+controller. Name the narrowest range that holds the controller pods, for example the CIDR of the
+node pool they run on, or one `/32` per pod address when the pods keep one. The schema refuses a
+range with prefix length 0, `0.0.0.0/0` and `::/0`.
 
 `config.store.addr` is required: the render fails without it. The chart deploys no store. Point
 it at a Redis-compatible server, for example Valkey, that speaks `SET NX PX` and `GETDEL`. The
@@ -169,10 +175,11 @@ order:
 - Anything in `networkPolicy.extraEgress`.
 
 Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
-except on a port that a rule with an empty `to` opens, see below. The chart has no ingress rule
-of its own, so the policy leaves ingress as the cluster has it. Any rule in
-`networkPolicy.extraIngress` adds `Ingress` to the policy types. Those rules then add to the rules
-of any other policy that selects the pods, because policies add up and do not replace each other.
+except on a port that a rule with an empty `to` opens, see below. The chart has an ingress rule
+only while a route is on, see "Ingress". Without a route the policy leaves ingress as the cluster
+has it. Any rule in `networkPolicy.extraIngress` adds `Ingress` to the policy types. Those rules
+then add to the rules of any other policy that selects the pods, because policies add up and do
+not replace each other.
 Kubelet probes are not affected by an egress policy. A NetworkPolicy only acts where the cluster's
 network plugin enforces it.
 
@@ -193,6 +200,33 @@ network plugin enforces it.
   the value to set. Set it, or turn `allowPublic` on. The check compares port numbers and reads
   only these three rules, so a rule in `networkPolicy.extraEgress` or on a named port such as
   `https` gets past it.
+
+### Ingress
+
+While `ingress.enabled` or `httpRoute.enabled` is true, the policy admits `service.port` from
+`networkPolicy.ingressController.from` only. The value is a raw peer list of the ingress controller
+pods, or of the Gateway pods. It is required then: the render fails with it empty, because a rule
+without a source would admit every pod. `networkPolicy.enabled=false` skips the check along with
+the policy.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set ingress.enabled=true \
+  --set config.trustedProxies=10.42.0.0/24 \
+  --set 'networkPolicy.ingressController.from[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=ingress-nginx' \
+  --set 'networkPolicy.ingressController.from[0].podSelector.matchLabels.app\.kubernetes\.io/name=ingress-nginx'
+```
+
+- The rule covers `service.port` only. It never opens `service.adminPort`.
+- A route makes `Ingress` a policy type, so the admin port admits no pod after that. Kubelet probes
+  are not affected, because traffic from the node is always allowed. A metrics scraper needs a rule
+  in `networkPolicy.extraIngress` for `service.adminPort`.
+- The rules of `extraIngress` come after the controller rule and add to it.
+- Without a route the chart renders no ingress rule and `networkPolicy.ingressController.from` is
+  not read.
+- `config.trustedProxies` and `networkPolicy.ingressController.from` name the same pods. The first
+  decides whose `X-Forwarded-For` entry counts, the second who may connect.
 
 ### Narrowing a rule
 
