@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   GovueButton,
   GovueCard,
@@ -33,6 +33,11 @@ const props = defineProps<{ id: string }>()
 
 type Mode = 'loading' | 'error' | 'submit' | 'submitted' | 'owner'
 const mode = ref<Mode>('loading')
+// pageTitle is the page's one h1. Only the loading card carries the same name
+// as the page, so that mode alone words the h1 differently.
+const pageTitle = computed(() =>
+  mode.value === 'loading' ? 'Opening request link' : 'Request link',
+)
 const errorMessage = ref('')
 const ownerPublicKeyRaw = ref<Bytes | null>(null)
 const submissions = ref<Content[]>([])
@@ -223,8 +228,12 @@ function onFileChange(event: Event) {
 </script>
 
 <template>
-  <!-- GovuePage is the one main landmark, the skip link's target #main, in every mode. -->
-  <GovuePage>
+  <!--
+    GovuePage is the one main landmark, the skip link's target #main, and the one h1 in every
+    mode. The cards and the error state beside them take govue's default heading level 2, one
+    below the h1. A state inside a card is one below the card title, so it passes level 3.
+  -->
+  <GovuePage :title="pageTitle">
     <GovueCard v-if="mode === 'loading'" title="Request link">
       <GovueSkeleton :lines="3" />
     </GovueCard>
@@ -246,6 +255,7 @@ function onFileChange(event: Event) {
       </p>
       <GovueErrorState
         v-if="errorMessage"
+        :heading-level="3"
         title="Could not send this secret"
         :message="errorMessage"
       />
@@ -275,16 +285,19 @@ function onFileChange(event: Event) {
       >
       <GovueErrorState
         v-if="lossNotice"
+        :heading-level="3"
         title="Some submissions could not be saved"
         :message="lossNotice"
       />
       <GovueErrorState
         v-if="checkFailedNotice"
+        :heading-level="3"
         title="Could not check for new submissions"
         :message="checkFailedNotice"
       />
       <GovueEmptyState
         v-if="submissions.length === 0"
+        :heading-level="3"
         title="Nothing waiting"
         description="No submission has arrived yet. Checking again looks for anything new."
       />

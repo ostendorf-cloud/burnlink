@@ -289,4 +289,142 @@ describe('RequestLinkView', () => {
       subtle.importKey = originalImportKey
     }
   })
+
+  describe('heading outline', () => {
+    // outline lists every heading in document order as "<level> <text>", and
+    // fails the test when the page has no single leading h1 or skips a level.
+    function outline(container: Element): string[] {
+      const headings = [...container.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+      const levels = headings.map((heading) => Number(heading.tagName.slice(1)))
+      expect(levels.filter((level) => level === 1)).toHaveLength(1)
+      expect(levels[0]).toBe(1)
+      levels.forEach((level, index) => {
+        if (index > 0) expect(level).toBeLessThanOrEqual(levels[index - 1] + 1)
+      })
+      return headings.map(
+        (heading) => `h${heading.tagName.slice(1)} ${heading.textContent?.trim()}`,
+      )
+    }
+
+    it('has one h1 with the card one level below it while loading', () => {
+      setLocation('')
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      expect(outline(container)).toEqual(['h1 Opening request link', 'h2 Request link'])
+    })
+
+    it('has one h1 with the error state one level below it when the link cannot be opened', async () => {
+      setLocation('')
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByText(/missing its key/i)).toBeVisible())
+      expect(outline(container)).toEqual([
+        'h1 Request link',
+        'h2 This request link could not be opened',
+      ])
+    })
+
+    it('has one h1 with the card one level below it on the submit form', async () => {
+      const owner = await generateOwnerKeyPair()
+      setLocation(encodeOwnerPublicKeyFragment(owner.publicKeyRaw))
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeVisible())
+      expect(outline(container)).toEqual(['h1 Request link', 'h2 Send a secret'])
+    })
+
+    it('puts the error state of a failed send one level below the card title', async () => {
+      const owner = await generateOwnerKeyPair()
+      setLocation(encodeOwnerPublicKeyFragment(owner.publicKeyRaw))
+      vi.mocked(submitToRequestLink).mockRejectedValue(new Error('network error'))
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeVisible())
+      await userEvent.type(screen.getByLabelText('Secret text'), 'a secret for the owner')
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+      await waitFor(() => expect(screen.getByText('Could not send this secret')).toBeVisible())
+      expect(outline(container)).toEqual([
+        'h1 Request link',
+        'h2 Send a secret',
+        'h3 Could not send this secret',
+      ])
+    })
+
+    it('has one h1 with the card one level below it once the secret was sent', async () => {
+      const owner = await generateOwnerKeyPair()
+      setLocation(encodeOwnerPublicKeyFragment(owner.publicKeyRaw))
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeVisible())
+      await userEvent.type(screen.getByLabelText('Secret text'), 'a secret for the owner')
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+      await waitFor(() => expect(screen.getByText('Sent')).toBeVisible())
+      expect(outline(container)).toEqual(['h1 Request link', 'h2 Sent'])
+    })
+
+    it('puts the empty state of the owner view one level below the card title', async () => {
+      const owner = await generateOwnerKeyPair()
+      vi.mocked(hasOwnerKey).mockResolvedValue(true)
+      vi.mocked(loadOwnerKey).mockResolvedValue(owner)
+      vi.mocked(openRequestLink).mockResolvedValue([])
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByText('Nothing waiting')).toBeVisible())
+      expect(outline(container)).toEqual([
+        'h1 Request link',
+        'h2 Submissions',
+        'h3 Nothing waiting',
+      ])
+    })
+
+    it('puts the error states of the owner view one level below the card title', async () => {
+      const owner = await generateOwnerKeyPair()
+      vi.mocked(hasOwnerKey).mockResolvedValue(true)
+      vi.mocked(loadOwnerKey).mockResolvedValue(owner)
+      vi.mocked(loadSubmissions).mockResolvedValue([{ type: 'text', text: 'saved from before' }])
+      vi.mocked(openRequestLink).mockRejectedValue(new Error('network error'))
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() =>
+        expect(screen.getByText('Could not check for new submissions')).toBeVisible(),
+      )
+      expect(outline(container)).toEqual([
+        'h1 Request link',
+        'h2 Submissions',
+        'h3 Could not check for new submissions',
+      ])
+    })
+
+    it('puts the loss notice of the owner view one level below the card title', async () => {
+      const owner = await generateOwnerKeyPair()
+      vi.mocked(hasOwnerKey).mockResolvedValue(true)
+      vi.mocked(loadOwnerKey).mockResolvedValue(owner)
+      const sealed = await sealSubmission({ type: 'text', text: 'hello owner' }, owner.publicKeyRaw)
+      vi.mocked(openRequestLink).mockResolvedValue([sealed])
+      vi.mocked(appendSubmissions).mockRejectedValue(new Error('quota exceeded'))
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByText(/cannot be recovered/i)).toBeVisible())
+      expect(outline(container)).toEqual([
+        'h1 Request link',
+        'h2 Submissions',
+        'h3 Some submissions could not be saved',
+        'h3 Nothing waiting',
+      ])
+    })
+
+    it('has one h1 with the error state one level below it when the owner key is gone', async () => {
+      vi.mocked(hasOwnerKey).mockResolvedValue(true)
+      vi.mocked(loadOwnerKey).mockResolvedValue(null)
+      const { container } = render(RequestLinkView, { props: { id: 'abc' } })
+
+      await waitFor(() => expect(screen.getByText(/no longer holds the key/i)).toBeVisible())
+      expect(outline(container)).toEqual([
+        'h1 Request link',
+        'h2 This request link could not be opened',
+      ])
+    })
+  })
 })
