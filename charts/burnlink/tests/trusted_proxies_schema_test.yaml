@@ -46,6 +46,33 @@ tests:
       - failedTemplate:
           errorPattern: /config/trustedProxies
 
+  - it: refuses a prefix length 0 followed by a no break space
+    set:
+      config:
+        trustedProxies: "0.0.0.0/0 "
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: refuses a prefix length 0 followed by a vertical tab
+    set:
+      config:
+        trustedProxies: "::/0\v"
+    asserts:
+      - failedTemplate:
+          errorPattern: /config/trustedProxies
+
+  - it: accepts a mixed list of narrow ranges and a single address
+    set:
+      config:
+        trustedProxies: "10.0.0.0/8, 100.64.0.0/10, fd00::/80, ::1/128, 10.42.1.10"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            value: "10.0.0.0/8, 100.64.0.0/10, fd00::/80, ::1/128, 10.42.1.10"
+
   - it: accepts a list of narrow ranges
     set:
       config:

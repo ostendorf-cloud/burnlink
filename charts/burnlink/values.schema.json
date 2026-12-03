@@ -86,7 +86,7 @@
         "trustedProxies": {
           "type": "string",
           "description": "Comma separated CIDRs of the proxies whose X-Forwarded-For entry is trusted, fed into TRUSTED_PROXIES. List the controller pods, not the whole pod range. A range with prefix length 0 (0.0.0.0/0 or ::/0) is refused. Required while ingress or httpRoute is enabled; enforced by a template fail guard.",
-          "not": { "pattern": "/0+($|[,\\s])" }
+          "not": { "pattern": "/0+([^0-9]|$)" }
         },
         "webhook": {
           "type": "object",
