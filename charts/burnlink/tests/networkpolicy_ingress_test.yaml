@@ -1,0 +1,243 @@
+suite: ingress network policy
+templates:
+  - templates/networkpolicy.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+    trustedProxies: 10.42.0.0/24
+tests:
+  - it: leaves ingress as the cluster has it while no route is enabled
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+      - notExists:
+          path: spec.ingress
+
+  - it: ignores ingressController.from while no route is enabled
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+      - notExists:
+          path: spec.ingress
+
+  - it: admits the application port from the ingress controller only while an Ingress is enabled
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+            - Ingress
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ingress-nginx
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ingress-nginx
+              ports:
+                - protocol: TCP
+                  port: 8080
+
+  - it: admits the application port from the Gateway pods only while an HTTPRoute is enabled
+    set:
+      httpRoute:
+        enabled: true
+        parentRefs:
+          name: shared-gateway
+          namespace: gateway-system
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: gateway-system
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+            - Ingress
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: gateway-system
+              ports:
+                - protocol: TCP
+                  port: 8080
+
+  - it: never opens the admin port to the ingress controller
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - notContains:
+          path: spec.ingress[0].ports
+          content:
+            protocol: TCP
+            port: 8081
+
+  - it: follows service.port
+    set:
+      service:
+        port: 9090
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 9090
+
+  - it: keeps the egress rules unchanged while a route is enabled
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1]
+          value:
+            ports:
+              - protocol: TCP
+                port: 6379
+
+  - it: puts the controller rule before the extra ingress rules
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+        extraIngress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - protocol: TCP
+                port: 8081
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 2
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8080
+      - equal:
+          path: spec.ingress[1].ports[0].port
+          value: 8081
+
+  - it: fails the render when an Ingress is enabled and ingressController.from is empty
+    set:
+      ingress:
+        enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.ingressController.from must name the ingress controller or Gateway
+            pods while ingress.enabled or httpRoute.enabled is true: with no source the
+            application port would admit every pod. Set it to the peers that carry the
+            traffic, or set networkPolicy.enabled=false; see README.md.
+
+  - it: fails the render when an HTTPRoute is enabled and ingressController.from is empty
+    set:
+      httpRoute:
+        enabled: true
+        parentRefs:
+          name: shared-gateway
+          namespace: gateway-system
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.ingressController.from must name the ingress controller or Gateway
+            pods while ingress.enabled or httpRoute.enabled is true: with no source the
+            application port would admit every pod. Set it to the peers that carry the
+            traffic, or set networkPolicy.enabled=false; see README.md.
+
+  - it: needs no source while the policy is switched off
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: rejects an empty peer through the schema
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - {}
+    asserts:
+      - failedTemplate:
+          errorPattern: /networkPolicy/ingressController
+
+  - it: rejects an unknown key under ingressController through the schema
+    set:
+      networkPolicy:
+        ingressController:
+          to: []
+    asserts:
+      - failedTemplate:
+          errorPattern: /networkPolicy/ingressController

@@ -290,8 +290,9 @@ existingSecret:
 # the destination to narrow it. An empty destination on port 443 is refused
 # while webhook.allowPublic is false, whatever config.webhook.enabled says,
 # because it would let the pod reach every host on the one port a webhook
-# uses. The chart sets no ingress rules of its
-# own, so the policy limits egress only until extraIngress holds a rule. The
+# uses. While ingress.enabled or httpRoute.enabled is true, the policy also
+# limits ingress, see ingressController below. Without a route it limits
+# egress only until extraIngress holds a rule. The
 # namespace's own default deny policy stays the baseline, see the README.
 # The shared part of this block, enabled, dns, the "to" lists and the extra
 # rules, is the contract of the ostendorf-netpol library chart.
@@ -333,6 +334,24 @@ networkPolicy:
   # opens that port to any destination. Same peer shape as store.to.
   umami:
     to: []
+
+  # Who may reach the application port, service.port, while ingress.enabled
+  # or httpRoute.enabled is true: the ingress controller pods, or the Gateway
+  # pods. Required then, the render fails with it empty, because a rule with
+  # no source would admit every pod. Same peer shape as store.to, but a source
+  # of ingress traffic. Name the controller pods, not the whole pod range. While
+  # a route is on, the admin port admits no pod through this policy, only what
+  # extraIngress names, for example a metrics scraper. The value is unused
+  # without a route. For example the pods of ingress-nginx:
+  #   from:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           kubernetes.io/metadata.name: ingress-nginx
+  #       podSelector:
+  #         matchLabels:
+  #           app.kubernetes.io/name: ingress-nginx
+  ingressController:
+    from: []
 
   # The pickup webhook calls a URL a sender supplies, so the target is an
   # untrusted public host that no rule can list by name. The application

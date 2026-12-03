@@ -90,10 +90,26 @@ NOTIFY_WEBHOOK_ENABLED wiring in templates/deployment.yaml.
 ` }}
 {{- $egress = append $egress (include "ostendorf-netpol.egressRule" (dict "to" $public "port" 443) | fromYaml) }}
 {{- end }}
-{{ include "ostendorf-netpol.policy" (dict
+{{- /*
+Ingress. While a route is on, the application port admits the ingress controller (or the Gateway
+pods) only, and networkPolicy.ingressController.from is required: the library renders a rule with
+an empty "from" as a rule that admits every source. Passing the "ingress" list makes Ingress a
+policy type, so the admin port then admits no pod either, only what extraIngress names. Kubelet
+probes are not affected, traffic from the node is always allowed.
+Without a route the chart passes no "ingress" list and leaves ingress as the cluster has it.
+*/}}
+{{- $policy := dict
   "context" .
   "name" (include "burnlink.fullname" .)
   "labels" (include "burnlink.labels" . | fromYaml)
   "selectorLabels" (include "burnlink.selectorLabels" . | fromYaml)
-  "egress" $egress) }}
+  "egress" $egress }}
+{{- if or .Values.ingress.enabled .Values.httpRoute.enabled }}
+{{- $ic := $np.ingressController | default dict }}
+{{- if not $ic.from }}
+{{ fail "networkPolicy.ingressController.from must name the ingress controller or Gateway pods while ingress.enabled or httpRoute.enabled is true: with no source the application port would admit every pod. Set it to the peers that carry the traffic, or set networkPolicy.enabled=false; see README.md." }}
+{{- end }}
+{{- $_ := set $policy "ingress" (list (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.service.port) | fromYaml)) }}
+{{- end }}
+{{ include "ostendorf-netpol.policy" $policy }}
 {{- end }}
