@@ -20,5 +20,5 @@ dependencies:
   # The NetworkPolicy helpers, see README.md "Egress policy". Below 1.0.0 a breaking change of a
   # helper bumps the library's minor, so the version is exact.
   - name: ostendorf-netpol
-    version: 0.1.0
+    version: 0.2.0
     repository: oci://ghcr.io/ostendorf-cloud/charts
