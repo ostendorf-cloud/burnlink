@@ -52,6 +52,9 @@ for you.
 | `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
 | `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
 | `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
+| `metrics.serviceMonitor.enabled` | Render a ServiceMonitor for the port `admin`, path `/metrics`. Needs the ServiceMonitor CRD of the Prometheus Operator. See "Metrics". Must be a boolean | `false` |
+| `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out, so the interval of the Prometheus applies | `""` |
+| `metrics.serviceMonitor.labels` | Extra labels of the ServiceMonitor, for example the label the Prometheus selects monitors by. A key the chart also sets takes this value | `{}` |
 | `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `true` |
 | `networkPolicy.dns.to` | Where DNS runs, a raw list of NetworkPolicy peers. An empty list fails the render | kube-dns pods in `kube-system` |
 | `networkPolicy.store.to` | Where the store runs, a raw peer list. Empty opens the store port only, to any destination | `[]` |
@@ -59,6 +62,7 @@ for you.
 | `networkPolicy.umami.to` | Where Umami runs, a raw peer list. Empty opens the Umami port only, to any destination. Used only with `config.umami.url` | `[]` |
 | `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. While `config.webhook.enabled` is `false`, the chart renders no public rule, but the check on 443 stays on. Must be a boolean | `false` |
 | `networkPolicy.ingressController.from` | The ingress controller pods or Gateway pods that may reach `service.port`, a raw peer list. Required while `ingress.enabled` or `httpRoute.enabled` is `true` and the policy is on, see "Ingress". Unused without a route | `[]` |
+| `networkPolicy.scraper.from` | Who may scrape `service.adminPort`, a raw peer list. The policy always has this rule. Required: an empty list fails the render. See "Metrics" | every pod of the namespace `monitoring` |
 | `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. Any rule makes `Ingress` a policy type | `[]` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
@@ -175,11 +179,11 @@ order:
 - Anything in `networkPolicy.extraEgress`.
 
 Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
-except on a port that a rule with an empty `to` opens, see below. The chart has an ingress rule
-only while a route is on, see "Ingress". Without a route the policy leaves ingress as the cluster
-has it. Any rule in `networkPolicy.extraIngress` adds `Ingress` to the policy types. Those rules
-then add to the rules of any other policy that selects the pods, because policies add up and do
-not replace each other.
+except on a port that a rule with an empty `to` opens, see below. The policy also limits ingress.
+It always admits the scraper to the admin port, see "Metrics", and while a route is on the
+application port from the controller, see "Ingress". Without a route the application port admits
+no pod, unless `networkPolicy.extraIngress` names one. Those rules then add to the rules of any
+other policy that selects the pods, because policies add up and do not replace each other.
 Kubelet probes are not affected by an egress policy. A NetworkPolicy only acts where the cluster's
 network plugin enforces it.
 
@@ -219,14 +223,41 @@ helm install burnlink charts/burnlink \
 ```
 
 - The rule covers `service.port` only. It never opens `service.adminPort`.
-- A route makes `Ingress` a policy type, so the admin port admits no pod after that. Kubelet probes
-  are not affected, because traffic from the node is always allowed. A metrics scraper needs a rule
-  in `networkPolicy.extraIngress` for `service.adminPort`.
-- The rules of `extraIngress` come after the controller rule and add to it.
-- Without a route the chart renders no ingress rule and `networkPolicy.ingressController.from` is
-  not read.
+- `Ingress` is always a policy type, so the admin port admits only the scraper, see "Metrics", and
+  what `networkPolicy.extraIngress` names. Kubelet probes are not affected, because traffic from
+  the node is always allowed.
+- The rules come in this order: the controller rule, the scraper rule, then `extraIngress`.
+- Without a route the chart renders no controller rule and `networkPolicy.ingressController.from`
+  is not read. `service.port` then admits no pod, unless `extraIngress` names one.
 - `config.trustedProxies` and `networkPolicy.ingressController.from` name the same pods. The first
   decides whose `X-Forwarded-For` entry counts, the second who may connect.
+
+### Metrics
+
+The service serves `/metrics` on the admin port. The chart ships a ServiceMonitor for it, off by
+default, because the CRD of the Prometheus Operator must exist while it is on.
+
+```sh
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --set metrics.serviceMonitor.enabled=true \
+  --set metrics.serviceMonitor.interval=30s \
+  --set metrics.serviceMonitor.labels.release=prometheus
+```
+
+- The ServiceMonitor selects the Service of the release and scrapes the Service port `admin`, path
+  `/metrics`. Both are fixed.
+- `metrics.serviceMonitor.labels` come on top of the labels of the chart.
+- The policy always admits `service.adminPort` from `networkPolicy.scraper.from`, through the
+  `scraperRule` helper of the library chart, whether the ServiceMonitor is on or not. The rule
+  comes after the controller rule and before `extraIngress`.
+- The default of `networkPolicy.scraper.from` is every pod of the namespace `monitoring`. That is
+  an unverified default of the library chart. Check it against the cluster and override it where
+  the scraper runs elsewhere. An empty list fails the render, because the rule would admit every
+  pod. `networkPolicy.enabled=false` skips the check along with the policy.
+- The rule makes `Ingress` a policy type. Without a route, `service.port` admits no pod. Name the
+  sources of that port in `networkPolicy.extraIngress` if something other than the chart's own
+  route reaches it.
 
 ### Narrowing a rule
 

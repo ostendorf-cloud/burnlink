@@ -7,14 +7,21 @@ set:
       addr: valkey:6379
     trustedProxies: 10.42.0.0/24
 tests:
-  - it: leaves ingress as the cluster has it while no route is enabled
+  - it: admits the scraper on the admin port only while no route is enabled
     asserts:
       - equal:
           path: spec.policyTypes
           value:
             - Egress
-      - notExists:
+            - Ingress
+      - lengthEqual:
           path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 8081
 
   - it: ignores ingressController.from while no route is enabled
     set:
@@ -25,12 +32,15 @@ tests:
                 matchLabels:
                   app.kubernetes.io/name: ingress-nginx
     asserts:
-      - equal:
-          path: spec.policyTypes
-          value:
-            - Egress
-      - notExists:
+      - lengthEqual:
           path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: monitoring
 
   - it: admits the application port from the ingress controller only while an Ingress is enabled
     set:
@@ -51,19 +61,22 @@ tests:
           value:
             - Egress
             - Ingress
-      - equal:
+      - lengthEqual:
           path: spec.ingress
+          count: 2
+      - equal:
+          path: spec.ingress[0]
           value:
-            - from:
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: ingress-nginx
-                  podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: ingress-nginx
-              ports:
-                - protocol: TCP
-                  port: 8080
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ingress-nginx
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+            ports:
+              - protocol: TCP
+                port: 8080
 
   - it: admits the application port from the Gateway pods only while an HTTPRoute is enabled
     set:
@@ -84,16 +97,19 @@ tests:
           value:
             - Egress
             - Ingress
-      - equal:
+      - lengthEqual:
           path: spec.ingress
+          count: 2
+      - equal:
+          path: spec.ingress[0]
           value:
-            - from:
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: gateway-system
-              ports:
-                - protocol: TCP
-                  port: 8080
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: gateway-system
+            ports:
+              - protocol: TCP
+                port: 8080
 
   - it: never opens the admin port to the ingress controller
     set:
@@ -108,7 +124,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.ingress
-          count: 1
+          count: 2
       - notContains:
           path: spec.ingress[0].ports
           content:
@@ -155,7 +171,7 @@ tests:
               - protocol: TCP
                 port: 6379
 
-  - it: puts the controller rule before the extra ingress rules
+  - it: puts the controller rule first, then the scraper rule, then the extra ingress rules
     set:
       ingress:
         enabled: true
@@ -169,20 +185,23 @@ tests:
           - from:
               - namespaceSelector:
                   matchLabels:
-                    kubernetes.io/metadata.name: monitoring
+                    kubernetes.io/metadata.name: tools
             ports:
               - protocol: TCP
-                port: 8081
+                port: 9090
     asserts:
       - lengthEqual:
           path: spec.ingress
-          count: 2
+          count: 3
       - equal:
           path: spec.ingress[0].ports[0].port
           value: 8080
       - equal:
           path: spec.ingress[1].ports[0].port
           value: 8081
+      - equal:
+          path: spec.ingress[2].ports[0].port
+          value: 9090
 
   - it: fails the render when an Ingress is enabled and ingressController.from is empty
     set:

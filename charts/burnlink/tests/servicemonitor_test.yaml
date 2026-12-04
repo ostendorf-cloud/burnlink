@@ -1,0 +1,124 @@
+suite: ServiceMonitor
+templates:
+  - templates/servicemonitor.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing while the switch is off, whatever the other values say
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: false
+          interval: 15s
+          labels:
+            release: prometheus
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders one ServiceMonitor for the port admin and the path /metrics once it is on
+    release:
+      name: burnlink
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ServiceMonitor
+      - isAPIVersion:
+          of: monitoring.coreos.com/v1
+      - equal:
+          path: metadata.name
+          value: burnlink
+      - notExists:
+          path: metadata.namespace
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: burnlink
+            app.kubernetes.io/instance: burnlink
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: admin
+              path: /metrics
+
+  - it: leaves the interval out while it is empty
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - notExists:
+          path: spec.endpoints[0].interval
+
+  - it: sets the interval of the endpoint
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          interval: 30s
+    asserts:
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: admin
+              path: /metrics
+              interval: 30s
+
+  - it: rejects an interval that is no Prometheus duration through the schema
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          interval: soon
+    asserts:
+      - failedTemplate:
+          errorPattern: /metrics/serviceMonitor/interval
+
+  - it: adds extra labels to the labels of the chart
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          labels:
+            release: prometheus
+    asserts:
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: burnlink
+
+  - it: lets an extra label replace a label of the chart without rendering the key twice
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          labels:
+            app.kubernetes.io/managed-by: custom
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: custom
+
+  - it: rejects an unknown key under serviceMonitor through the schema
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          port: http
+    asserts:
+      - failedTemplate:
+          errorPattern: /metrics/serviceMonitor
