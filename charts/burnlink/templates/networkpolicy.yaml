@@ -93,10 +93,13 @@ NOTIFY_WEBHOOK_ENABLED wiring in templates/deployment.yaml.
 {{- /*
 Ingress. While a route is on, the application port admits the ingress controller (or the Gateway
 pods) only, and networkPolicy.ingressController.from is required: the library renders a rule with
-an empty "from" as a rule that admits every source. Passing the "ingress" list makes Ingress a
-policy type, so the admin port then admits no pod either, only what extraIngress names. Kubelet
-probes are not affected, traffic from the node is always allowed.
-Without a route the chart passes no "ingress" list and leaves ingress as the cluster has it.
+an empty "from" as a rule that admits every source.
+
+The admin port always admits the scraper, through the scraperRule helper, from
+networkPolicy.scraper.from, whether or not the ServiceMonitor is on. The helper fails on an empty
+list. The chart always passes an "ingress" list, so Ingress is always a policy type. Without a
+route the application port therefore admits no pod, and the admin port admits the scraper and what
+extraIngress names. Kubelet probes are not affected, traffic from the node is always allowed.
 */}}
 {{- $policy := dict
   "context" .
@@ -104,12 +107,16 @@ Without a route the chart passes no "ingress" list and leaves ingress as the clu
   "labels" (include "burnlink.labels" . | fromYaml)
   "selectorLabels" (include "burnlink.selectorLabels" . | fromYaml)
   "egress" $egress }}
+{{- $ingress := list }}
 {{- if or .Values.ingress.enabled .Values.httpRoute.enabled }}
 {{- $ic := $np.ingressController | default dict }}
 {{- if not $ic.from }}
 {{ fail "networkPolicy.ingressController.from must name the ingress controller or Gateway pods while ingress.enabled or httpRoute.enabled is true: with no source the application port would admit every pod. Set it to the peers that carry the traffic, or set networkPolicy.enabled=false; see README.md." }}
 {{- end }}
-{{- $_ := set $policy "ingress" (list (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.service.port) | fromYaml)) }}
+{{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.service.port) | fromYaml) }}
 {{- end }}
+{{- $scraper := $np.scraper | default dict }}
+{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" $scraper.from "port" .Values.service.adminPort) | fromYaml) }}
+{{- $_ := set $policy "ingress" $ingress }}
 {{ include "ostendorf-netpol.policy" $policy }}
 {{- end }}

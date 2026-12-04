@@ -1,0 +1,27 @@
+{{- /*
+A ServiceMonitor for the Prometheus Operator, copied from the reference of the ostendorf-netpol
+library chart. It renders nothing while metrics.serviceMonitor.enabled is false, and the chart
+needs the CRD only while it is true. It selects the Service of the release and scrapes the Service
+port named admin, path /metrics. The NetworkPolicy admits the scraper, see templates/networkpolicy.yaml.
+*/}}
+{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- $sm := .Values.metrics.serviceMonitor }}
+{{- /* The extra labels win over a label of the chart with the same key, so no key renders twice. */}}
+{{- $labels := mergeOverwrite (include "burnlink.labels" . | fromYaml) ($sm.labels | default dict) }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "burnlink.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "burnlink.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: admin
+      path: /metrics
+      {{- with $sm.interval }}
+      interval: {{ . | quote }}
+      {{- end }}
+{{- end }}

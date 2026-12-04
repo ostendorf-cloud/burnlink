@@ -162,8 +162,7 @@ tests:
           path: spec.policyTypes
           value:
             - Egress
-      - notExists:
-          path: spec.ingress
+            - Ingress
 
   - it: opens DNS and the store and nothing else when only the store is set
     set:
@@ -910,33 +909,39 @@ tests:
     asserts:
       - failedTemplate: {}
 
-  - it: adds Ingress to the policy types and renders the extra ingress rules as they are
+  - it: renders the extra ingress rules as they are, after the scraper rule
     set:
       networkPolicy:
         extraIngress:
           - from:
               - namespaceSelector:
                   matchLabels:
-                    kubernetes.io/metadata.name: monitoring
+                    kubernetes.io/metadata.name: tools
             ports:
               - protocol: TCP
-                port: 8081
+                port: 9090
     asserts:
       - equal:
           path: spec.policyTypes
           value:
             - Egress
             - Ingress
-      - equal:
+      - lengthEqual:
           path: spec.ingress
+          count: 2
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8081
+      - equal:
+          path: spec.ingress[1]
           value:
-            - from:
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: monitoring
-              ports:
-                - protocol: TCP
-                  port: 8081
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: tools
+            ports:
+              - protocol: TCP
+                port: 9090
 
   - it: puts the DNS rule first, the chart's rules next and the extra egress last
     set:

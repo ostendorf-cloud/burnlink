@@ -1,0 +1,161 @@
+suite: scraper network policy
+templates:
+  - templates/networkpolicy.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: admits the admin port from the monitoring namespace by default
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+            - Ingress
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: monitoring
+              ports:
+                - protocol: TCP
+                  port: 8081
+
+  - it: renders the same rule whether the ServiceMonitor is off or on
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 8081
+
+  - it: replaces the default scraper peers instead of adding to them
+    set:
+      networkPolicy:
+        scraper:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observability
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: alloy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: observability
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: alloy
+              ports:
+                - protocol: TCP
+                  port: 8081
+
+  - it: follows service.adminPort
+    set:
+      service:
+        adminPort: 9000
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 9000
+
+  - it: fails when the scraper peer list is empty
+    set:
+      networkPolicy:
+        scraper:
+          from: []
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.scraper.from must name the scraper: a rule with no peer would admit the
+            admin port from every source.
+
+  - it: fails when the scraper peer list is empty, with the ServiceMonitor off or on alike
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      networkPolicy:
+        scraper:
+          from: []
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.scraper.from must name the scraper: a rule with no peer would admit the
+            admin port from every source.
+
+  - it: rejects an empty peer through the schema
+    set:
+      networkPolicy:
+        scraper:
+          from:
+            - {}
+    asserts:
+      - failedTemplate:
+          errorPattern: /networkPolicy/scraper
+
+  - it: rejects an unknown key under scraper through the schema
+    set:
+      networkPolicy:
+        scraper:
+          to: []
+    asserts:
+      - failedTemplate:
+          errorPattern: /networkPolicy/scraper
+
+  - it: puts the controller rule first, then the scraper rule, then the extra ingress rules
+    set:
+      ingress:
+        enabled: true
+      config:
+        trustedProxies: 10.42.0.0/24
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+        extraIngress:
+          - ports:
+              - protocol: TCP
+                port: 9090
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 3
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8080
+      - equal:
+          path: spec.ingress[1].ports[0].port
+          value: 8081
+      - equal:
+          path: spec.ingress[2].ports[0].port
+          value: 9090
+
+  - it: needs no scraper while the policy is switched off
+    set:
+      networkPolicy:
+        enabled: false
+        scraper:
+          from: []
+    asserts:
+      - hasDocuments:
+          count: 0
