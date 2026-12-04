@@ -63,7 +63,7 @@ for you.
 | `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. While `config.webhook.enabled` is `false`, the chart renders no public rule, but the check on 443 stays on. Must be a boolean | `false` |
 | `networkPolicy.ingressController.from` | The ingress controller pods or Gateway pods that may reach `service.port`, a raw peer list. Required while `ingress.enabled` or `httpRoute.enabled` is `true` and the policy is on, see "Ingress". Unused without a route | `[]` |
 | `networkPolicy.scraper.from` | Who may scrape `service.adminPort`, a raw peer list. The policy always has this rule. Required: an empty list fails the render. See "Metrics" | every pod of the namespace `monitoring` |
-| `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. Any rule makes `Ingress` a policy type | `[]` |
+| `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. `Ingress` is always a policy type while the policy is on | `[]` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
 Page view counting is off unless `config.umami.url` and `config.umami.websiteId` are both set.
