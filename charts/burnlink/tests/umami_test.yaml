@@ -1,6 +1,8 @@
 suite: page view counting through Umami
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:
@@ -17,7 +19,7 @@ tests:
             value: ""
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 1
+          count: 6
 
   - it: wires UMAMI_URL and UMAMI_WEBSITE_ID when both are set, with no site url needed
     set:

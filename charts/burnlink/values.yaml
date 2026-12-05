@@ -224,6 +224,41 @@ config:
     # The website's UUID in Umami, fed into UMAMI_WEBSITE_ID.
     websiteId: ""
 
+# The operator of this deployment: the person or company the imprint and the privacy page
+# name. The chart ships no default, because these are the operator's own facts and a made up
+# address on a legal page would be worse than none. name, street, postalCode, city and email
+# are required: templates/deployment.yaml rejects an install or template render that leaves
+# one empty, and the service itself refuses to start without them or with a placeholder such
+# as TODO or [Street]. The other values are optional, and an empty one leaves its line out of
+# the pages. Each is fed into the variable OPERATOR_ plus its name in capitals, for example
+# postalCode into OPERATOR_POSTAL_CODE. None is a secret: both pages are public. A value is at
+# most 300 characters, has no control character and no leading or trailing space.
+operator:
+  # Required. Full legal name, fed into OPERATOR_NAME.
+  name: ""
+  # Required. Street and house number, fed into OPERATOR_STREET.
+  street: ""
+  # Required. Fed into OPERATOR_POSTAL_CODE.
+  postalCode: ""
+  # Required. Fed into OPERATOR_CITY.
+  city: ""
+  # Required. A contact address that reaches the operator, fed into OPERATOR_EMAIL.
+  email: ""
+  # Fed into OPERATOR_COUNTRY.
+  country: ""
+  # Fed into OPERATOR_PHONE.
+  phone: ""
+  # Who represents the operator, fed into OPERATOR_REPRESENTATIVE.
+  representative: ""
+  # Commercial register and number, fed into OPERATOR_REGISTER.
+  register: ""
+  # VAT identification number, fed into OPERATOR_VAT_ID.
+  vatId: ""
+  # Who is responsible for the content, fed into OPERATOR_CONTENT_RESPONSIBLE.
+  contentResponsible: ""
+  # Contact of the data protection officer, fed into OPERATOR_DATA_PROTECTION.
+  dataProtection: ""
+
 # Pickup notification by mail, through an SMTP relay the operator runs. Off
 # while smtpAddr is empty. Every other mail value without smtpAddr is
 # rejected by the schema, like the service's own startup check. The relay

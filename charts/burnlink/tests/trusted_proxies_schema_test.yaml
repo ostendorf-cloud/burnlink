@@ -1,6 +1,8 @@
 suite: config.trustedProxies schema
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:

@@ -36,6 +36,9 @@ below that directory is read.
   `Ingress` is always a policy type. While a route is on, the chart also passes an ingress rule
   for `service.port` from `networkPolicy.ingressController.from`, required then.
   `config.trustedProxies` is required while a route is on and its schema refuses a `/0` range.
+  The five `operator.*` values (`name`, `street`, `postalCode`, `city`, `email`) are required and
+  the render fails while one is empty. The chart ships no default, the facts belong to the
+  deployment. The server reads them as `OPERATOR_*`, see `internal/config/AGENTS.md`.
 
 ## A build needs the frontend first
 

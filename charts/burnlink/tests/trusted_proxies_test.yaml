@@ -1,6 +1,8 @@
 suite: config.trustedProxies required behind a route
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:
@@ -74,4 +76,4 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 1
+          count: 6

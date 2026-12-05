@@ -6,8 +6,13 @@ health, readiness and metrics on a second, administrative listener.
 ## Install
 
 ```sh
-helm install burnlink charts/burnlink --set config.store.addr=valkey:6379
+helm install burnlink charts/burnlink \
+  --set config.store.addr=valkey:6379 \
+  --values operator.yaml
 ```
+
+`operator.yaml` holds the five required `operator.*` values, see "Operator". The chart ships no
+default for them and the install fails while one is empty.
 
 The chart depends on the `ostendorf-netpol` library chart, which renders its NetworkPolicy. A
 published chart carries it. A checkout needs it first: `helm dependency build charts/burnlink`
@@ -30,6 +35,18 @@ for you.
 | `existingSecret.name` | Existing Secret holding the store credentials | `""` |
 | `existingSecret.usernameKey` | Key of the store username in that Secret | `""` |
 | `existingSecret.passwordKey` | Key of the store password in that Secret | `""` |
+| `operator.name` | Name of the operator, wired into `OPERATOR_NAME`. Required | `""` |
+| `operator.street` | Street and number, wired into `OPERATOR_STREET`. Required | `""` |
+| `operator.postalCode` | Postal code, wired into `OPERATOR_POSTAL_CODE`. Required | `""` |
+| `operator.city` | City, wired into `OPERATOR_CITY`. Required | `""` |
+| `operator.email` | Contact address, wired into `OPERATOR_EMAIL`. Required | `""` |
+| `operator.country` | Country, wired into `OPERATOR_COUNTRY`. Optional | `""`, line left out |
+| `operator.phone` | Phone number, wired into `OPERATOR_PHONE`. Optional | `""`, line left out |
+| `operator.representative` | Authorised representative, wired into `OPERATOR_REPRESENTATIVE`. Optional | `""` |
+| `operator.register` | Register entry, wired into `OPERATOR_REGISTER`. Optional | `""` |
+| `operator.vatId` | VAT ID, wired into `OPERATOR_VAT_ID`. Optional | `""`, line left out |
+| `operator.contentResponsible` | Person responsible for the content, wired into `OPERATOR_CONTENT_RESPONSIBLE`. Optional | `""` |
+| `operator.dataProtection` | Data protection contact, wired into `OPERATOR_DATA_PROTECTION`. Optional | `""` |
 | `config.trustedProxies` | Comma separated CIDRs whose `X-Forwarded-For` entry is trusted, wired into `TRUSTED_PROXIES`. List the controller pods, not the whole pod range. Required with `ingress.enabled` or `httpRoute.enabled`. A range with prefix length 0 is refused | `""` |
 | `config.secrets.maxBytes` | Largest ciphertext in bytes, wired into `SECRET_MAX_BYTES` | unset, application default `1048576` |
 | `config.secrets.lifetimeMin` | Shortest lifetime a sender may ask for, wired into `SECRET_LIFETIME_MIN` | unset, application default `1m` |
@@ -160,6 +177,18 @@ helm install burnlink charts/burnlink \
   --set config.webhook.signingKey.name=burnlink-webhook \
   --set config.webhook.signingKey.key=signing
 ```
+
+## Operator
+
+The imprint and the privacy page name the person behind the site. The chart passes the facts to
+the service as `OPERATOR_*` variables and the service puts them into the four legal pages.
+
+- The five required values have no default. The render fails and names each empty one.
+- The schema refuses an unknown key, a control character, a value with a space at either end and
+  a value over 300 characters.
+- The service refuses to start when a required value is missing or a placeholder such as
+  `TODO`, `changeme` or `[Postal address]`. The chart cannot see placeholders, the service does.
+- An empty optional value sets no variable and the page leaves its line out.
 
 ## Egress policy
 

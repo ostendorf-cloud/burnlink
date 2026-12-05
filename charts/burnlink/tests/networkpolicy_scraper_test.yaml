@@ -1,6 +1,8 @@
 suite: scraper network policy
 templates:
   - templates/networkpolicy.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:

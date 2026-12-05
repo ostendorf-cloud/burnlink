@@ -1,6 +1,8 @@
 suite: pickup notification by mail
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:
@@ -10,7 +12,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 1
+          count: 6
       - notExists:
           path: spec.template.spec.volumes
       - notExists:
@@ -42,7 +44,7 @@ tests:
             value: /var/run/secrets/burnlink-mail-budget/key
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 4
+          count: 9
       - notContains:
           path: spec.template.spec.containers[0].env
           content:

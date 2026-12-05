@@ -1,6 +1,8 @@
 suite: ingress and httpRoute are mutually exclusive
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   ingress:
     enabled: true

@@ -2,6 +2,8 @@ suite: ingress enabled
 templates:
   - templates/ingress.yaml
   - templates/httproute.yaml
+values:
+  - fixtures/operator.yaml
 set:
   ingress:
     enabled: true
