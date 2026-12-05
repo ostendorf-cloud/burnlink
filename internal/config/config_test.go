@@ -11,12 +11,28 @@ import (
 	"testing"
 )
 
+// fixtureOperator is the operator every test deployment names. The values are
+// invented and pass govue's checks. A test about the operator overrides a key,
+// and an empty value unsets it.
+var fixtureOperator = map[string]string{
+	"OPERATOR_NAME":        "Example Operator",
+	"OPERATOR_STREET":      "Example Street 1",
+	"OPERATOR_POSTAL_CODE": "98765",
+	"OPERATOR_CITY":        "Example City",
+	"OPERATOR_EMAIL":       "operator@example.test",
+}
+
 // env builds a getenv function over a fixed map, the shape Load expects. A
 // key absent from the map behaves exactly like an unset environment
-// variable: envconf's own lookup returns "".
+// variable: envconf's own lookup returns "". The one exception is the
+// OPERATOR_ variables, which Load requires: an absent one takes its value
+// from fixtureOperator, so a test about another setting does not repeat them.
 func env(values map[string]string) func(string) string {
 	return func(key string) string {
-		return values[key]
+		if value, ok := values[key]; ok {
+			return value
+		}
+		return fixtureOperator[key]
 	}
 }
 

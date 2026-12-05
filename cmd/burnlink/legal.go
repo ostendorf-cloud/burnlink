@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/govue/language"
+	"github.com/ostendorf-cloud/govue/operator"
 
 	"github.com/ostendorf-cloud/burnlink/internal/config"
 )
@@ -24,6 +25,11 @@ var (
 	legalLanguages = []string{"de", "en"}
 	legalPages     = []string{"imprint", "privacy"}
 )
+
+// operatorPlaceholder is the content of the operator meta tag in the built
+// pages. web/index.html carries it, so every prerendered page does, and
+// web/src/legal/operator.ts reads the tag. The two must name the same token.
+const operatorPlaceholder = "__BURNLINK_OPERATOR__"
 
 // mountLegal serves the prerendered legal pages at /<code>/<page>, plus
 // /robots.txt and /sitemap.xml, and registers govue's redirects from
@@ -38,16 +44,29 @@ var (
 // /de/imprint and /de/imprint/. A missing file fails startup instead of
 // answering 404 at runtime.
 //
+// The four pages carry the operator of the imprint and the privacy page. The
+// build holds operatorPlaceholder as the content of a meta tag, and
+// operator.Inject writes the operator there as escaped JSON, which the page
+// script reads back. A page without the placeholder fails startup, so no
+// page is ever served without its operator.
+//
 // The redirects go on the mux itself, outside any wrapper: they need no
 // session and no CSRF check. The page view counter wraps the whole mux and
 // counts a 2xx page only, so a 302 alias is never reported.
-func mountLegal(mux *http.ServeMux, dist fs.FS, site *url.URL) error {
+func mountLegal(mux *http.ServeMux, dist fs.FS, site *url.URL, op operator.Operator) error {
 	origin := strings.TrimSuffix(site.String(), "/")
 	files := map[string]string{}
+	var pages []string
 	for _, code := range legalLanguages {
 		for _, page := range legalPages {
-			files["/"+code+"/"+page] = code + "/" + page + "/index.html"
+			file := code + "/" + page + "/index.html"
+			files["/"+code+"/"+page] = file
+			pages = append(pages, file)
 		}
+	}
+	dist, err := op.Inject(dist, operatorPlaceholder, pages...)
+	if err != nil {
+		return fmt.Errorf("burnlink: legal pages: %w", err)
 	}
 	files["/robots.txt"] = "robots.txt"
 	files["/sitemap.xml"] = "sitemap.xml"

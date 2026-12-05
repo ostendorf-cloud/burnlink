@@ -18,6 +18,7 @@ import (
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/envconf"
 	"github.com/ostendorf-cloud/govue/logging"
+	"github.com/ostendorf-cloud/govue/operator"
 )
 
 // DefaultSiteURL is this site's own public origin, used when SITE_URL is
@@ -82,6 +83,13 @@ type Config struct {
 	// Umami for every view. It comes from SITE_URL, never from the Host
 	// header of a request.
 	SiteURL *url.URL
+
+	// Operator is the operator the imprint and the privacy page name, from the
+	// OPERATOR_ variables of govue's operator package. Five are required and a
+	// placeholder value is refused, so a deployment that never filled them in
+	// does not start. It prints as a fixed text through fmt and slog and never
+	// appears in an error. Only the legal pages ever receive its values.
+	Operator operator.Operator
 }
 
 // Load reads every setting through envconf, so a misconfigured deployment
@@ -119,6 +127,13 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, err)
 	}
 	cfg.Umami = umami
+
+	// operator.Load reports every refused variable by name, never by value.
+	op, err := operator.Load(getenv)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	cfg.Operator = op
 
 	if err := errors.Join(append(problems, l.Err())...); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)

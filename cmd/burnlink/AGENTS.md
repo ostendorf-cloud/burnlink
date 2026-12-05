@@ -14,5 +14,8 @@ middleware would hide). `UMAMI_URL` and `UMAMI_WEBSITE_ID` come from
 `internal/config`, and so does `SITE_URL` (default `https://burnlink.de`), whose bare hostname
 is the one reported. `mountLegal` rewrites the origin the web build bakes into the legal
 pages, `sitemap.xml` and `robots.txt` to `SITE_URL`. Never count an id, a query or an API
+route. `mountLegal` also injects `cfg.Operator` into the four prerendered legal pages through
+`Operator.Inject`, replacing the `__BURNLINK_OPERATOR__` placeholder in the operator meta tag, and
+refuses to start when a page lacks it. Never count an id, a query or an API
 route; the tests in `cmd/burnlink/analytics_test.go` pin that. A change to what is reported
 also changes the "What is counted" card in `SecurityView.vue`.
