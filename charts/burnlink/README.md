@@ -42,11 +42,11 @@ for you.
 | `operator.email` | Contact address, wired into `OPERATOR_EMAIL`. Required | `""` |
 | `operator.country` | Country, wired into `OPERATOR_COUNTRY`. Optional | `""`, line left out |
 | `operator.phone` | Phone number, wired into `OPERATOR_PHONE`. Optional | `""`, line left out |
-| `operator.representative` | Authorised representative, wired into `OPERATOR_REPRESENTATIVE`. Optional | `""` |
-| `operator.register` | Register entry, wired into `OPERATOR_REGISTER`. Optional | `""` |
+| `operator.representative` | Authorised representative, wired into `OPERATOR_REPRESENTATIVE`. Optional, not shown yet | `""` |
+| `operator.register` | Register entry, wired into `OPERATOR_REGISTER`. Optional, not shown yet | `""` |
 | `operator.vatId` | VAT ID, wired into `OPERATOR_VAT_ID`. Optional | `""`, line left out |
-| `operator.contentResponsible` | Person responsible for the content, wired into `OPERATOR_CONTENT_RESPONSIBLE`. Optional | `""` |
-| `operator.dataProtection` | Data protection contact, wired into `OPERATOR_DATA_PROTECTION`. Optional | `""` |
+| `operator.contentResponsible` | Person responsible for the content, wired into `OPERATOR_CONTENT_RESPONSIBLE`. Optional, not shown yet | `""` |
+| `operator.dataProtection` | Data protection contact, wired into `OPERATOR_DATA_PROTECTION`. Optional, not shown yet | `""` |
 | `config.trustedProxies` | Comma separated CIDRs whose `X-Forwarded-For` entry is trusted, wired into `TRUSTED_PROXIES`. List the controller pods, not the whole pod range. Required with `ingress.enabled` or `httpRoute.enabled`. A range with prefix length 0 is refused | `""` |
 | `config.secrets.maxBytes` | Largest ciphertext in bytes, wired into `SECRET_MAX_BYTES` | unset, application default `1048576` |
 | `config.secrets.lifetimeMin` | Shortest lifetime a sender may ask for, wired into `SECRET_LIFETIME_MIN` | unset, application default `1m` |
@@ -188,7 +188,9 @@ the service as `OPERATOR_*` variables and the service puts them into the four le
   a value over 300 characters.
 - The service refuses to start when a required value is missing or a placeholder such as
   `TODO`, `changeme` or `[Postal address]`. The chart cannot see placeholders, the service does.
-- An empty optional value sets no variable and the page leaves its line out.
+- An empty optional value sets no variable. The pages show `country`, `phone` and `vatId` when
+  set and leave the line out when empty. The pages do not show `representative`, `register`,
+  `contentResponsible` and `dataProtection` yet, setting one changes no page.
 
 ## Egress policy
 

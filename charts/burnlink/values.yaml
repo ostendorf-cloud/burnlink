@@ -229,10 +229,12 @@ config:
 # address on a legal page would be worse than none. name, street, postalCode, city and email
 # are required: templates/deployment.yaml rejects an install or template render that leaves
 # one empty, and the service itself refuses to start without them or with a placeholder such
-# as TODO or [Street]. The other values are optional, and an empty one leaves its line out of
-# the pages. Each is fed into the variable OPERATOR_ plus its name in capitals, for example
-# postalCode into OPERATOR_POSTAL_CODE. None is a secret: both pages are public. A value is at
-# most 300 characters, has no control character and no leading or trailing space.
+# as TODO or [Street]. The other values are optional. The pages show country, phone and vatId
+# when set and leave the line out when empty. representative, register, contentResponsible and
+# dataProtection reach the service but no page shows them yet. Each is fed into the variable
+# OPERATOR_ plus its name in capitals, for example postalCode into OPERATOR_POSTAL_CODE. None
+# is a secret: both pages are public. A value is at most 300 characters, has no control
+# character and no leading or trailing space.
 operator:
   # Required. Full legal name, fed into OPERATOR_NAME.
   name: ""
