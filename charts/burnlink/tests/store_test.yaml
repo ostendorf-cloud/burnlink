@@ -1,6 +1,8 @@
 suite: store configuration
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 tests:
   - it: fails the render when the store address is missing
     asserts:
@@ -88,7 +90,7 @@ tests:
             name: STORE_PASSWORD
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 2
+          count: 7
 
   - it: wires only the password when no username key is set
     set:

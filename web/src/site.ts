@@ -11,6 +11,7 @@ import { createGovueI18n, legalRouteDefs, legalRoutes } from '@ostendorf-cloud/g
 import type { LocalizedRoute } from '@ostendorf-cloud/govue'
 import { localizedFiles, render, type PrerenderFile } from '@ostendorf-cloud/govue/server'
 
+import { OPERATOR_TAG, OPERATOR_TEMPLATE_MARK } from './legal/operator'
 import { legalPages } from './legal/pages'
 
 export const ORIGIN = 'https://burnlink.de'
@@ -43,9 +44,14 @@ function componentFor(variant: LocalizedRoute): Component {
 }
 
 export async function files(template: string): Promise<PrerenderFile[]> {
+  // The four legal pages carry the operator meta tag with its placeholder, which the server fills
+  // from the deployment. A template without the mark would ship pages the server then refuses.
+  if (!template.includes(OPERATOR_TEMPLATE_MARK)) {
+    throw new Error(`burnlink: the template has no ${OPERATOR_TEMPLATE_MARK} mark`)
+  }
   const pages = await localizedFiles(routes, {
     origin: ORIGIN,
-    template,
+    template: template.replace(OPERATOR_TEMPLATE_MARK, OPERATOR_TAG),
     render: (variant) =>
       render(componentFor(variant), {
         setup: (app) => {

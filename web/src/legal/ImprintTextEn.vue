@@ -2,9 +2,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script setup lang="ts">
-import { OPERATOR } from './operator'
+import OperatorAddress from './OperatorAddress.vue'
+import OperatorContact from './OperatorContact.vue'
+import { useOperator } from './operator'
 
 // The English imprint says what ImprintTextDe.vue says. The German text is the binding one.
+// The operator comes from the deployment. A value that is not set leaves its line out, and a
+// page without an operator shows none.
+const operator = useOperator()
 </script>
 
 <template>
@@ -16,42 +21,27 @@ import { OPERATOR } from './operator'
       >
     </p>
 
-    <section class="flex flex-col gap-3">
-      <p>
-        {{ OPERATOR.name }}<br />
-        {{ OPERATOR.street }}<br />
-        {{ OPERATOR.postalCode }} {{ OPERATOR.city }}, {{ OPERATOR.country }}
-      </p>
-    </section>
+    <template v-if="operator">
+      <section class="flex flex-col gap-3">
+        <OperatorAddress :operator="operator" />
+      </section>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-semibold text-text">Contact</h2>
-      <p>
-        Phone:
-        <a class="text-accent-text hover:underline" :href="OPERATOR.phoneHref">{{
-          OPERATOR.phone
-        }}</a><br />
-        Email:
-        <a class="text-accent-text hover:underline" :href="`mailto:${OPERATOR.email}`">{{
-          OPERATOR.email
-        }}</a>
-      </p>
-    </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">Contact</h2>
+        <OperatorContact :operator="operator" phone-label="Phone" email-label="Email" />
+      </section>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-semibold text-text">VAT ID</h2>
-      <p>VAT identification number per Section 27a of the German VAT Act: {{ OPERATOR.vatId }}</p>
-    </section>
+      <section v-if="operator.vatId" class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">VAT ID</h2>
+        <p>VAT identification number per Section 27a of the German VAT Act: {{ operator.vatId }}</p>
+      </section>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-semibold text-text">
-        Editorially responsible under Section 18(2) of the German Interstate Media Treaty (MStV)
-      </h2>
-      <p>
-        {{ OPERATOR.name }}<br />
-        {{ OPERATOR.street }}<br />
-        {{ OPERATOR.postalCode }} {{ OPERATOR.city }}, {{ OPERATOR.country }}
-      </p>
-    </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">
+          Editorially responsible under Section 18(2) of the German Interstate Media Treaty (MStV)
+        </h2>
+        <OperatorAddress :operator="operator" />
+      </section>
+    </template>
   </div>
 </template>

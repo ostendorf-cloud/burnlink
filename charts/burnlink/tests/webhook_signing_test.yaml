@@ -1,6 +1,8 @@
 suite: webhook signing key
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:
@@ -15,7 +17,7 @@ tests:
             value: /var/run/secrets/burnlink-webhook-signing/key
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 1
+          count: 6
       - notExists:
           path: spec.template.spec.volumes
       - notExists:
@@ -40,7 +42,7 @@ tests:
             name: NOTIFY_WEBHOOK_SIGNING_KEY
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 2
+          count: 7
 
   - it: mounts the key from the named Secret as one read only file
     set:

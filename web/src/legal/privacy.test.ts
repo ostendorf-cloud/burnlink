@@ -5,8 +5,9 @@ import { fireEvent, render, screen } from '@testing-library/vue'
 import { createGovueI18n } from '@ostendorf-cloud/govue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { FIXTURE_OPERATOR, provideOperator } from './fixture'
 import LegalView from './LegalView.vue'
-import { OPERATOR, STORAGE } from './operator'
+import { STORAGE } from './operator'
 
 // The privacy text is checked clause by clause. A clause is a whole sentence of the text, so a
 // reworded or dropped claim fails here and the owner sees it in the diff of this file.
@@ -14,7 +15,10 @@ import { OPERATOR, STORAGE } from './operator'
 function mount(locale: 'de' | 'en') {
   const { container } = render(LegalView, {
     props: { page: 'privacy' },
-    global: { plugins: [createGovueI18n({ locale, detect: false })] },
+    global: {
+      plugins: [createGovueI18n({ locale, detect: false })],
+      provide: provideOperator(),
+    },
   })
   return container
 }
@@ -169,19 +173,19 @@ describe('privacy text', () => {
 
     const text = textOf(container)
     for (const fact of [
-      OPERATOR.name,
-      OPERATOR.street,
-      `${OPERATOR.postalCode} ${OPERATOR.city}`,
+      FIXTURE_OPERATOR.name,
+      FIXTURE_OPERATOR.street,
+      `${FIXTURE_OPERATOR.postalCode} ${FIXTURE_OPERATOR.city}`,
     ]) {
       expect(text).toContain(fact)
     }
-    expect(screen.getByRole('link', { name: OPERATOR.email })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: FIXTURE_OPERATOR.email })).toHaveAttribute(
       'href',
-      `mailto:${OPERATOR.email}`,
+      `mailto:${FIXTURE_OPERATOR.email}`,
     )
-    expect(screen.getByRole('link', { name: OPERATOR.phone })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: FIXTURE_OPERATOR.phone })).toHaveAttribute(
       'href',
-      OPERATOR.phoneHref,
+      'tel:+00123456789',
     )
   })
 

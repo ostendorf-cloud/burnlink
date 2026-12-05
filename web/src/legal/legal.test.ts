@@ -6,14 +6,27 @@ import { createGovueI18n } from '@ostendorf-cloud/govue'
 import { describe, expect, it } from 'vitest'
 
 import { files, ORIGIN } from '../site'
+import { FIXTURE_OPERATOR, provideOperator, REQUIRED_ONLY_OPERATOR } from './fixture'
 import LegalView from './LegalView.vue'
-import { OPERATOR } from './operator'
+import {
+  OPERATOR_PLACEHOLDER,
+  OPERATOR_TAG,
+  OPERATOR_TEMPLATE_MARK,
+  type Operator,
+} from './operator'
 import { legalPageForPath } from './pages'
 
-function mount(page: 'imprint' | 'privacy', locale: 'de' | 'en') {
+function mount(
+  page: 'imprint' | 'privacy',
+  locale: 'de' | 'en',
+  operator: Operator | null = FIXTURE_OPERATOR,
+) {
   return render(LegalView, {
     props: { page },
-    global: { plugins: [createGovueI18n({ locale, detect: false })] },
+    global: {
+      plugins: [createGovueI18n({ locale, detect: false })],
+      provide: provideOperator(operator),
+    },
   })
 }
 
@@ -27,23 +40,69 @@ describe('legal pages', () => {
 
       const text = container.textContent ?? ''
       for (const fact of [
-        OPERATOR.name,
-        OPERATOR.street,
-        `${OPERATOR.postalCode} ${OPERATOR.city}`,
-        OPERATOR.vatId,
+        FIXTURE_OPERATOR.name,
+        FIXTURE_OPERATOR.street,
+        `${FIXTURE_OPERATOR.postalCode} ${FIXTURE_OPERATOR.city}`,
+        FIXTURE_OPERATOR.country,
+        FIXTURE_OPERATOR.vatId,
       ]) {
         expect(text).toContain(fact)
       }
-      expect(screen.getByRole('link', { name: OPERATOR.email })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: FIXTURE_OPERATOR.email })).toHaveAttribute(
         'href',
-        `mailto:${OPERATOR.email}`,
+        `mailto:${FIXTURE_OPERATOR.email}`,
       )
-      expect(screen.getByRole('link', { name: OPERATOR.phone })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: FIXTURE_OPERATOR.phone })).toHaveAttribute(
         'href',
-        OPERATOR.phoneHref,
+        'tel:+00123456789',
       )
       expect(text).not.toMatch(dispute)
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    },
+  )
+
+  it.each([
+    ['de', 'imprint'],
+    ['en', 'imprint'],
+    ['de', 'privacy'],
+    ['en', 'privacy'],
+  ] as const)('the %s %s page leaves out the lines of an unset optional value', (locale, page) => {
+    const { container } = mount(page, locale, REQUIRED_ONLY_OPERATOR)
+
+    const text = container.textContent ?? ''
+    expect(text).toContain(REQUIRED_ONLY_OPERATOR.name)
+    expect(text).toContain(REQUIRED_ONLY_OPERATOR.email)
+    for (const absent of [
+      FIXTURE_OPERATOR.country,
+      FIXTURE_OPERATOR.phone,
+      FIXTURE_OPERATOR.vatId,
+    ]) {
+      expect(text).not.toContain(absent)
+    }
+    expect(container.querySelector('a[href^="tel:"]')).toBeNull()
+    expect(text).not.toMatch(/Telefon:|Phone:|Umsatzsteuer-ID|VAT ID|undefined|null/)
+  })
+
+  it.each(['de', 'en'] as const)(
+    'the %s imprint names no operator when the page has none',
+    (locale) => {
+      const { container } = mount('imprint', locale, null)
+
+      const text = container.textContent ?? ''
+      expect(text).not.toContain(FIXTURE_OPERATOR.name)
+      expect(text).not.toContain(OPERATOR_PLACEHOLDER)
+      expect(container.querySelector('a[href^="mailto:"]')).toBeNull()
+    },
+  )
+
+  it.each(['de', 'en'] as const)(
+    'the %s imprint prints a value as text, never as markup',
+    (locale) => {
+      const hostile = { ...FIXTURE_OPERATOR, name: '<img src=x onerror=alert(1)> & "Co"' }
+      const { container } = mount('imprint', locale, hostile)
+
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.textContent).toContain(hostile.name)
     },
   )
 
@@ -83,7 +142,7 @@ describe('legal pages', () => {
       expect(text).toContain('/api')
       expect(text).toContain('48')
       expect(text).toContain('Umami')
-      expect(text).toContain('info@burnlink.de')
+      expect(text).toContain(FIXTURE_OPERATOR.email)
       expect(text).not.toMatch(dispute)
       const security = container.querySelector('main a[href="/security"]')
       expect(security).not.toBeNull()
@@ -186,9 +245,26 @@ describe('legal pages', () => {
 
 describe('prerender file list', () => {
   const template = [
-    '<!doctype html><html lang="en"><head><!--app-head--></head>',
+    `<!doctype html><html lang="en"><head>${OPERATOR_TEMPLATE_MARK}<!--app-head--></head>`,
     '<body><div id="app"><!--app-html--></div></body></html>',
   ].join('')
+
+  it('puts the operator placeholder into each of the four legal pages', async () => {
+    const pages = (await files(template)).filter((f) => f.path.endsWith('index.html'))
+
+    expect(pages).toHaveLength(4)
+    for (const page of pages) {
+      expect(page.content).toContain(OPERATOR_TAG)
+      expect(page.content).not.toContain(OPERATOR_TEMPLATE_MARK)
+      expect(page.content).not.toContain(FIXTURE_OPERATOR.name)
+    }
+  })
+
+  it('refuses a template without the operator mark', async () => {
+    await expect(files('<html><head><!--app-head--></head></html>')).rejects.toThrow(
+      OPERATOR_TEMPLATE_MARK,
+    )
+  })
 
   it('holds the four legal pages, the sitemap and robots, and no terms page', async () => {
     const list = await files(template)

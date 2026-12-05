@@ -1,22 +1,108 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
+import { inject, type InjectionKey } from 'vue'
+
 /**
- * The operator of this site: the facts the imprint and the privacy text both name. One place,
- * so the two texts and their languages cannot disagree. The address, the phone number and the
- * VAT ID are the owner's published business data.
+ * The operator of this site: the person or company the imprint names and the privacy text names
+ * as the controller. No fact of it lives in this repository. The deployment supplies it through
+ * the OPERATOR_ variables, the server writes it into the meta tag of each legal page, and
+ * `readOperator` reads it back. The shape is the JSON of govue's `operator.Operator`.
  */
-export const OPERATOR = {
-  name: 'Simon Ostendorf',
-  street: 'Frankenstr. 8',
-  postalCode: '52070',
-  city: 'Aachen',
-  country: 'Germany',
-  phone: '+49 1573 0971784',
-  phoneHref: 'tel:+4915730971784',
-  email: 'info@burnlink.de',
-  vatId: 'DE362164357',
-} as const
+export interface Operator {
+  name: string
+  street: string
+  postalCode: string
+  city: string
+  email: string
+  country?: string
+  phone?: string
+  representative?: string
+  register?: string
+  vatId?: string
+  contentResponsible?: string
+  dataProtection?: string
+}
+
+/**
+ * The token the build holds as the content of the operator meta tag. The server replaces it with
+ * the operator, escaped. cmd/burnlink/legal.go names the same token.
+ */
+export const OPERATOR_PLACEHOLDER = '__BURNLINK_OPERATOR__'
+
+/** The name of the meta tag that carries the operator. */
+export const OPERATOR_META = 'operator'
+
+/**
+ * The text of the tag in the build template, which the prerender swaps for the meta tag in the
+ * four legal pages only. The app page and its index.html carry no operator.
+ */
+export const OPERATOR_TEMPLATE_MARK = '<!--operator-->'
+
+/** The meta tag the prerender writes in place of OPERATOR_TEMPLATE_MARK. */
+export const OPERATOR_TAG = `<meta name="${OPERATOR_META}" content="${OPERATOR_PLACEHOLDER}">`
+
+const REQUIRED = ['name', 'street', 'postalCode', 'city', 'email'] as const
+const OPTIONAL = [
+  'country',
+  'phone',
+  'representative',
+  'register',
+  'vatId',
+  'contentResponsible',
+  'dataProtection',
+] as const
+
+/**
+ * The operator the page carries, or null. Null covers a page without the tag, a tag the server
+ * did not fill (the placeholder is still there), JSON that does not parse and an operator that
+ * misses a required value. A page then shows no operator line and no placeholder text. The
+ * server refuses to start without a valid operator, so null is the prerender, a test or a page
+ * served by something else.
+ */
+export function readOperator(doc: Document = document): Operator | null {
+  const raw = doc.querySelector(`meta[name="${OPERATOR_META}"]`)?.getAttribute('content')
+  if (!raw || raw === OPERATOR_PLACEHOLDER) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null
+  const record = parsed as Record<string, unknown>
+  const operator: Record<string, string> = {}
+  for (const key of REQUIRED) {
+    const value = record[key]
+    if (typeof value !== 'string' || value === '') return null
+    operator[key] = value
+  }
+  for (const key of OPTIONAL) {
+    const value = record[key]
+    if (typeof value === 'string' && value !== '') operator[key] = value
+  }
+  return operator as unknown as Operator
+}
+
+/**
+ * The key main.ts provides the operator under. An app without a provider, such as the prerender,
+ * gets null.
+ */
+export const OPERATOR_KEY: InjectionKey<Operator | null> = Symbol('operator')
+
+/** The operator of the page, or null when there is none. */
+export function useOperator(): Operator | null {
+  return inject(OPERATOR_KEY, null)
+}
+
+/**
+ * A tel: link target for a phone number as written: digits and a leading plus, nothing else.
+ * Null when the number holds no digit.
+ */
+export function phoneHref(phone: string): string | null {
+  const digits = phone.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '')
+  return /\d/.test(digits) ? `tel:${digits}` : null
+}
 
 /**
  * The keys under which a visitor's browser keeps a choice in its local storage, named in the

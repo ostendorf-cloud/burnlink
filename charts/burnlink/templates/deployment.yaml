@@ -20,6 +20,16 @@ spec:
   {{- if and .Values.ingress.enabled .Values.httpRoute.enabled }}
   {{ fail "ingress.enabled and httpRoute.enabled cannot both be true: pick one external route and turn the other off." }}
   {{- end }}
+  {{- /* The imprint and the privacy page name the operator, and the service refuses to start without one, so an empty required value fails here first. */}}
+  {{- $missing := list }}
+  {{- range $key := list "name" "street" "postalCode" "city" "email" }}
+  {{- if not (get $.Values.operator $key) }}
+  {{- $missing = append $missing (printf "operator.%s" $key) }}
+  {{- end }}
+  {{- end }}
+  {{- if $missing }}
+  {{ fail (printf "%s must be set: the imprint and the privacy page name the operator, and the service refuses to start without these values. They are the operator's own facts, so the chart ships no default." (join ", " $missing)) }}
+  {{- end }}
   {{- if not .Values.config.store.addr }}
   {{ fail "config.store.addr must be set to the Redis-compatible store's host:port, for example valkey:6379; the service refuses to start without it." }}
   {{- end }}
@@ -140,6 +150,45 @@ spec:
             {{- if .Values.config.webhook.signingKey.name }}
             - name: NOTIFY_WEBHOOK_SIGNING_KEY_FILE
               value: /var/run/secrets/burnlink-webhook-signing/key
+            {{- end }}
+            {{- /* The five required values are guarded above. An optional one is set only when it is not empty. */}}
+            - name: OPERATOR_NAME
+              value: {{ .Values.operator.name | quote }}
+            - name: OPERATOR_STREET
+              value: {{ .Values.operator.street | quote }}
+            - name: OPERATOR_POSTAL_CODE
+              value: {{ .Values.operator.postalCode | quote }}
+            - name: OPERATOR_CITY
+              value: {{ .Values.operator.city | quote }}
+            - name: OPERATOR_EMAIL
+              value: {{ .Values.operator.email | quote }}
+            {{- if .Values.operator.country }}
+            - name: OPERATOR_COUNTRY
+              value: {{ .Values.operator.country | quote }}
+            {{- end }}
+            {{- if .Values.operator.phone }}
+            - name: OPERATOR_PHONE
+              value: {{ .Values.operator.phone | quote }}
+            {{- end }}
+            {{- if .Values.operator.representative }}
+            - name: OPERATOR_REPRESENTATIVE
+              value: {{ .Values.operator.representative | quote }}
+            {{- end }}
+            {{- if .Values.operator.register }}
+            - name: OPERATOR_REGISTER
+              value: {{ .Values.operator.register | quote }}
+            {{- end }}
+            {{- if .Values.operator.vatId }}
+            - name: OPERATOR_VAT_ID
+              value: {{ .Values.operator.vatId | quote }}
+            {{- end }}
+            {{- if .Values.operator.contentResponsible }}
+            - name: OPERATOR_CONTENT_RESPONSIBLE
+              value: {{ .Values.operator.contentResponsible | quote }}
+            {{- end }}
+            {{- if .Values.operator.dataProtection }}
+            - name: OPERATOR_DATA_PROTECTION
+              value: {{ .Values.operator.dataProtection | quote }}
             {{- end }}
             {{- if .Values.config.siteUrl }}
             - name: SITE_URL

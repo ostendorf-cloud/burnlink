@@ -5,6 +5,8 @@ templates:
   - templates/serviceaccount.yaml
   - templates/ingress.yaml
   - templates/httproute.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:
@@ -17,7 +19,7 @@ tests:
           path: spec.replicas
           value: 1
 
-  - it: wires only the required store address when nothing else is configured
+  - it: wires only the store address and the required operator when nothing else is configured
     template: templates/deployment.yaml
     asserts:
       - equal:
@@ -25,6 +27,16 @@ tests:
           value:
             - name: STORE_ADDR
               value: valkey:6379
+            - name: OPERATOR_NAME
+              value: Fixture Operator GmbH
+            - name: OPERATOR_STREET
+              value: Fixture Street 1
+            - name: OPERATOR_POSTAL_CODE
+              value: "12345"
+            - name: OPERATOR_CITY
+              value: Fixtureville
+            - name: OPERATOR_EMAIL
+              value: operator@fixture.test
       - isNull:
           path: spec.template.spec.volumes
       - isNull:

@@ -2,6 +2,8 @@ suite: httpRoute enabled
 templates:
   - templates/httproute.yaml
   - templates/ingress.yaml
+values:
+  - fixtures/operator.yaml
 set:
   httpRoute:
     enabled: true

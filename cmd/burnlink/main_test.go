@@ -32,15 +32,40 @@ func testLogger() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-// testConfig is the configuration a deployment gets with only STORE_ADDR set.
+// fixtureOperator is the operator every test deployment names. The values are
+// invented. The optional ones are set, so a page test sees every line.
+var fixtureOperator = map[string]string{
+	"OPERATOR_NAME":        "Fixture Operator GmbH",
+	"OPERATOR_STREET":      "Fixture Street 1",
+	"OPERATOR_POSTAL_CODE": "12345",
+	"OPERATOR_CITY":        "Fixtureville",
+	"OPERATOR_EMAIL":       "operator@fixture.test",
+	"OPERATOR_COUNTRY":     "Fixtureland",
+	"OPERATOR_PHONE":       "+00 123 456789",
+	"OPERATOR_VAT_ID":      "XX123456789",
+}
+
+// withOperator adds the fixture operator to getenv. A value getenv returns
+// for an OPERATOR_ variable wins, so a test about the operator overrides one.
+func withOperator(getenv func(string) string) func(string) string {
+	return func(key string) string {
+		if value := getenv(key); value != "" {
+			return value
+		}
+		return fixtureOperator[key]
+	}
+}
+
+// testConfig is the configuration a deployment gets with only STORE_ADDR set
+// and the fixture operator.
 func testConfig(t *testing.T) config.Config {
 	t.Helper()
-	cfg, err := config.Load(func(key string) string {
+	cfg, err := config.Load(withOperator(func(key string) string {
 		if key == "STORE_ADDR" {
 			return "store.invalid:6379"
 		}
 		return ""
-	})
+	}))
 	if err != nil {
 		t.Fatalf("config.Load() error = %v", err)
 	}
@@ -72,7 +97,7 @@ func testVault() testStore {
 // configured burst, size limit and trusted proxy ranges reach the limiter, the
 // size check and the access log, not some default.
 func TestBuildHandlerAppliesTheConfiguration(t *testing.T) {
-	cfg, err := config.Load(func(key string) string {
+	cfg, err := config.Load(withOperator(func(key string) string {
 		return map[string]string{
 			"STORE_ADDR":       "store.invalid:6379",
 			"SECRET_MAX_BYTES": "16",
@@ -80,7 +105,7 @@ func TestBuildHandlerAppliesTheConfiguration(t *testing.T) {
 			"RATE_LIMIT_PER":   "1h",
 			"TRUSTED_PROXIES":  "10.0.0.0/8",
 		}[key]
-	})
+	}))
 	if err != nil {
 		t.Fatalf("config.Load() error = %v", err)
 	}
@@ -156,7 +181,7 @@ func TestBuildHandlerWiresTheNotifier(t *testing.T) {
 // config response tells the page. Nothing is opened, so nothing is delivered.
 func TestBuildHandlerWiresTheWebhookSwitch(t *testing.T) {
 	load := func(enabled string) config.Config {
-		cfg, err := config.Load(func(key string) string {
+		cfg, err := config.Load(withOperator(func(key string) string {
 			switch key {
 			case "STORE_ADDR":
 				return "store.invalid:6379"
@@ -164,7 +189,7 @@ func TestBuildHandlerWiresTheWebhookSwitch(t *testing.T) {
 				return enabled
 			}
 			return ""
-		})
+		}))
 		if err != nil {
 			t.Fatalf("config.Load() error = %v", err)
 		}
@@ -227,12 +252,12 @@ func TestNewNotifierSaysWhetherTheWebhookIsSigned(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, err := config.Load(func(k string) string {
+			cfg, err := config.Load(withOperator(func(k string) string {
 				if k == "STORE_ADDR" {
 					return "store.invalid:6379"
 				}
 				return tc.env[k]
-			})
+			}))
 			if err != nil {
 				t.Fatalf("config.Load() error = %v", err)
 			}
@@ -271,7 +296,7 @@ func TestBuildHandlerWiresTheMail(t *testing.T) {
 		}
 		return ""
 	}
-	withRelay, err := config.Load(relay)
+	withRelay, err := config.Load(withOperator(relay))
 	if err != nil {
 		t.Fatalf("config.Load() error = %v", err)
 	}

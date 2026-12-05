@@ -307,7 +307,7 @@ func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Va
 		w.Header().Set("X-Robots-Tag", "noindex")
 		index(w, r)
 	})
-	if err := mountLegal(mux, dist, cfg.SiteURL); err != nil {
+	if err := mountLegal(mux, dist, cfg.SiteURL, cfg.Operator); err != nil {
 		return nil, err
 	}
 

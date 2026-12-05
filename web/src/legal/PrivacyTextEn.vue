@@ -2,7 +2,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script setup lang="ts">
-import { OPERATOR, STORAGE } from './operator'
+import OperatorAddress from './OperatorAddress.vue'
+import OperatorContact from './OperatorContact.vue'
+import { STORAGE, useOperator } from './operator'
+
+// The controller comes from the deployment. A page without an operator names none.
+const operator = useOperator()
 
 // The English privacy text says what PrivacyTextDe.vue says. The German text is the binding one.
 // A change to what the server stores, logs or counts changes both in one commit.
@@ -144,21 +149,10 @@ import { OPERATOR, STORAGE } from './operator'
       <div class="flex flex-col gap-3">
         <h3 id="responsible" class="text-lg font-semibold text-text">Note on the controller</h3>
         <p>The controller responsible for data processing on this website is:</p>
-        <p>
-          {{ OPERATOR.name }}<br />
-          {{ OPERATOR.street }}<br />
-          {{ OPERATOR.postalCode }} {{ OPERATOR.city }}, {{ OPERATOR.country }}
-        </p>
-        <p>
-          Phone:
-          <a class="text-accent-text hover:underline" :href="OPERATOR.phoneHref">{{
-            OPERATOR.phone
-          }}</a><br />
-          Email:
-          <a class="text-accent-text hover:underline" :href="`mailto:${OPERATOR.email}`">{{
-            OPERATOR.email
-          }}</a>
-        </p>
+        <template v-if="operator">
+          <OperatorAddress :operator="operator" />
+          <OperatorContact :operator="operator" phone-label="Phone" email-label="Email" />
+        </template>
         <p>
           The controller is the natural or legal person who alone or jointly with others decides on
           the purposes and means of the processing of personal data (for example names, email

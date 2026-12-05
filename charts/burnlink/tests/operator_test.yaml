@@ -1,0 +1,137 @@
+suite: operator facts
+templates:
+  - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
+set:
+  config:
+    store:
+      addr: valkey:6379
+tests:
+  - it: wires the five required values and leaves the optional ones out
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_NAME
+            value: Fixture Operator GmbH
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_EMAIL
+            value: operator@fixture.test
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_PHONE
+            value: ""
+
+  - it: wires each optional value that is set
+    set:
+      operator:
+        country: Fixtureland
+        phone: "+00 123 456789"
+        representative: Fixture Representative
+        register: Fixture Register 1
+        vatId: XX123456789
+        contentResponsible: Fixture Editor
+        dataProtection: privacy@fixture.test
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 13
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_COUNTRY
+            value: Fixtureland
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_PHONE
+            value: "+00 123 456789"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_REPRESENTATIVE
+            value: Fixture Representative
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_REGISTER
+            value: Fixture Register 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_VAT_ID
+            value: XX123456789
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_CONTENT_RESPONSIBLE
+            value: Fixture Editor
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_DATA_PROTECTION
+            value: privacy@fixture.test
+
+  - it: fails the render and names every empty required value
+    set:
+      operator:
+        name: ""
+        email: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            operator.name, operator.email must be set: the imprint and the privacy page name the
+            operator, and the service refuses to start without these values. They are the
+            operator's own facts, so the chart ships no default.
+
+  - it: ships no default operator, so a render without values fails
+    values: []
+    set:
+      operator:
+        name: ""
+        street: ""
+        postalCode: ""
+        city: ""
+        email: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            operator.name, operator.street, operator.postalCode, operator.city, operator.email
+            must be set: the imprint and the privacy page name the operator, and the service
+            refuses to start without these values. They are the operator's own facts, so the
+            chart ships no default.
+
+  - it: rejects an unknown operator key
+    set:
+      operator:
+        fax: "+00 1"
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a value with a control character
+    set:
+      operator:
+        name: "Fixture\nOperator"
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a value with a space at either end
+    set:
+      operator:
+        city: " Fixtureville"
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a value longer than 300 characters
+    set:
+      operator:
+        name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
+          aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
+          aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
+          aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - failedTemplate: {}

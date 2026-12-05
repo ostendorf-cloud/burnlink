@@ -1,6 +1,8 @@
 suite: webhook switch
 templates:
   - templates/deployment.yaml
+values:
+  - fixtures/operator.yaml
 set:
   config:
     store:
@@ -15,7 +17,7 @@ tests:
             value: "false"
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 1
+          count: 6
 
   - it: sets no variable while the webhook is enabled
     set:
@@ -25,7 +27,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 1
+          count: 6
 
   - it: turns the webhook off in the application
     set:

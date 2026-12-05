@@ -68,14 +68,20 @@ kubectl create namespace "$namespace"
 kubectl --namespace "$namespace" apply --filename "$store_manifest"
 kubectl --namespace "$namespace" rollout status deployment/valkey --timeout "$install_timeout"
 
-# The documented plain install: the default values, a store address and nothing
-# else. The image comes from the local load, so only its repository and tag are
-# set. The egress policy stays on.
+# The documented plain install: the default values, a store address and the
+# five required operator values, which have no default. The operator values are
+# made up, the service refuses to start without them. The image comes from the
+# local load, so only its repository and tag are set. The egress policy stays on.
 helm install "$release" "$chart" \
   --namespace "$namespace" \
   --set "image.repository=${repository}" \
   --set "image.tag=${tag}" \
   --set "config.store.addr=${store_addr}" \
+  --set "operator.name=Fixture Operator GmbH" \
+  --set "operator.street=Fixture Street 1" \
+  --set-string "operator.postalCode=12345" \
+  --set "operator.city=Fixtureville" \
+  --set "operator.email=operator@fixture.test" \
   --wait \
   --timeout "$install_timeout"
 

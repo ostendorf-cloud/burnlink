@@ -159,6 +159,25 @@
         }
       }
     },
+    "operator": {
+      "type": "object",
+      "description": "The operator the imprint and the privacy page name. name, street, postalCode, city and email are required: a template fail guard rejects an empty one, not minLength, since the empty default is valid for a values file that only overrides parts. The service validates every value again and refuses a placeholder.",
+      "properties": {
+        "name": { "$ref": "#/definitions/operatorValue" },
+        "street": { "$ref": "#/definitions/operatorValue" },
+        "postalCode": { "$ref": "#/definitions/operatorValue" },
+        "city": { "$ref": "#/definitions/operatorValue" },
+        "email": { "$ref": "#/definitions/operatorValue" },
+        "country": { "$ref": "#/definitions/operatorValue" },
+        "phone": { "$ref": "#/definitions/operatorValue" },
+        "representative": { "$ref": "#/definitions/operatorValue" },
+        "register": { "$ref": "#/definitions/operatorValue" },
+        "vatId": { "$ref": "#/definitions/operatorValue" },
+        "contentResponsible": { "$ref": "#/definitions/operatorValue" },
+        "dataProtection": { "$ref": "#/definitions/operatorValue" }
+      },
+      "additionalProperties": false
+    },
     "mail": {
       "type": "object",
       "description": "Pickup notification by mail through an SMTP relay. Off while smtpAddr is empty. Every other value without smtpAddr is rejected, and smtpAddr without from or without budgetKey is rejected.",
@@ -323,6 +342,12 @@
     }
   },
   "definitions": {
+    "operatorValue": {
+      "type": "string",
+      "description": "One fact of the operator. Empty is unset. A value has at most 300 characters, no control character and no space at either end, the same rules the service applies.",
+      "maxLength": 300,
+      "pattern": "^([^\\s\\p{Cc}]([^\\p{Cc}]*[^\\s\\p{Cc}])?)?$"
+    },
     "target": {
       "type": "object",
       "description": "One target the chart opens a port to. An empty to opens the port to any destination.",

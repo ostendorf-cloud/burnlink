@@ -108,8 +108,9 @@ tasks:
     desc: Helm chart lint
     deps: [helm:deps]
     cmds:
-      # config.store.addr has no usable default, so a render needs one.
-      - helm lint charts/burnlink --set config.store.addr=valkey:6379
+      # config.store.addr and the five operator values have no usable default, so a render needs
+      # them. The operator values are made up.
+      - helm lint charts/burnlink --set config.store.addr=valkey:6379 --values charts/burnlink/tests/fixtures/operator.yaml
 
   # Two renders. The first keeps every default, so the egress policy is on and its store and DNS
   # rules are checked. The second turns mail and page view counting on, which adds the mail
@@ -120,12 +121,17 @@ tasks:
     cmds:
       - |
         helm template charts/burnlink \
+          --values charts/burnlink/tests/fixtures/operator.yaml \
           --set config.store.addr=valkey:6379 \
           --set existingSecret.name=burnlink-store \
           --set existingSecret.passwordKey=password \
           | kubeconform -strict -summary
       - |
         helm template charts/burnlink \
+          --values charts/burnlink/tests/fixtures/operator.yaml \
+          --set operator.country=Fixtureland \
+          --set operator.phone="+00 123 456789" \
+          --set operator.vatId=XX123456789 \
           --set config.store.addr=valkey:6379 \
           --set existingSecret.name=burnlink-store \
           --set existingSecret.passwordKey=password \

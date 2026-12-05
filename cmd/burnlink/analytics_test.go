@@ -61,7 +61,7 @@ type counting struct {
 
 func newCounting(t *testing.T, stub *umamiStub) *counting {
 	t.Helper()
-	cfg, err := config.Load(func(key string) string {
+	cfg, err := config.Load(withOperator(func(key string) string {
 		return map[string]string{
 			"STORE_ADDR":       "store.invalid:6379",
 			"UMAMI_URL":        stub.srv.URL,
@@ -70,7 +70,7 @@ func newCounting(t *testing.T, stub *umamiStub) *counting {
 			"SITE_URL":        "https://burnlink.test:8443",
 			"TRUSTED_PROXIES": "10.0.0.0/8",
 		}[key]
-	})
+	}))
 	if err != nil {
 		t.Fatalf("config.Load() error = %v", err)
 	}
@@ -246,13 +246,13 @@ func TestAnalyticsCountsNoAPIRouteAndNoAsset(t *testing.T) {
 // the API stays out whatever content type a handler returns.
 func TestAnalyticsSkipsAnAPIPathEvenWhenItAnswersHTML(t *testing.T) {
 	stub := newUmamiStub(t, nil)
-	cfg, err := config.Load(func(key string) string {
+	cfg, err := config.Load(withOperator(func(key string) string {
 		return map[string]string{
 			"STORE_ADDR": "store.invalid:6379", "UMAMI_URL": stub.srv.URL,
 			"UMAMI_WEBSITE_ID": testWebsiteID, "SITE_URL": "https://burnlink.test",
 			"TRUSTED_PROXIES": "10.0.0.0/8",
 		}[key]
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

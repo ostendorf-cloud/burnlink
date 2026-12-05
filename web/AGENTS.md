@@ -30,11 +30,14 @@ through govue's own API client.
 The legal pages (`web/src/legal/`: `ImprintText.vue`, `PrivacyText.vue`, `LegalView.vue`) are
 the site's own texts in German and English. The two text files only pick the language. The texts
 are `ImprintTextDe.vue`, `ImprintTextEn.vue`, `PrivacyTextDe.vue` and `PrivacyTextEn.vue`, and
-`operator.ts` holds the operator facts and the storage keys. They follow the ostendorf.tech texts
-in order and wording and differ where burnlink does something else: it stores encrypted secrets,
-can notify a third party and sets no cookie. Retention periods, the hosting place and the ingress
-log fields are the owner's promise, the code sets none of them. Check each statement against the
-code, not against the template. `privacy.test.ts` pins the sections and the claims, and
+`operator.ts` reads the operator facts from the `operator` meta tag, which the server fills in
+at start (`web/index.html` holds the `<!--operator-->` slot, `site.ts` renders the tag). No
+fact lives in the sources, and a missing optional value leaves its line out. The texts follow
+the ostendorf.tech texts in order and wording and differ where burnlink does something else:
+it stores encrypted secrets, can notify a third party and sets no cookie. Retention periods, the
+hosting place and the ingress log fields are the owner's promise, the code sets none of them.
+Check each statement against the code, not against the template. `privacy.test.ts` pins the
+sections and the claims, and
 `legal.test.ts` the imprint. `web/src/site.ts` is the SSR entry: `pnpm run
 build` runs the client build, the SSR build into `web/.ssr`, `govue-prerender --out-dir` and
 `govue-check-legal`, all into `cmd/burnlink/dist`. `cmd/burnlink/legal.go` serves the four

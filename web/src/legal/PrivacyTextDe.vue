@@ -2,7 +2,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script setup lang="ts">
-import { OPERATOR, STORAGE } from './operator'
+import OperatorAddress from './OperatorAddress.vue'
+import OperatorContact from './OperatorContact.vue'
+import { STORAGE, useOperator } from './operator'
+
+// The controller comes from the deployment. A page without an operator names none.
+const operator = useOperator()
 
 // The German privacy text follows the ostendorf.tech text in order and wording. It differs where
 // burnlink does something else: it stores encrypted secrets, it can notify a third party, and it
@@ -157,21 +162,10 @@ import { OPERATOR, STORAGE } from './operator'
           Hinweis zur verantwortlichen Stelle
         </h3>
         <p>Die verantwortliche Stelle für die Datenverarbeitung auf dieser Website ist:</p>
-        <p>
-          {{ OPERATOR.name }}<br />
-          {{ OPERATOR.street }}<br />
-          {{ OPERATOR.postalCode }} {{ OPERATOR.city }}
-        </p>
-        <p>
-          Telefon:
-          <a class="text-accent-text hover:underline" :href="OPERATOR.phoneHref">{{
-            OPERATOR.phone
-          }}</a><br />
-          E-Mail:
-          <a class="text-accent-text hover:underline" :href="`mailto:${OPERATOR.email}`">{{
-            OPERATOR.email
-          }}</a>
-        </p>
+        <template v-if="operator">
+          <OperatorAddress :operator="operator" />
+          <OperatorContact :operator="operator" phone-label="Telefon" email-label="E-Mail" />
+        </template>
         <p>
           Verantwortliche Stelle ist die natürliche oder juristische Person, die allein oder
           gemeinsam mit anderen über die Zwecke und Mittel der Verarbeitung von personenbezogenen
