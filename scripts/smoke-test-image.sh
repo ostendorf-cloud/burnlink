@@ -45,6 +45,11 @@ docker run \
   --publish "127.0.0.1:8080:8080" \
   --publish "127.0.0.1:8081:8081" \
   --env STORE_ADDR="127.0.0.1:6379" \
+  --env OPERATOR_NAME="Fixture Operator GmbH" \
+  --env OPERATOR_STREET="Fixture Street 1" \
+  --env OPERATOR_POSTAL_CODE="12345" \
+  --env OPERATOR_CITY="Fixtureville" \
+  --env OPERATOR_EMAIL="operator@fixture.test" \
   "$image" >/dev/null
 
 # wait_for_health polls /healthz on the admin listener for up to

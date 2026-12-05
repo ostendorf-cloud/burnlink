@@ -79,7 +79,7 @@ helm install "$release" "$chart" \
   --set "config.store.addr=${store_addr}" \
   --set "operator.name=Fixture Operator GmbH" \
   --set "operator.street=Fixture Street 1" \
-  --set "operator.postalCode=12345" \
+  --set-string "operator.postalCode=12345" \
   --set "operator.city=Fixtureville" \
   --set "operator.email=operator@fixture.test" \
   --wait \

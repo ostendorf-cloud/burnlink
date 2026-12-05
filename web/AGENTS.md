@@ -34,9 +34,10 @@ are `ImprintTextDe.vue`, `ImprintTextEn.vue`, `PrivacyTextDe.vue` and `PrivacyTe
 at start (`web/index.html` holds the `<!--operator-->` slot, `site.ts` renders the tag). No
 fact lives in the sources, and a missing optional value leaves its line out. The texts follow
 the ostendorf.tech texts in order and wording and differ where burnlink does something else:
-it stores encrypted secrets, can notify a third party and sets no cookie. Retention periods, the hosting place and the ingress
-log fields are the owner's promise, the code sets none of them. Check each statement against the
-code, not against the template. `privacy.test.ts` pins the sections and the claims, and
+it stores encrypted secrets, can notify a third party and sets no cookie. Retention periods, the
+hosting place and the ingress log fields are the owner's promise, the code sets none of them.
+Check each statement against the code, not against the template. `privacy.test.ts` pins the
+sections and the claims, and
 `legal.test.ts` the imprint. `web/src/site.ts` is the SSR entry: `pnpm run
 build` runs the client build, the SSR build into `web/.ssr`, `govue-prerender --out-dir` and
 `govue-check-legal`, all into `cmd/burnlink/dist`. `cmd/burnlink/legal.go` serves the four
