@@ -1,0 +1,22 @@
+{{- /*
+The metrics Service, copied from the reference of the ostendorf-netpol library chart: health,
+readiness and metrics of govue's metrics listener on their own ClusterIP Service, so the main
+Service never exposes the port. The component label is the one the ServiceMonitor selects by.
+The type is not configurable.
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "burnlink.fullname" . }}-metrics
+  labels:
+    {{- /* The chart labels say component server. This Service overrides it, so the key renders once. */}}
+    {{- mergeOverwrite (include "burnlink.labels" . | fromYaml) (dict "app.kubernetes.io/component" "metrics") | toYaml | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.service.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- include "burnlink.selectorLabels" . | nindent 4 }}

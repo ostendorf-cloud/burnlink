@@ -74,12 +74,12 @@ tests:
           path: spec.rules[0].backendRefs[0].name
           value: RELEASE-NAME-burnlink
 
-  - it: routes only the public port, never govue's admin listener, even when the two differ from their defaults
+  - it: routes only the public port, never govue's metrics listener, even when the two differ from their defaults
     template: templates/httproute.yaml
     set:
       service:
         port: 9000
-        adminPort: 9001
+        metricsPort: 9001
     asserts:
       - equal:
           path: spec.rules[0].backendRefs[0].port

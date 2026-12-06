@@ -921,7 +921,7 @@ tests:
                     kubernetes.io/metadata.name: tools
             ports:
               - protocol: TCP
-                port: 9090
+                port: 9100
     asserts:
       - equal:
           path: spec.policyTypes
@@ -933,7 +933,7 @@ tests:
           count: 2
       - equal:
           path: spec.ingress[0].ports[0].port
-          value: 8081
+          value: 9090
       - equal:
           path: spec.ingress[1]
           value:
@@ -943,7 +943,7 @@ tests:
                     kubernetes.io/metadata.name: tools
             ports:
               - protocol: TCP
-                port: 9090
+                port: 9100
 
   - it: puts the DNS rule first, the chart's rules next and the extra egress last
     set:

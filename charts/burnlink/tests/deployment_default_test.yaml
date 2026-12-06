@@ -2,6 +2,7 @@ suite: deployment with default values
 templates:
   - templates/deployment.yaml
   - templates/service.yaml
+  - templates/service-metrics.yaml
   - templates/serviceaccount.yaml
   - templates/ingress.yaml
   - templates/httproute.yaml
@@ -73,7 +74,7 @@ tests:
           path: spec.template.spec.containers[0].securityContext.capabilities.drop[0]
           value: ALL
 
-  - it: probes healthz for liveness and readyz for readiness, both on the admin port, never the public one
+  - it: probes healthz for liveness and readyz for readiness, both on the metrics port, never the public one
     template: templates/deployment.yaml
     asserts:
       - equal:
@@ -81,17 +82,17 @@ tests:
           value: /healthz
       - equal:
           path: spec.template.spec.containers[0].livenessProbe.httpGet.port
-          value: admin
+          value: metrics
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /readyz
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.port
-          value: admin
+          value: metrics
       - isNull:
           path: spec.template.spec.containers[0].startupProbe
 
-  - it: probes healthz for startup on the admin port when enabled
+  - it: probes healthz for startup on the metrics port when enabled
     template: templates/deployment.yaml
     set:
       startupProbe:
@@ -102,9 +103,9 @@ tests:
           value: /healthz
       - equal:
           path: spec.template.spec.containers[0].startupProbe.httpGet.port
-          value: admin
+          value: metrics
 
-  - it: exposes both the public and the admin container port
+  - it: exposes both the public and the metrics container port
     template: templates/deployment.yaml
     asserts:
       - equal:
@@ -115,10 +116,13 @@ tests:
           value: 8080
       - equal:
           path: spec.template.spec.containers[0].ports[1].name
-          value: admin
+          value: metrics
       - equal:
           path: spec.template.spec.containers[0].ports[1].containerPort
-          value: 8081
+          value: 9090
+      - lengthEqual:
+          path: spec.template.spec.containers[0].ports
+          count: 2
 
   - it: always sets resource requests
     template: templates/deployment.yaml
@@ -157,9 +161,12 @@ tests:
           path: spec.ports[0].port
           value: 8080
 
-  - it: exposes the admin port as a second named port on the Service, alongside the public one
+  - it: exposes only the http port on the main Service, with no second port
     template: templates/service.yaml
     asserts:
+      - lengthEqual:
+          path: spec.ports
+          count: 1
       - equal:
           path: spec.ports[0].name
           value: http
@@ -170,14 +177,52 @@ tests:
           path: spec.ports[0].targetPort
           value: http
       - equal:
-          path: spec.ports[1].name
-          value: admin
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: server
+
+  - it: renders a ClusterIP metrics Service with the component label and only the metrics port
+    template: templates/service-metrics.yaml
+    release:
+      name: burnlink
+    asserts:
       - equal:
-          path: spec.ports[1].port
-          value: 8081
+          path: metadata.name
+          value: burnlink-metrics
       - equal:
-          path: spec.ports[1].targetPort
-          value: admin
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: burnlink
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - port: 9090
+              targetPort: metrics
+              protocol: TCP
+              name: metrics
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: burnlink
+            app.kubernetes.io/instance: burnlink
+
+  - it: keeps the metrics Service ClusterIP whatever service.type says and follows service.metricsPort
+    template: templates/service-metrics.yaml
+    set:
+      service:
+        type: LoadBalancer
+        metricsPort: 9191
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 9191
 
   - it: creates a ServiceAccount with no RBAC by default
     template: templates/serviceaccount.yaml

@@ -49,12 +49,13 @@ service:
   # Also used as the container port and for the probes. This is the only
   # port the chart's own Ingress or HTTPRoute ever routes to.
   port: 8080
-  # govue's admin listener: health, readiness and metrics, never routed by
+  # govue's metrics listener: health, readiness and metrics, never routed by
   # this chart's own Ingress or HTTPRoute (templates/ingress.yaml and
   # templates/httproute.yaml only ever reference service.port above).
   # Reached only from inside the cluster, by a kubelet's probe or a
-  # Prometheus through the ServiceMonitor of metrics.serviceMonitor.
-  adminPort: 8081
+  # Prometheus through the ServiceMonitor of metrics.serviceMonitor. It sits
+  # on its own ClusterIP Service, <fullname>-metrics, never on the main one.
+  metricsPort: 9090
 
 # Ingress and httpRoute below are two ways to reach this chart's own Service
 # externally, chosen by their own enabled flag. Mutually exclusive (see
@@ -320,12 +321,12 @@ existingSecret:
   # Key in that Secret holding the password. Empty means unused.
   passwordKey: ""
 
-# Scraping of the admin port, where the service serves /metrics. The shape follows the
-# ServiceMonitor contract of the ostendorf-netpol library chart. The endpoint is fixed: the Service
-# port named admin, path /metrics.
+# Scraping of the metrics port, where the service serves /metrics. The shape follows the
+# ServiceMonitor contract of the ostendorf-netpol library chart. The endpoint is fixed: the port
+# named metrics of the Service <fullname>-metrics, path /metrics.
 metrics:
   # A ServiceMonitor for the Prometheus Operator. Off by default, because its CRD must exist.
-  # The NetworkPolicy admits the scraper to the admin port either way, see networkPolicy.scraper.
+  # The NetworkPolicy admits the scraper to the metrics port either way, see networkPolicy.scraper.
   serviceMonitor:
     enabled: false
     # How often Prometheus scrapes, for example 30s. Empty leaves the field out, so the scrape
@@ -342,7 +343,7 @@ metrics:
 # the destination to narrow it. An empty destination on port 443 is refused
 # while webhook.allowPublic is false, whatever config.webhook.enabled says,
 # because it would let the pod reach every host on the one port a webhook
-# uses. The policy also limits ingress: it admits the scraper to the admin
+# uses. The policy also limits ingress: it admits the scraper to the metrics
 # port, see scraper below, and while ingress.enabled or httpRoute.enabled is
 # true the application port from ingressController. Without a route the
 # application port admits no pod unless extraIngress names one. The
@@ -393,7 +394,7 @@ networkPolicy:
   # pods. Required then, the render fails with it empty, because a rule with
   # no source would admit every pod. Same peer shape as store.to, but a source
   # of ingress traffic. Name the controller pods, not the whole pod range. While
-  # a route is on, the admin port admits no pod through this rule, only the
+  # a route is on, the metrics port admits no pod through this rule, only the
   # scraper rule below and what extraIngress names. The value is unused
   # without a route. For example the pods of ingress-nginx:
   #   from:
@@ -406,7 +407,7 @@ networkPolicy:
   ingressController:
     from: []
 
-  # Who may scrape the admin port, service.adminPort. The policy always has
+  # Who may scrape the metrics port, service.metricsPort. The policy always has
   # this rule, whether metrics.serviceMonitor.enabled is true or not. Required,
   # the render fails with it empty, because a rule with no source would admit
   # every pod. Same peer shape as ingressController.from. The default is every
