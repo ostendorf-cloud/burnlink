@@ -5,9 +5,11 @@
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
 import OperatorLine from './OperatorLine'
+import OperatorUnavailable from './OperatorUnavailable.vue'
 import { STORAGE, useOperator } from './operator'
 
-// The controller comes from the deployment. A page without an operator names none.
+// The controller comes from the deployment. A page without an operator shows a status line
+// that names nobody. The prerender holds the token operator, so it never shows the line.
 const operator = useOperator()
 
 // The English privacy text says what PrivacyTextDe.vue says. The German text is the binding one.
@@ -157,6 +159,10 @@ const operator = useOperator()
             <p>Data protection contact: {{ operator.dataProtection }}</p>
           </OperatorLine>
         </template>
+        <OperatorUnavailable
+          v-else
+          message="The operator details are not available at the moment."
+        />
         <p>
           The controller is the natural or legal person who alone or jointly with others decides on
           the purposes and means of the processing of personal data (for example names, email

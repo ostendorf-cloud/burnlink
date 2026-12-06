@@ -38,7 +38,9 @@ JavaScript. `OperatorLine` wraps an optional line in its begin and end tokens. T
 text only, so in token mode the email and phone are plain text and the editorial section shows
 the operator address, not `contentResponsible`. The browser render replaces the prerender
 (`createApp`, no hydration) and shows the links and `contentResponsible`. No
-fact lives in the sources, and a missing optional value leaves its line out. The texts follow
+fact lives in the sources, and a missing optional value leaves its line out. A page without an
+operator (`useOperator()` returns null, never the token operator) shows the
+`OperatorUnavailable.vue` status line and names nobody. The texts follow
 the ostendorf.tech texts in order and wording and differ where burnlink does something else:
 it stores encrypted secrets, can notify a third party and sets no cookie. Retention periods, the
 hosting place and the ingress log fields are the owner's promise, the code sets none of them.

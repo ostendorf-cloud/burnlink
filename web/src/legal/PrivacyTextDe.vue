@@ -5,9 +5,11 @@
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
 import OperatorLine from './OperatorLine'
+import OperatorUnavailable from './OperatorUnavailable.vue'
 import { STORAGE, useOperator } from './operator'
 
-// The controller comes from the deployment. A page without an operator names none.
+// The controller comes from the deployment. A page without an operator shows a status line
+// that names nobody. The prerender holds the token operator, so it never shows the line.
 const operator = useOperator()
 
 // The German privacy text follows the ostendorf.tech text in order and wording. It differs where
@@ -170,6 +172,10 @@ const operator = useOperator()
             <p>Datenschutzbeauftragter: {{ operator.dataProtection }}</p>
           </OperatorLine>
         </template>
+        <OperatorUnavailable
+          v-else
+          message="Die Angaben zum Betreiber sind derzeit nicht verfügbar."
+        />
         <p>
           Verantwortliche Stelle ist die natürliche oder juristische Person, die allein oder
           gemeinsam mit anderen über die Zwecke und Mittel der Verarbeitung von personenbezogenen

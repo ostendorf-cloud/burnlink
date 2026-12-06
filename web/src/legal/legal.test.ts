@@ -138,6 +138,39 @@ describe('legal pages', () => {
     },
   )
 
+  it.each([
+    ['de', 'imprint', 'Die Angaben zum Betreiber sind derzeit nicht verfügbar.'],
+    ['en', 'imprint', 'The operator details are not available at the moment.'],
+    ['de', 'privacy', 'Die Angaben zum Betreiber sind derzeit nicht verfügbar.'],
+    ['en', 'privacy', 'The operator details are not available at the moment.'],
+  ] as const)(
+    'the %s %s page shows one visible status line and names nobody when the page has no operator',
+    (locale, page, line) => {
+      const { container } = mount(page, locale, null)
+
+      const status = container.querySelectorAll('[role="status"]')
+      expect(status).toHaveLength(1)
+      expect(status[0]?.textContent?.trim()).toBe(line)
+      expect(status[0]).not.toHaveAttribute('hidden')
+      expect(container.textContent).not.toContain(FIXTURE_OPERATOR.name)
+      expect(container.querySelector('a[href^="mailto:"]')).toBeNull()
+    },
+  )
+
+  it.each([
+    ['de', 'imprint'],
+    ['en', 'imprint'],
+    ['de', 'privacy'],
+    ['en', 'privacy'],
+  ] as const)(
+    'the %s %s page shows no status line when the page has an operator',
+    (locale, page) => {
+      const { container } = mount(page, locale)
+
+      expect(container.querySelector('[role="status"]')).toBeNull()
+    },
+  )
+
   it.each(['de', 'en'] as const)(
     'the %s imprint prints a value as text, never as markup',
     (locale) => {
@@ -313,6 +346,7 @@ describe('prerender file list', () => {
       expect(page.content).not.toContain(fieldToken('contentResponsible'))
       expect(page.content).not.toContain('mailto:')
       expect(page.content).not.toContain('tel:')
+      expect(page.content).not.toContain('role="status"')
     }
     const imprint = pages.filter((f) => f.path.endsWith('imprint/index.html'))
     for (const page of imprint) {

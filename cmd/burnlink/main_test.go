@@ -35,12 +35,12 @@ func testLogger() *slog.Logger {
 // fixtureOperator is the operator every test deployment names. The values are
 // invented. The optional ones are set, so a page test sees every line.
 var fixtureOperator = map[string]string{
-	"OPERATOR_NAME":        "Fixture Operator GmbH",
-	"OPERATOR_STREET":      "Fixture Street 1",
+	"OPERATOR_NAME":        "Example Operator",
+	"OPERATOR_STREET":      "Example Street 1",
 	"OPERATOR_POSTAL_CODE": "12345",
-	"OPERATOR_CITY":        "Fixtureville",
-	"OPERATOR_EMAIL":       "operator@fixture.test",
-	"OPERATOR_COUNTRY":     "Fixtureland",
+	"OPERATOR_CITY":        "Exampleville",
+	"OPERATOR_EMAIL":       "contact@example.test",
+	"OPERATOR_COUNTRY":     "Exampleland",
 	"OPERATOR_PHONE":       "+00 123 456789",
 	"OPERATOR_VAT_ID":      "XX123456789",
 }
