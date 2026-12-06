@@ -26,7 +26,7 @@ We will carry burnlink forward as this organisation's own repository, scaffolded
 retire old_burnlink once this app serves its traffic.
 
 - `cmd/burnlink` wires govue: the server and its timeouts, the shutdown sequence, the security
-  headers, the probes and the metrics through a second, administrative listener, replacing the
+  headers, the probes and the metrics through a second listener, the metrics port, replacing the
   equivalent wiring old_burnlink did against web-kit.
 - The frontend stays a Vue 3 SPA, now consuming govue's Vue package and design-token contract
   instead of web-kit's component package.
