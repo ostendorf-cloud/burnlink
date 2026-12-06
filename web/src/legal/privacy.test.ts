@@ -1,23 +1,23 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import { fireEvent, render, screen } from '@testing-library/vue'
+import { cleanup, fireEvent, render, screen } from '@testing-library/vue'
 import { createGovueI18n } from '@ostendorf-cloud/govue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FIXTURE_OPERATOR, provideOperator } from './fixture'
 import LegalView from './LegalView.vue'
-import { STORAGE } from './operator'
+import { STORAGE, type Operator } from './operator'
 
 // The privacy text is checked clause by clause. A clause is a whole sentence of the text, so a
 // reworded or dropped claim fails here and the owner sees it in the diff of this file.
 
-function mount(locale: 'de' | 'en') {
+function mount(locale: 'de' | 'en', operator: Operator = FIXTURE_OPERATOR) {
   const { container } = render(LegalView, {
     props: { page: 'privacy' },
     global: {
       plugins: [createGovueI18n({ locale, detect: false })],
-      provide: provideOperator(),
+      provide: provideOperator(operator),
     },
   })
   return container
@@ -188,6 +188,24 @@ describe('privacy text', () => {
       'tel:+00123456789',
     )
   })
+
+  it.each([
+    ['de', 'Datenschutzbeauftragter:'],
+    ['en', 'Data protection contact:'],
+  ] as const)(
+    'the %s text names dataProtection in the controller block only when set',
+    (locale, label) => {
+      const value = 'Fixture Privacy Contact'
+      const set = mount(locale, { ...FIXTURE_OPERATOR, dataProtection: value })
+      const block = set.querySelector('#responsible')?.parentElement
+      expect(block?.textContent).toContain(`${label} ${value}`)
+      cleanup()
+
+      const unset = mount(locale)
+      expect(textOf(unset)).not.toContain(value)
+      expect(textOf(unset)).not.toContain(label)
+    },
+  )
 
   it.each([
     ['de', 'Rechtlich verbindlich ist die deutsche Fassung.'],

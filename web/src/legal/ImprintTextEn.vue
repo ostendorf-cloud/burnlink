@@ -31,6 +31,16 @@ const operator = useOperator()
         <OperatorContact :operator="operator" phone-label="Phone" email-label="Email" />
       </section>
 
+      <section v-if="operator.representative" class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">Represented by</h2>
+        <p>{{ operator.representative }}</p>
+      </section>
+
+      <section v-if="operator.register" class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">Register entry</h2>
+        <p>{{ operator.register }}</p>
+      </section>
+
       <section v-if="operator.vatId" class="flex flex-col gap-3">
         <h2 class="text-xl font-semibold text-text">VAT ID</h2>
         <p>VAT identification number per Section 27a of the German VAT Act: {{ operator.vatId }}</p>
@@ -40,7 +50,15 @@ const operator = useOperator()
         <h2 class="text-xl font-semibold text-text">
           Editorially responsible under Section 18(2) of the German Interstate Media Treaty (MStV)
         </h2>
-        <OperatorAddress :operator="operator" />
+        <!-- A named person is shown with the operator's postal address, which Section 18(2) MStV
+             asks for next to the name. Without one, the operator is the responsible party. -->
+        <p v-if="operator.contentResponsible">
+          {{ operator.contentResponsible }}<br />
+          {{ operator.street }}<br />
+          {{ operator.postalCode }} {{ operator.city }}
+          <template v-if="operator.country"><br />{{ operator.country }}</template>
+        </p>
+        <OperatorAddress v-else :operator="operator" />
       </section>
     </template>
   </div>

@@ -152,6 +152,9 @@ const operator = useOperator()
         <template v-if="operator">
           <OperatorAddress :operator="operator" />
           <OperatorContact :operator="operator" phone-label="Phone" email-label="Email" />
+          <p v-if="operator.dataProtection">
+            Data protection contact: {{ operator.dataProtection }}
+          </p>
         </template>
         <p>
           The controller is the natural or legal person who alone or jointly with others decides on
