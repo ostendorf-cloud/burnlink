@@ -5,11 +5,12 @@
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
 import OperatorLine from './OperatorLine'
+import OperatorUnavailable from './OperatorUnavailable.vue'
 import { isTokenOperator, useOperator } from './operator'
 
 // The English imprint says what ImprintTextDe.vue says. The German text is the binding one.
 // The operator comes from the deployment. A value that is not set leaves its line out, and a
-// page without an operator shows none. In the prerender the operator is a set of tokens, and the
+// page without an operator shows a status line that names nobody. In the prerender the operator is a set of tokens, and the
 // editorial section names the operator only: contentResponsible shows after the browser render.
 const operator = useOperator()
 const tokens = isTokenOperator(operator)
@@ -72,5 +73,6 @@ const tokens = isTokenOperator(operator)
         <OperatorAddress v-else :operator="operator" />
       </section>
     </template>
+    <OperatorUnavailable v-else message="The operator details are not available at the moment." />
   </div>
 </template>
