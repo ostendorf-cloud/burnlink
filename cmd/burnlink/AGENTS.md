@@ -6,6 +6,13 @@ metrics on a second listener, through `httpserver.RunAdmin`), and runs both.
 `embed.go` embeds `dist/` (the built SPA, written by `task web:build`) next to the Go source
 file, which is why it sits under `cmd/` rather than `internal/`.
 
+## Metrics
+
+`newInstruments` builds one registry per process: runtime collectors, `internal/appmetrics` and
+govue's HTTP metrics. The HTTP middleware wraps the mux directly, next to page view counting,
+for the same reason. The admin handler serves the registry on `/metrics`. Tests build their own
+instruments, `TestScrapeShowsBusinessAndHTTPMetrics` pins that no id reaches a label.
+
 ## Page view counting
 
 Page views are counted by govue's `analytics`, wired in `cmd/burnlink` directly around the mux

@@ -19,6 +19,10 @@ exported field of that type. fmt cannot call a method on an unexported field, so
 that. Concept: "Webhook signature" in
 `docs/concepts/burnlink.md`.
 
+`metrics.go` holds the `Recorder` interface and the label values of
+`burnlink_notifications_sent_total`. `Config.Metrics` is optional. A delivery is counted once when
+it ends, `refused` is the mail budget, and a drop before the start counts as `error`.
+
 The mail target (`notifyMail`, `mail*.go`, `smtp.go`, "Pickup notification by mail" in
 `docs/concepts/mail-notification.md`) excludes the webhook and exists only with a relay. It has a
 strict ASCII address grammar and a fixed message with the id and the time. It sends over TLS

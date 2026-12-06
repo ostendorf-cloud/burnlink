@@ -99,6 +99,8 @@ type Config struct {
 	// Sleep replaces the wait between attempts. Tests only. It returns early
 	// with the context's error when ctx ends.
 	Sleep func(ctx context.Context, d time.Duration) error
+	// Metrics counts the outcome of each notification. Optional.
+	Metrics Recorder
 }
 
 // Notifier delivers notifications in the background. Build it with New and
@@ -114,6 +116,8 @@ type Notifier struct {
 	noWebhook bool
 	// signKey is Config.WebhookSigningKey.
 	signKey SigningKey
+	// metrics is Config.Metrics.
+	metrics Recorder
 
 	mu     sync.Mutex
 	closed bool
@@ -155,6 +159,7 @@ func New(cfg Config) *Notifier {
 		mail:      cfg.Mail,
 		noWebhook: cfg.WebhookDisabled,
 		signKey:   cfg.WebhookSigningKey,
+		metrics:   cfg.Metrics,
 		log:       logger,
 		client: &http.Client{
 			Transport: rt,
@@ -204,6 +209,7 @@ func (n *Notifier) Notify(ctx context.Context, id string, redeemedAt time.Time, 
 	// before any goroutine, slot or request.
 	if _, isMail := strings.CutPrefix(target, mailPrefix); !isMail && n.noWebhook {
 		n.log.WarnContext(ctx, "pickup notification dropped", "reason", reason(ErrWebhookDisabled))
+		n.record(target, ResultError)
 		return
 	}
 	n.mu.Lock()
@@ -216,6 +222,7 @@ func (n *Notifier) Notify(ctx context.Context, id string, redeemedAt time.Time, 
 	default:
 		n.mu.Unlock()
 		n.log.WarnContext(ctx, "pickup notification dropped", "reason", "too many in flight")
+		n.record(target, ResultError)
 		return
 	}
 	n.wg.Add(1)
@@ -234,6 +241,7 @@ func (n *Notifier) Notify(ctx context.Context, id string, redeemedAt time.Time, 
 		} else {
 			err = n.deliver(dctx, target, body)
 		}
+		n.record(target, resultOf(err))
 		if err != nil {
 			n.log.WarnContext(dctx, "pickup notification given up", "reason", reason(err))
 		}

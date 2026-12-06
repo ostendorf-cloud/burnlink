@@ -78,7 +78,7 @@ func newCounting(t *testing.T, stub *umamiStub) *counting {
 	if err != nil {
 		t.Fatalf("newViews() error = %v", err)
 	}
-	handler, err := buildPublicHandler(testLogger(), cfg, testVault(), notify.New(notify.Config{}), views)
+	handler, err := buildPublicHandler(testLogger(), cfg, testVault(), notify.New(notify.Config{}), views, newInstruments())
 	if err != nil {
 		t.Fatalf("buildPublicHandler() error = %v", err)
 	}
