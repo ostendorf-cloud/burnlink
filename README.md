@@ -102,6 +102,17 @@ burnlink-cli open --out ./received/ 'https://burnlink.de/s/<id>#<key>'
 | `UMAMI_TIMEOUT` | Bound of one post to Umami, 1s to 30s | `5s` | no |
 | `UMAMI_QUEUE_SIZE` | Views that may wait to be sent, 1 to 10000. A full queue drops the view | `256` | no |
 
+## Metrics
+
+`/metrics` on the admin listener serves the Go runtime, govue's HTTP metrics by route pattern and
+these counters. A label is a fixed set of values, never an id, a target, an address or a path.
+
+| Metric | Label values |
+| --- | --- |
+| `burnlink_secrets_created_total` | `notify`: `none`, `webhook`, `mail` |
+| `burnlink_secrets_opened_total` | `result`: `served`, `unavailable` |
+| `burnlink_notifications_sent_total` | `channel`: `webhook`, `mail`. `result`: `ok`, `error`, `refused` |
+
 ## Page view counting
 
 The server counts page views and reports them to Umami after the page was served, through
