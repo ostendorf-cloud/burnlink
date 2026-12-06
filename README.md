@@ -137,6 +137,13 @@ privacy notice of the operator is `web/src/legal/PrivacyText.vue`.
 - `language.HandleLegal` redirects `/imprint`, `/privacy` and the German aliases `/impressum`,
   `/datenschutz` and `/datenschutzerklaerung` to the matching page. There is no terms page, so
   `/terms` and `/agb` answer 404.
+- The operator reaches the pages twice, both filled at start from `OPERATOR_*`. The prerendered
+  text holds `operator.Fill` tokens, so a visitor without JavaScript reads the operator name and
+  address. The `operator` meta tag holds the JSON that `operator.Inject` writes, which the browser
+  render reads.
+- Simplification: the prerendered text shows only what a token can hold. The editorial section
+  names the operator and address, and the email and phone are plain text. `contentResponsible`
+  and the `mailto:` and `tel:` links appear after the browser render.
 - `govue-check-legal` runs in `pnpm run build` and fails when a prerendered page lacks the
   footer links.
 - A change to what the server stores, logs or counts changes `PrivacyText.vue` in the same

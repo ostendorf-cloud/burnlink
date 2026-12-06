@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -234,6 +236,91 @@ func TestMountLegalRefusesAPageWithoutThePlaceholder(t *testing.T) {
 	}
 }
 
+func TestMountLegalRefusesAPageWithoutAToken(t *testing.T) {
+	dist := builtPages()
+	dist["en/privacy/index.html"] = &fstest.MapFile{
+		Data: []byte(`<html><head><meta name="operator" content="` + operatorPlaceholder + `"></head></html>`),
+	}
+	site := &url.URL{Scheme: "https", Host: "burnlink.de"}
+	if err := mountLegal(http.NewServeMux(), dist, site, fixtureOperatorValue(t, nil)); err == nil {
+		t.Fatal("mountLegal() error = nil, want a refusal: a page without a token shows no operator without JavaScript")
+	}
+}
+
+var (
+	scriptBlocks = regexp.MustCompile(`(?s)<script\b.*?</script>`)
+	metaTags     = regexp.MustCompile(`<meta\b[^>]*>`)
+	anyTag       = regexp.MustCompile(`<[^>]*>`)
+)
+
+// textWithoutScripts is what a visitor without JavaScript reads: the page with every script
+// block, meta tag and tag removed, entities decoded and whitespace collapsed. The operator meta
+// tag is removed so a pass cannot come from the JSON the browser render reads.
+func textWithoutScripts(body string) string {
+	body = scriptBlocks.ReplaceAllString(body, " ")
+	body = metaTags.ReplaceAllString(body, " ")
+	body = anyTag.ReplaceAllString(body, " ")
+	return strings.Join(strings.Fields(html.UnescapeString(body)), " ")
+}
+
+func TestLegalPagesNameTheOperatorWithoutJavaScript(t *testing.T) {
+	h := publicHandler(t)
+	for _, path := range []string{"/de/imprint", "/en/imprint", "/de/privacy", "/en/privacy"} {
+		text := textWithoutScripts(getPath(t, h, path).Body.String())
+		for _, want := range []string{
+			fixtureOperator["OPERATOR_NAME"],
+			fixtureOperator["OPERATOR_STREET"],
+			fixtureOperator["OPERATOR_POSTAL_CODE"] + " " + fixtureOperator["OPERATOR_CITY"],
+			fixtureOperator["OPERATOR_COUNTRY"],
+			fixtureOperator["OPERATOR_PHONE"],
+			fixtureOperator["OPERATOR_EMAIL"],
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("GET %s without scripts misses %q", path, want)
+			}
+		}
+		if strings.Contains(text, "__GOVUE_OPERATOR_") {
+			t.Errorf("GET %s still holds an operator token", path)
+		}
+	}
+	// The imprint prints the VAT ID, the privacy page does not.
+	for _, path := range []string{"/de/imprint", "/en/imprint"} {
+		text := textWithoutScripts(getPath(t, h, path).Body.String())
+		if !strings.Contains(text, fixtureOperator["OPERATOR_VAT_ID"]) {
+			t.Errorf("GET %s without scripts misses the VAT ID", path)
+		}
+	}
+}
+
+func TestLegalPagesLeaveOutUnsetOptionalLinesWithoutJavaScript(t *testing.T) {
+	unset := map[string]string{}
+	for _, key := range []string{"OPERATOR_COUNTRY", "OPERATOR_PHONE", "OPERATOR_VAT_ID"} {
+		unset[key] = ""
+	}
+	// withOperator falls back to the fixture for an empty value, so build the operator directly.
+	op := fixtureOperatorValue(t, unset)
+	mux := http.NewServeMux()
+	if err := mountLegal(mux, os.DirFS("dist"), &url.URL{Scheme: "https", Host: "burnlink.de"}, op); err != nil {
+		t.Fatalf("mountLegal() error = %v", err)
+	}
+	for _, path := range []string{"/de/imprint", "/en/imprint", "/de/privacy", "/en/privacy"} {
+		text := textWithoutScripts(getPath(t, mux, path).Body.String())
+		if !strings.Contains(text, fixtureOperator["OPERATOR_NAME"]) {
+			t.Errorf("GET %s misses the operator name", path)
+		}
+		for _, absent := range []string{
+			fixtureOperator["OPERATOR_COUNTRY"],
+			fixtureOperator["OPERATOR_PHONE"],
+			fixtureOperator["OPERATOR_VAT_ID"],
+			"Telefon:", "Phone:", "Umsatzsteuer-ID", "VAT ID", "__GOVUE_OPERATOR_",
+		} {
+			if strings.Contains(text, absent) {
+				t.Errorf("GET %s holds %q although the operator sets none", path, absent)
+			}
+		}
+	}
+}
+
 func TestMountLegalRefusesAnEmptyOperator(t *testing.T) {
 	site := &url.URL{Scheme: "https", Host: "burnlink.de"}
 	if err := mountLegal(http.NewServeMux(), builtPages(), site, operator.Operator{}); err == nil {
@@ -241,9 +328,11 @@ func TestMountLegalRefusesAnEmptyOperator(t *testing.T) {
 	}
 }
 
-// builtPages is a minimal build with the four legal pages, each holding the placeholder.
+// builtPages is a minimal build with the four legal pages, each holding the placeholder and
+// the name token of operator.Fill.
 func builtPages() fstest.MapFS {
-	page := []byte(`<html><head><meta name="operator" content="` + operatorPlaceholder + `"></head></html>`)
+	page := []byte(`<html><head><meta name="operator" content="` + operatorPlaceholder + `"></head>` +
+		`<body><p>__GOVUE_OPERATOR_NAME__</p></body></html>`)
 	return fstest.MapFS{
 		"de/imprint/index.html": {Data: page},
 		"de/privacy/index.html": {Data: page},

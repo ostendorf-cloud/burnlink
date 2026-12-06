@@ -4,12 +4,15 @@
 <script setup lang="ts">
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
-import { useOperator } from './operator'
+import OperatorLine from './OperatorLine'
+import { isTokenOperator, useOperator } from './operator'
 
 // The German imprint follows the ostendorf.tech imprint. ImprintTextEn.vue says the same.
 // The operator comes from the deployment. A value that is not set leaves its line out, and a
-// page without an operator shows none.
+// page without an operator shows none. In the prerender the operator is a set of tokens, and the
+// editorial section names the operator only: contentResponsible shows after the browser render.
 const operator = useOperator()
+const tokens = isTokenOperator(operator)
 </script>
 
 <template>
@@ -26,22 +29,28 @@ const operator = useOperator()
         <OperatorContact :operator="operator" phone-label="Telefon" email-label="E-Mail" />
       </section>
 
-      <section v-if="operator.representative" class="flex flex-col gap-3">
-        <h2 class="text-xl font-semibold text-text">Vertretungsberechtigt</h2>
-        <p>{{ operator.representative }}</p>
-      </section>
+      <OperatorLine field="representative">
+        <section class="flex flex-col gap-3">
+          <h2 class="text-xl font-semibold text-text">Vertretungsberechtigt</h2>
+          <p>{{ operator.representative }}</p>
+        </section>
+      </OperatorLine>
 
-      <section v-if="operator.register" class="flex flex-col gap-3">
-        <h2 class="text-xl font-semibold text-text">Registereintrag</h2>
-        <p>{{ operator.register }}</p>
-      </section>
+      <OperatorLine field="register">
+        <section class="flex flex-col gap-3">
+          <h2 class="text-xl font-semibold text-text">Registereintrag</h2>
+          <p>{{ operator.register }}</p>
+        </section>
+      </OperatorLine>
 
-      <section v-if="operator.vatId" class="flex flex-col gap-3">
-        <h2 class="text-xl font-semibold text-text">Umsatzsteuer-ID</h2>
-        <p>
-          Umsatzsteuer-Identifikationsnummer gemäß §27a Umsatzsteuergesetz: {{ operator.vatId }}
-        </p>
-      </section>
+      <OperatorLine field="vatId">
+        <section class="flex flex-col gap-3">
+          <h2 class="text-xl font-semibold text-text">Umsatzsteuer-ID</h2>
+          <p>
+            Umsatzsteuer-Identifikationsnummer gemäß §27a Umsatzsteuergesetz: {{ operator.vatId }}
+          </p>
+        </section>
+      </OperatorLine>
 
       <section class="flex flex-col gap-3">
         <h2 class="text-xl font-semibold text-text">
@@ -49,7 +58,7 @@ const operator = useOperator()
         </h2>
         <!-- A named person is shown with the operator's postal address, which § 18 Abs. 2 MStV
              asks for next to the name. Without one, the operator is the responsible party. -->
-        <p v-if="operator.contentResponsible">
+        <p v-if="operator.contentResponsible && !tokens">
           {{ operator.contentResponsible }}<br />
           {{ operator.street }}<br />
           {{ operator.postalCode }} {{ operator.city }}

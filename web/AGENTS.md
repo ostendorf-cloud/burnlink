@@ -31,7 +31,13 @@ The legal pages (`web/src/legal/`: `ImprintText.vue`, `PrivacyText.vue`, `LegalV
 the site's own texts in German and English. The two text files only pick the language. The texts
 are `ImprintTextDe.vue`, `ImprintTextEn.vue`, `PrivacyTextDe.vue` and `PrivacyTextEn.vue`, and
 `operator.ts` reads the operator facts from the `operator` meta tag, which the server fills in
-at start (`web/index.html` holds the `<!--operator-->` slot, `site.ts` renders the tag). No
+at start (`web/index.html` holds the `<!--operator-->` slot, `site.ts` renders the tag). The
+prerender also provides `TOKEN_OPERATOR`, whose values are govue's `__GOVUE_OPERATOR_*__`
+tokens, and the server replaces them with `Operator.Fill`, so the text reads without
+JavaScript. `OperatorLine` wraps an optional line in its begin and end tokens. Tokens sit in
+text only, so in token mode the email and phone are plain text and the editorial section shows
+the operator address, not `contentResponsible`. The browser render replaces the prerender
+(`createApp`, no hydration) and shows the links and `contentResponsible`. No
 fact lives in the sources, and a missing optional value leaves its line out. The texts follow
 the ostendorf.tech texts in order and wording and differ where burnlink does something else:
 it stores encrypted secrets, can notify a third party and sets no cookie. Retention periods, the

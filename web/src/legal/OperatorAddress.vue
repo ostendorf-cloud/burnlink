@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script setup lang="ts">
+import OperatorLine from './OperatorLine'
 import type { Operator } from './operator'
 
 // The postal address of the operator, as the imprint and the privacy text both print it. The
@@ -14,6 +15,6 @@ defineProps<{ operator: Operator }>()
     {{ operator.name }}<br />
     {{ operator.street }}<br />
     {{ operator.postalCode }} {{ operator.city }}
-    <template v-if="operator.country"><br />{{ operator.country }}</template>
+    <OperatorLine field="country"><br />{{ operator.country }}</OperatorLine>
   </p>
 </template>
