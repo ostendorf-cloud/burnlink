@@ -129,7 +129,7 @@ tasks:
       - |
         helm template charts/burnlink \
           --values charts/burnlink/tests/fixtures/operator.yaml \
-          --set operator.country=Fixtureland \
+          --set operator.country=Exampleland \
           --set operator.phone="+00 123 456789" \
           --set operator.vatId=XX123456789 \
           --set config.store.addr=valkey:6379 \

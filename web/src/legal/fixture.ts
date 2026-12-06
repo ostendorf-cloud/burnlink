@@ -8,12 +8,12 @@ import { OPERATOR_KEY, type Operator } from './operator'
 
 /** An operator with every value the pages print. */
 export const FIXTURE_OPERATOR: Operator = {
-  name: 'Fixture Operator GmbH',
-  street: 'Fixture Street 1',
+  name: 'Example Operator',
+  street: 'Example Street 1',
   postalCode: '12345',
-  city: 'Fixtureville',
-  email: 'operator@fixture.test',
-  country: 'Fixtureland',
+  city: 'Exampleville',
+  email: 'contact@example.test',
+  country: 'Exampleland',
   phone: '+00 123 456789',
   vatId: 'XX123456789',
 }

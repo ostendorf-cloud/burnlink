@@ -81,11 +81,11 @@ helm install "$release" "$chart" \
   --set "image.repository=${repository}" \
   --set "image.tag=${tag}" \
   --set "config.store.addr=${store_addr}" \
-  --set "operator.name=Fixture Operator GmbH" \
-  --set "operator.street=Fixture Street 1" \
+  --set "operator.name=Example Operator" \
+  --set "operator.street=Example Street 1" \
   --set-string "operator.postalCode=12345" \
-  --set "operator.city=Fixtureville" \
-  --set "operator.email=operator@fixture.test" \
+  --set "operator.city=Exampleville" \
+  --set "operator.email=contact@example.test" \
   --wait \
   --timeout "$install_timeout"
 

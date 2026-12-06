@@ -2,8 +2,8 @@
 # required ones are set, because the chart fails the render without them, and the optional ones
 # stay empty so a suite sees only the required variables unless it sets more.
 operator:
-  name: Fixture Operator GmbH
-  street: Fixture Street 1
+  name: Example Operator
+  street: Example Street 1
   postalCode: "12345"
-  city: Fixtureville
-  email: operator@fixture.test
+  city: Exampleville
+  email: contact@example.test

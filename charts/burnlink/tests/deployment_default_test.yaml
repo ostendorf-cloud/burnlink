@@ -29,15 +29,15 @@ tests:
             - name: STORE_ADDR
               value: valkey:6379
             - name: OPERATOR_NAME
-              value: Fixture Operator GmbH
+              value: Example Operator
             - name: OPERATOR_STREET
-              value: Fixture Street 1
+              value: Example Street 1
             - name: OPERATOR_POSTAL_CODE
               value: "12345"
             - name: OPERATOR_CITY
-              value: Fixtureville
+              value: Exampleville
             - name: OPERATOR_EMAIL
-              value: operator@fixture.test
+              value: contact@example.test
       - isNull:
           path: spec.template.spec.volumes
       - isNull:
