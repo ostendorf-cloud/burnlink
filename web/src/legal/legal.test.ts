@@ -83,6 +83,46 @@ describe('legal pages', () => {
     expect(text).not.toMatch(/Telefon:|Phone:|Umsatzsteuer-ID|VAT ID|undefined|null/)
   })
 
+  // The three optional imprint fields the owner chose. The values are invented.
+  it.each([
+    ['de', 'representative', 'Vertretungsberechtigt', 'Fixture Representative'],
+    ['en', 'representative', 'Represented by', 'Fixture Representative'],
+    ['de', 'register', 'Registereintrag', 'Fixture Register XX 99999'],
+    ['en', 'register', 'Register entry', 'Fixture Register XX 99999'],
+  ] as const)('the %s imprint shows %s only when it is set', (locale, field, heading, value) => {
+    const set = mount('imprint', locale, { ...FIXTURE_OPERATOR, [field]: value })
+    const setHeadings = [...set.container.querySelectorAll('h2')].map((h) => h.textContent?.trim())
+    expect(setHeadings).toContain(heading)
+    expect(set.container.textContent).toContain(value)
+    set.unmount()
+
+    const unset = mount('imprint', locale, FIXTURE_OPERATOR)
+    const unsetHeadings = [...unset.container.querySelectorAll('h2')].map((h) =>
+      h.textContent?.trim(),
+    )
+    expect(unsetHeadings).not.toContain(heading)
+    expect(unset.container.textContent).not.toContain(value)
+  })
+
+  it.each(['de', 'en'] as const)(
+    'the %s imprint names contentResponsible in the editorial section and falls back to the operator',
+    (locale) => {
+      const value = 'Fixture Editor'
+      const set = mount('imprint', locale, { ...FIXTURE_OPERATOR, contentResponsible: value })
+      const sections = [...set.container.querySelectorAll('section')]
+      const editorial = sections[sections.length - 1]
+      expect(editorial.textContent).toContain(value)
+      expect(editorial.textContent).toContain(FIXTURE_OPERATOR.street)
+      expect(editorial.textContent).not.toContain(FIXTURE_OPERATOR.name)
+      set.unmount()
+
+      const unset = mount('imprint', locale, FIXTURE_OPERATOR)
+      const fallback = [...unset.container.querySelectorAll('section')].pop()
+      expect(unset.container.textContent).not.toContain(value)
+      expect(fallback?.textContent).toContain(FIXTURE_OPERATOR.name)
+    },
+  )
+
   it.each(['de', 'en'] as const)(
     'the %s imprint names no operator when the page has none',
     (locale) => {
