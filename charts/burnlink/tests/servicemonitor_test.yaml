@@ -25,7 +25,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders one ServiceMonitor for the port admin and the path /metrics once it is on
+  - it: renders one ServiceMonitor for the port metrics and the path /metrics once it is on
     release:
       name: burnlink
     set:
@@ -49,10 +49,11 @@ tests:
           value:
             app.kubernetes.io/name: burnlink
             app.kubernetes.io/instance: burnlink
+            app.kubernetes.io/component: metrics
       - equal:
           path: spec.endpoints
           value:
-            - port: admin
+            - port: metrics
               path: /metrics
 
   - it: leaves the interval out while it is empty
@@ -74,7 +75,7 @@ tests:
       - equal:
           path: spec.endpoints
           value:
-            - port: admin
+            - port: metrics
               path: /metrics
               interval: 30s
 

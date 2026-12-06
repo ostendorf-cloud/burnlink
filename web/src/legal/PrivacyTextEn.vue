@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
+import OperatorLine from './OperatorLine'
 import { STORAGE, useOperator } from './operator'
 
 // The controller comes from the deployment. A page without an operator names none.
@@ -152,9 +153,9 @@ const operator = useOperator()
         <template v-if="operator">
           <OperatorAddress :operator="operator" />
           <OperatorContact :operator="operator" phone-label="Phone" email-label="Email" />
-          <p v-if="operator.dataProtection">
-            Data protection contact: {{ operator.dataProtection }}
-          </p>
+          <OperatorLine field="dataProtection">
+            <p>Data protection contact: {{ operator.dataProtection }}</p>
+          </OperatorLine>
         </template>
         <p>
           The controller is the natural or legal person who alone or jointly with others decides on

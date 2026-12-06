@@ -72,10 +72,10 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 
 COPY --from=build /out/burnlink /usr/local/bin/burnlink
 
-# Matches the public listener and govue's own admin listener (health,
+# Matches the public listener and govue's own metrics listener (health,
 # readiness, metrics); see cmd/burnlink/main.go.
 EXPOSE 8080
-EXPOSE 8081
+EXPOSE 9090
 
 # Numeric, not "nonroot:nonroot": the same uid/gid the base image's own
 # nonroot user already resolves to, redundant but kept explicit.

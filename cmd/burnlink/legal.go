@@ -44,11 +44,14 @@ const operatorPlaceholder = "__BURNLINK_OPERATOR__"
 // /de/imprint and /de/imprint/. A missing file fails startup instead of
 // answering 404 at runtime.
 //
-// The four pages carry the operator of the imprint and the privacy page. The
-// build holds operatorPlaceholder as the content of a meta tag, and
-// operator.Inject writes the operator there as escaped JSON, which the page
-// script reads back. A page without the placeholder fails startup, so no
-// page is ever served without its operator.
+// The four pages carry the operator of the imprint and the privacy page in
+// two ways. The prerendered text holds the tokens of operator.Fill, and Fill
+// writes the escaped values there, so a visitor without JavaScript reads the
+// operator. The build also holds operatorPlaceholder as the content of a meta
+// tag, and operator.Inject writes the operator there as escaped JSON, which
+// the page script reads back for the browser render. A page without a token
+// or without the placeholder fails startup, so no page is ever served
+// without its operator.
 //
 // The redirects go on the mux itself, outside any wrapper: they need no
 // session and no CSRF check. The page view counter wraps the whole mux and
@@ -64,7 +67,11 @@ func mountLegal(mux *http.ServeMux, dist fs.FS, site *url.URL, op operator.Opera
 			pages = append(pages, file)
 		}
 	}
-	dist, err := op.Inject(dist, operatorPlaceholder, pages...)
+	dist, err := op.Fill(dist, pages...)
+	if err != nil {
+		return fmt.Errorf("burnlink: legal pages: %w", err)
+	}
+	dist, err = op.Inject(dist, operatorPlaceholder, pages...)
 	if err != nil {
 		return fmt.Errorf("burnlink: legal pages: %w", err)
 	}

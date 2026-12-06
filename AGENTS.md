@@ -32,10 +32,12 @@ below that directory is read.
   Its NetworkPolicy comes from the `ostendorf-netpol` library chart of `ostendorf-cloud/charts`,
   pinned in `Chart.yaml` and pulled by `task helm:deps`. The chart keeps the target list and the
   port of each target, the library owns the rule helpers, the DNS rule and the guard on 443. The
-  `networkPolicy` values follow the library's contract. Never copy its templates here. The one
-  copy is `templates/servicemonitor.yaml`, the library's reference ServiceMonitor, off by default
-  through `metrics.serviceMonitor.enabled`. The policy always passes the library the scraper rule
-  for `service.adminPort` from `networkPolicy.scraper.from`, required and never empty, so
+  `networkPolicy` values follow the library's contract. Never copy its templates here. The two
+  copies are `templates/servicemonitor.yaml`, the library's reference ServiceMonitor, off by
+  default through `metrics.serviceMonitor.enabled`, and `templates/service-metrics.yaml`, the
+  ClusterIP Service `<fullname>-metrics` with the label `app.kubernetes.io/component: metrics`.
+  The main Service carries only `http`. The policy always passes the library the scraper rule
+  for `service.metricsPort` (9090) from `networkPolicy.scraper.from`, required and never empty, so
   `Ingress` is always a policy type. While a route is on, the chart also passes an ingress rule
   for `service.port` from `networkPolicy.ingressController.from`, required then.
   `config.trustedProxies` is required while a route is on and its schema refuses a `/0` range.
@@ -83,7 +85,7 @@ a remote include, so a run without a terminal and every `task` call in CI pass
 
 ## Scope of this milestone
 
-The Go entry point, the embedded Vue build, health, readiness and metrics on govue's admin
+The Go entry point, the embedded Vue build, health, readiness and metrics on govue's metrics
 listener, the Helm chart, the container build, the store client and the five secret endpoints
 exist, and so does the page that encrypts in the browser, calls the endpoints and reveals a
 secret once. The pickup notification exists as a webhook and as a mail, see `internal/notify`. The

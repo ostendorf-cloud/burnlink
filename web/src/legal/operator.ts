@@ -42,6 +42,65 @@ export const OPERATOR_TEMPLATE_MARK = '<!--operator-->'
 /** The meta tag the prerender writes in place of OPERATOR_TEMPLATE_MARK. */
 export const OPERATOR_TAG = `<meta name="${OPERATOR_META}" content="${OPERATOR_PLACEHOLDER}">`
 
+const TOKEN_PREFIX = '__GOVUE_OPERATOR_'
+
+/** The optional fields, each of which has a line of its own in the prerender. */
+export type OptionalKey =
+  | 'country'
+  | 'phone'
+  | 'representative'
+  | 'register'
+  | 'vatId'
+  | 'contentResponsible'
+  | 'dataProtection'
+
+/** upperSnake turns a JSON name such as vatId into VAT_ID, the way govue's `Fill` names it. */
+function upperSnake(name: string): string {
+  return name.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()
+}
+
+/** The token govue's `operator.Fill` replaces with the escaped value of a field. */
+export function fieldToken(name: keyof Operator): string {
+  return `${TOKEN_PREFIX}${upperSnake(name)}__`
+}
+
+/** The token that opens the line of an optional field. `Fill` drops the line when it is unset. */
+export function beginToken(name: OptionalKey): string {
+  return `${TOKEN_PREFIX}BEGIN_${upperSnake(name)}__`
+}
+
+/** The token that closes the line of an optional field. */
+export function endToken(name: OptionalKey): string {
+  return `${TOKEN_PREFIX}END_${upperSnake(name)}__`
+}
+
+/**
+ * The operator of the prerender: every field holds its token, so the pages print the tokens and
+ * the server fills them at start. No fact is part of the build. The pages render this object in
+ * token mode: an optional line sits between its begin and end token, and the editorial section,
+ * the email and the phone print as plain text, because a token must sit in text and never in an
+ * attribute or in a choice between two texts.
+ */
+export const TOKEN_OPERATOR: Operator = Object.freeze({
+  name: fieldToken('name'),
+  street: fieldToken('street'),
+  postalCode: fieldToken('postalCode'),
+  city: fieldToken('city'),
+  email: fieldToken('email'),
+  country: fieldToken('country'),
+  phone: fieldToken('phone'),
+  representative: fieldToken('representative'),
+  register: fieldToken('register'),
+  vatId: fieldToken('vatId'),
+  contentResponsible: fieldToken('contentResponsible'),
+  dataProtection: fieldToken('dataProtection'),
+})
+
+/** True for the prerender's operator, whose values are tokens. */
+export function isTokenOperator(operator: Operator | null): boolean {
+  return operator === TOKEN_OPERATOR
+}
+
 const REQUIRED = ['name', 'street', 'postalCode', 'city', 'email'] as const
 const OPTIONAL = [
   'country',

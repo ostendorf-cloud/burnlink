@@ -41,7 +41,7 @@
 ## Approach
 
 - A Go binary, `cmd/burnlink`, wired on govue: timeouts, graceful shutdown, security headers,
-  health, readiness and metrics on a second, administrative listener. A Vue 3 SPA, embedded into
+  health, readiness and metrics on a second listener, the metrics port. A Vue 3 SPA, embedded into
   the same binary, consumes govue's design-token contract and components.
 - The browser does every cryptographic operation. The server stores and serves ciphertext only
   and is never handed a key.
@@ -283,7 +283,7 @@ URL. A signature lets it check that the service sent the request and that the re
 
 ### Metrics
 
-- Shape: `/metrics` on the admin listener serves one registry. It holds the Go runtime metrics,
+- Shape: `/metrics` on the metrics listener serves one registry. It holds the Go runtime metrics,
   govue's HTTP metrics (`http_requests_total`, `http_request_duration_seconds`,
   `http_requests_in_flight`) and the business metrics below. The HTTP metrics wrap the mux, so a
   route is a pattern such as `POST /api/v1/secrets/{id}/open`, never a path with an id.

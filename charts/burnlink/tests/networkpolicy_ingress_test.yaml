@@ -9,7 +9,7 @@ set:
       addr: valkey:6379
     trustedProxies: 10.42.0.0/24
 tests:
-  - it: admits the scraper on the admin port only while no route is enabled
+  - it: admits the scraper on the metrics port only while no route is enabled
     asserts:
       - equal:
           path: spec.policyTypes
@@ -23,7 +23,7 @@ tests:
           path: spec.ingress[0].ports
           value:
             - protocol: TCP
-              port: 8081
+              port: 9090
 
   - it: ignores ingressController.from while no route is enabled
     set:
@@ -113,7 +113,7 @@ tests:
               - protocol: TCP
                 port: 8080
 
-  - it: never opens the admin port to the ingress controller
+  - it: never opens the metrics port to the ingress controller
     set:
       ingress:
         enabled: true
@@ -131,7 +131,7 @@ tests:
           path: spec.ingress[0].ports
           content:
             protocol: TCP
-            port: 8081
+            port: 9090
 
   - it: follows service.port
     set:
@@ -190,7 +190,7 @@ tests:
                     kubernetes.io/metadata.name: tools
             ports:
               - protocol: TCP
-                port: 9090
+                port: 9100
     asserts:
       - lengthEqual:
           path: spec.ingress
@@ -200,10 +200,10 @@ tests:
           value: 8080
       - equal:
           path: spec.ingress[1].ports[0].port
-          value: 8081
+          value: 9090
       - equal:
           path: spec.ingress[2].ports[0].port
-          value: 9090
+          value: 9100
 
   - it: fails the render when an Ingress is enabled and ingressController.from is empty
     set:

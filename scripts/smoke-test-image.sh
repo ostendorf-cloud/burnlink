@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Starts the container image given as $1 and asserts it actually serves
-# something real: health, readiness and metrics on the admin listener, the
+# something real: health, readiness and metrics on the metrics listener, the
 # built SPA's index.html on the public one, the /security and /r/<id> pages,
 # a 404 for a directory such as /assets/, the startup line that says page
 # view counting is off, and that the public listener itself does not answer
@@ -23,7 +23,7 @@ fi
 image="$1"
 container="burnlink-smoke-$$"
 base_url="http://127.0.0.1:8080"
-admin_url="http://127.0.0.1:8081"
+metrics_url="http://127.0.0.1:9090"
 ready_timeout=30
 fail=0
 
@@ -43,7 +43,7 @@ docker run \
   --detach \
   --name "$container" \
   --publish "127.0.0.1:8080:8080" \
-  --publish "127.0.0.1:8081:8081" \
+  --publish "127.0.0.1:9090:9090" \
   --env STORE_ADDR="127.0.0.1:6379" \
   --env OPERATOR_NAME="Fixture Operator GmbH" \
   --env OPERATOR_STREET="Fixture Street 1" \
@@ -52,7 +52,7 @@ docker run \
   --env OPERATOR_EMAIL="operator@fixture.test" \
   "$image" >/dev/null
 
-# wait_for_health polls /healthz on the admin listener for up to
+# wait_for_health polls /healthz on the metrics listener for up to
 # ready_timeout seconds, failing immediately once the container itself
 # has exited rather than waiting out the full timeout for a process that
 # is already gone.
@@ -65,7 +65,7 @@ wait_for_health() {
       echo "${container} exited early with code ${exit_code}" >&2
       return 1
     fi
-    if curl --fail --silent --show-error --max-time 2 "${admin_url}/healthz" >/dev/null 2>&1; then
+    if curl --fail --silent --show-error --max-time 2 "${metrics_url}/healthz" >/dev/null 2>&1; then
       return 0
     fi
     sleep 1
@@ -81,8 +81,8 @@ fi
 
 # assert_status and assert_contains each record a failure and keep going,
 # rather than stopping at the first one. Both default to base_url, the
-# public listener; a third argument points at a different one, the admin
-# listener's admin_url.
+# public listener; a third argument points at a different one, the metrics
+# listener's metrics_url.
 assert_status() {
   local path="$1" want="$2" url="${3:-$base_url}" got
   got="$(curl --silent --output /dev/null --write-out '%{http_code}' "${url}${path}")" || got=""
@@ -101,12 +101,12 @@ assert_contains() {
   fi
 }
 
-assert_status "/healthz" "200" "$admin_url"
+assert_status "/healthz" "200" "$metrics_url"
 # Nothing listens on the store address, so readiness must say so.
-assert_status "/readyz" "503" "$admin_url"
-assert_status "/metrics" "200" "$admin_url"
+assert_status "/readyz" "503" "$metrics_url"
+assert_status "/metrics" "200" "$metrics_url"
 
-# The public listener must never answer /metrics: that stays on the admin
+# The public listener must never answer /metrics: that stays on the metrics
 # listener above, cluster-internal, never reached through the chart's own
 # Ingress or HTTPRoute.
 assert_status "/metrics" "404"

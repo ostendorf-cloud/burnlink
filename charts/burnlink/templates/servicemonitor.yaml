@@ -1,8 +1,8 @@
 {{- /*
 A ServiceMonitor for the Prometheus Operator, copied from the reference of the ostendorf-netpol
 library chart. It renders nothing while metrics.serviceMonitor.enabled is false, and the chart
-needs the CRD only while it is true. It selects the Service of the release and scrapes the Service
-port named admin, path /metrics. The NetworkPolicy admits the scraper, see templates/networkpolicy.yaml.
+needs the CRD only while it is true. It selects the metrics Service of the release (the chart labels
+plus the component label metrics) and scrapes the Service port named metrics, path /metrics. The NetworkPolicy admits the scraper, see templates/networkpolicy.yaml.
 */}}
 {{- if .Values.metrics.serviceMonitor.enabled }}
 {{- $sm := .Values.metrics.serviceMonitor }}
@@ -18,8 +18,9 @@ spec:
   selector:
     matchLabels:
       {{- include "burnlink.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: metrics
   endpoints:
-    - port: admin
+    - port: metrics
       path: /metrics
       {{- with $sm.interval }}
       interval: {{ . | quote }}

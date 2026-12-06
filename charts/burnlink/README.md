@@ -1,7 +1,7 @@
 # burnlink
 
 Helm chart for burnlink: a Go service serving an embedded Vue single page application, with
-health, readiness and metrics on a second, administrative listener.
+health, readiness and metrics on a second, metrics listener.
 
 ## Install
 
@@ -27,7 +27,7 @@ for you.
 | `image.repository` | Container image | `ghcr.io/ostendorf-cloud/burnlink` |
 | `image.tag` | Image tag, defaults to the chart's `appVersion` | `""` |
 | `service.port` | Public HTTP port | `8080` |
-| `service.adminPort` | Admin port: health, readiness, metrics | `8081` |
+| `service.metricsPort` | Metrics port: health, readiness, metrics. Served by its own ClusterIP Service `<fullname>-metrics`, never by the main one | `9090` |
 | `ingress.enabled` | Expose the public port through an Ingress | `false` |
 | `httpRoute.enabled` | Expose the public port through a Gateway API HTTPRoute | `false` |
 | `config.store.addr` | Store address, `host:port`, wired into `STORE_ADDR`. Required | `""` |
@@ -69,7 +69,7 @@ for you.
 | `mail.existingSecret.name` | Existing Secret holding the relay login | `""`, no login |
 | `mail.existingSecret.usernameKey` | Key of the relay username in that Secret | `""` |
 | `mail.existingSecret.passwordKey` | Key of the relay password in that Secret | `""` |
-| `metrics.serviceMonitor.enabled` | Render a ServiceMonitor for the port `admin`, path `/metrics`. Needs the ServiceMonitor CRD of the Prometheus Operator. See "Metrics". Must be a boolean | `false` |
+| `metrics.serviceMonitor.enabled` | Render a ServiceMonitor for the port `metrics`, path `/metrics`. Needs the ServiceMonitor CRD of the Prometheus Operator. See "Metrics". Must be a boolean | `false` |
 | `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out, so the interval of the Prometheus applies | `""` |
 | `metrics.serviceMonitor.labels` | Extra labels of the ServiceMonitor, for example the label the Prometheus selects monitors by. A key the chart also sets takes this value | `{}` |
 | `networkPolicy.enabled` | Render a NetworkPolicy that limits the pod's egress, see "Egress policy" | `true` |
@@ -79,7 +79,7 @@ for you.
 | `networkPolicy.umami.to` | Where Umami runs, a raw peer list. Empty opens the Umami port only, to any destination. Used only with `config.umami.url` | `[]` |
 | `networkPolicy.webhook.allowPublic` | Let the pod open TCP 443 to every public address, for the pickup webhook. While `config.webhook.enabled` is `false`, the chart renders no public rule, but the check on 443 stays on. Must be a boolean | `false` |
 | `networkPolicy.ingressController.from` | The ingress controller pods or Gateway pods that may reach `service.port`, a raw peer list. Required while `ingress.enabled` or `httpRoute.enabled` is `true` and the policy is on, see "Ingress". Unused without a route | `[]` |
-| `networkPolicy.scraper.from` | Who may scrape `service.adminPort`, a raw peer list. The policy always has this rule. Required: an empty list fails the render. See "Metrics" | every pod of the namespace `monitoring` |
+| `networkPolicy.scraper.from` | Who may scrape `service.metricsPort`, a raw peer list. The policy always has this rule. Required: an empty list fails the render. See "Metrics" | every pod of the namespace `monitoring` |
 | `networkPolicy.extraIngress` | Further ingress rules in NetworkPolicy syntax, appended as they are. `Ingress` is always a policy type while the policy is on | `[]` |
 | `networkPolicy.extraEgress` | Further egress rules in NetworkPolicy syntax, appended as they are | `[]` |
 
@@ -127,7 +127,7 @@ The rate limit budget lives in each pod, so a release with several replicas allo
 per replica.
 
 `ingress.enabled` and `httpRoute.enabled` are mutually exclusive: enabling both fails the
-render. Neither routes to the admin port; that stays cluster-internal.
+render. Neither routes to the metrics port; that stays cluster-internal.
 
 Rendering with `ingress.enabled` or `httpRoute.enabled` true and `config.trustedProxies` left
 empty also fails the render: left unset behind this chart's own Ingress or Gateway, the client
@@ -211,7 +211,7 @@ order:
 
 Everything else is denied. That includes the cloud metadata address and the Kubernetes API,
 except on a port that a rule with an empty `to` opens, see below. The policy also limits ingress.
-It always admits the scraper to the admin port, see "Metrics", and while a route is on the
+It always admits the scraper to the metrics port, see "Metrics", and while a route is on the
 application port from the controller, see "Ingress". Without a route the application port admits
 no pod, unless `networkPolicy.extraIngress` names one. Those rules then add to the rules of any
 other policy that selects the pods, because policies add up and do not replace each other.
@@ -253,8 +253,8 @@ helm install burnlink charts/burnlink \
   --set 'networkPolicy.ingressController.from[0].podSelector.matchLabels.app\.kubernetes\.io/name=ingress-nginx'
 ```
 
-- The rule covers `service.port` only. It never opens `service.adminPort`.
-- `Ingress` is always a policy type, so the admin port admits only the scraper, see "Metrics", and
+- The rule covers `service.port` only. It never opens `service.metricsPort`.
+- `Ingress` is always a policy type, so the metrics port admits only the scraper, see "Metrics", and
   what `networkPolicy.extraIngress` names. Kubelet probes are not affected, because traffic from
   the node is always allowed.
 - The rules come in this order: the controller rule, the scraper rule, then `extraIngress`.
@@ -265,7 +265,10 @@ helm install burnlink charts/burnlink \
 
 ### Metrics
 
-The service serves `/metrics` on the admin port. The chart ships a ServiceMonitor for it, off by
+The service serves `/metrics` on the metrics port, 9090 by default, which only the ClusterIP
+Service `<fullname>-metrics` exposes. That Service carries the chart labels with
+`app.kubernetes.io/component: metrics`, and its type is not configurable. The main Service
+carries only the port `http`. The chart ships a ServiceMonitor for it, off by
 default, because the CRD of the Prometheus Operator must exist while it is on.
 
 ```sh
@@ -276,10 +279,10 @@ helm install burnlink charts/burnlink \
   --set metrics.serviceMonitor.labels.release=prometheus
 ```
 
-- The ServiceMonitor selects the Service of the release and scrapes the Service port `admin`, path
-  `/metrics`. Both are fixed.
+- The ServiceMonitor selects the metrics Service by the selector labels plus the component label
+  `metrics` and scrapes the Service port `metrics`, path `/metrics`. Both are fixed.
 - `metrics.serviceMonitor.labels` come on top of the labels of the chart.
-- The policy always admits `service.adminPort` from `networkPolicy.scraper.from`, through the
+- The policy always admits `service.metricsPort` from `networkPolicy.scraper.from`, through the
   `scraperRule` helper of the library chart, whether the ServiceMonitor is on or not. The rule
   comes after the controller rule and before `extraIngress`.
 - The default of `networkPolicy.scraper.from` is every pod of the namespace `monitoring`. That is

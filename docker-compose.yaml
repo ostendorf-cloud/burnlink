@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     environment:
       ADDR: ":8080"
-      ADMIN_ADDR: ":8081"
+      METRICS_ADDR: ":9090"
       LOG_LEVEL: "debug"
       # Valkey below, reached by its service name. STORE_USERNAME and
       # STORE_PASSWORD, or their _FILE twins, are set the same way once the
@@ -25,7 +25,7 @@ services:
       # UMAMI_WEBSITE_ID together; see .env.example.
     ports:
       - "127.0.0.1:8080:8080"
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:9090:9090"
     depends_on:
       - valkey
 

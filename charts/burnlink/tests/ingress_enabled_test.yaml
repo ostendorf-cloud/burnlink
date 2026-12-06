@@ -34,12 +34,12 @@ tests:
           path: spec.rules[0].http.paths[0].backend.service.port.number
           value: 8080
 
-  - it: routes only the public port, never govue's admin listener, even when the two differ from their defaults
+  - it: routes only the public port, never govue's metrics listener, even when the two differ from their defaults
     template: templates/ingress.yaml
     set:
       service:
         port: 9000
-        adminPort: 9001
+        metricsPort: 9001
     asserts:
       - equal:
           path: spec.rules[0].http.paths[0].backend.service.port.number

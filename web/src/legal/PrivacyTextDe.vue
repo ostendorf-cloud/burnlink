@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
+import OperatorLine from './OperatorLine'
 import { STORAGE, useOperator } from './operator'
 
 // The controller comes from the deployment. A page without an operator names none.
@@ -165,9 +166,9 @@ const operator = useOperator()
         <template v-if="operator">
           <OperatorAddress :operator="operator" />
           <OperatorContact :operator="operator" phone-label="Telefon" email-label="E-Mail" />
-          <p v-if="operator.dataProtection">
-            Datenschutzbeauftragter: {{ operator.dataProtection }}
-          </p>
+          <OperatorLine field="dataProtection">
+            <p>Datenschutzbeauftragter: {{ operator.dataProtection }}</p>
+          </OperatorLine>
         </template>
         <p>
           Verantwortliche Stelle ist die natürliche oder juristische Person, die allein oder

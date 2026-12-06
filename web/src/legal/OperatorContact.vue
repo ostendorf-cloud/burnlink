@@ -4,26 +4,33 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { phoneHref, type Operator } from './operator'
+import OperatorLine from './OperatorLine'
+import { isTokenOperator, phoneHref, type Operator } from './operator'
 
 // The contact lines of the operator. The phone line is optional and left out when the
 // deployment sets no number. The email is required. The labels are the language's own.
+// In the prerender the values are tokens, which sit in text only, so the email and the phone
+// print as plain text and the links appear after the browser render.
 const props = defineProps<{ operator: Operator; phoneLabel: string; emailLabel: string }>()
 
-const telephone = computed(() => (props.operator.phone ? phoneHref(props.operator.phone) : null))
+const tokens = computed(() => isTokenOperator(props.operator))
+const telephone = computed(() =>
+  props.operator.phone && !tokens.value ? phoneHref(props.operator.phone) : null,
+)
 </script>
 
 <template>
   <p>
-    <template v-if="operator.phone">
-      {{ phoneLabel }}:
+    <OperatorLine field="phone"
+      >{{ phoneLabel }}:
       <a v-if="telephone" class="text-accent-text hover:underline" :href="telephone">{{
         operator.phone
       }}</a>
-      <template v-else>{{ operator.phone }}</template><br />
-    </template>
+      <template v-else>{{ operator.phone }}</template><br
+    /></OperatorLine>
     {{ emailLabel }}:
-    <a class="text-accent-text hover:underline" :href="`mailto:${operator.email}`">{{
+    <template v-if="tokens">{{ operator.email }}</template>
+    <a v-else class="text-accent-text hover:underline" :href="`mailto:${operator.email}`">{{
       operator.email
     }}</a>
   </p>

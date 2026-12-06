@@ -95,10 +95,10 @@ Ingress. While a route is on, the application port admits the ingress controller
 pods) only, and networkPolicy.ingressController.from is required: the library renders a rule with
 an empty "from" as a rule that admits every source.
 
-The admin port always admits the scraper, through the scraperRule helper, from
+The metrics port always admits the scraper, through the scraperRule helper, from
 networkPolicy.scraper.from, whether or not the ServiceMonitor is on. The helper fails on an empty
 list. The chart always passes an "ingress" list, so Ingress is always a policy type. Without a
-route the application port therefore admits no pod, and the admin port admits the scraper and what
+route the application port therefore admits no pod, and the metrics port admits the scraper and what
 extraIngress names. Kubelet probes are not affected, traffic from the node is always allowed.
 */}}
 {{- $policy := dict
@@ -116,7 +116,7 @@ extraIngress names. Kubelet probes are not affected, traffic from the node is al
 {{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.service.port) | fromYaml) }}
 {{- end }}
 {{- $scraper := $np.scraper | default dict }}
-{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" $scraper.from "port" .Values.service.adminPort) | fromYaml) }}
+{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" $scraper.from "port" .Values.service.metricsPort) | fromYaml) }}
 {{- $_ := set $policy "ingress" $ingress }}
 {{ include "ostendorf-netpol.policy" $policy }}
 {{- end }}

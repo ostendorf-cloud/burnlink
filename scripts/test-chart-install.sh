@@ -31,20 +31,24 @@ store_addr="valkey:6379"
 install_timeout="180s"
 ready_timeout=30
 base_url="http://127.0.0.1:18080"
-admin_url="http://127.0.0.1:18081"
+metrics_url="http://127.0.0.1:19090"
 fail=0
 
 workdir="$(mktemp -d "${TMPDIR:-/tmp}/burnlink-chart-install.XXXXXX")"
 # A kubeconfig of its own keeps the run away from the caller's contexts.
 export KUBECONFIG="${workdir}/kubeconfig"
 forward_pid=""
+metrics_forward_pid=""
 
 cleanup() {
   local status=$?
-  if [[ -n $forward_pid ]]; then
-    kill "$forward_pid" >/dev/null 2>&1 || true
-    wait "$forward_pid" >/dev/null 2>&1 || true
-  fi
+  local pid
+  for pid in "$forward_pid" "$metrics_forward_pid"; do
+    if [[ -n $pid ]]; then
+      kill "$pid" >/dev/null 2>&1 || true
+      wait "$pid" >/dev/null 2>&1 || true
+    fi
+  done
   if [[ $status -ne 0 && -s $KUBECONFIG ]]; then
     echo "---- ${namespace} state ----" >&2
     kubectl --namespace "$namespace" get all,networkpolicy >&2 || true
@@ -99,12 +103,15 @@ if ! kubectl --namespace "$namespace" get networkpolicy "$release" >/dev/null; t
   exit 1
 fi
 
-# The Service carries both ports, so one forward reaches the public and the
-# admin listener. The forward starts after the install, whose --wait has
-# already seen the pod ready.
-kubectl --namespace "$namespace" port-forward "service/${release}" 18080:8080 18081:8081 \
+# The public Service carries only the http port. The metrics port has its own
+# ClusterIP Service, so two forwards reach the two listeners. They start after
+# the install, whose --wait has already seen the pod ready.
+kubectl --namespace "$namespace" port-forward "service/${release}" 18080:8080 \
   >"${workdir}/port-forward.log" 2>&1 &
 forward_pid=$!
+kubectl --namespace "$namespace" port-forward "service/${release}-metrics" 19090:9090 \
+  >"${workdir}/port-forward-metrics.log" 2>&1 &
+metrics_forward_pid=$!
 
 # wait_for_health polls /healthz through the forward for up to ready_timeout
 # seconds, failing at once when the forward itself has exited.
@@ -116,7 +123,12 @@ wait_for_health() {
       cat "${workdir}/port-forward.log" >&2
       return 1
     fi
-    if curl --fail --silent --show-error --max-time 2 "${admin_url}/healthz" >/dev/null 2>&1; then
+    if ! kill -0 "$metrics_forward_pid" >/dev/null 2>&1; then
+      echo "kubectl port-forward of the metrics Service exited early:" >&2
+      cat "${workdir}/port-forward-metrics.log" >&2
+      return 1
+    fi
+    if curl --fail --silent --show-error --max-time 2 "${metrics_url}/healthz" >/dev/null 2>&1; then
       return 0
     fi
     sleep 1
@@ -149,11 +161,11 @@ assert_contains() {
   fi
 }
 
-assert_status "/healthz" "200" "$admin_url"
+assert_status "/healthz" "200" "$metrics_url"
 # The pod reaches the store through the egress policy, so readiness is 200.
 # The image smoke test, which has no store, expects 503 here.
-assert_status "/readyz" "200" "$admin_url"
-assert_status "/metrics" "200" "$admin_url"
+assert_status "/readyz" "200" "$metrics_url"
+assert_status "/metrics" "200" "$metrics_url"
 assert_status "/metrics" "404"
 
 assert_status "/" "200"

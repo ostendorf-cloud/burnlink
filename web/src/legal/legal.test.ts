@@ -9,6 +9,9 @@ import { files, ORIGIN } from '../site'
 import { FIXTURE_OPERATOR, provideOperator, REQUIRED_ONLY_OPERATOR } from './fixture'
 import LegalView from './LegalView.vue'
 import {
+  beginToken,
+  endToken,
+  fieldToken,
   OPERATOR_PLACEHOLDER,
   OPERATOR_TAG,
   OPERATOR_TEMPLATE_MARK,
@@ -297,6 +300,30 @@ describe('prerender file list', () => {
       expect(page.content).toContain(OPERATOR_TAG)
       expect(page.content).not.toContain(OPERATOR_TEMPLATE_MARK)
       expect(page.content).not.toContain(FIXTURE_OPERATOR.name)
+    }
+  })
+
+  it('puts the operator tokens of operator.Fill into the text of each page', async () => {
+    const pages = (await files(template)).filter((f) => f.path.endsWith('index.html'))
+
+    for (const page of pages) {
+      for (const field of ['name', 'street', 'postalCode', 'city', 'email'] as const) {
+        expect(page.content).toContain(fieldToken(field))
+      }
+      expect(page.content).not.toContain(fieldToken('contentResponsible'))
+      expect(page.content).not.toContain('mailto:')
+      expect(page.content).not.toContain('tel:')
+    }
+    const imprint = pages.filter((f) => f.path.endsWith('imprint/index.html'))
+    for (const page of imprint) {
+      for (const field of ['country', 'phone', 'representative', 'register', 'vatId'] as const) {
+        expect(page.content).toContain(beginToken(field))
+        expect(page.content).toContain(endToken(field))
+      }
+    }
+    for (const page of pages.filter((f) => f.path.endsWith('privacy/index.html'))) {
+      expect(page.content).toContain(beginToken('dataProtection'))
+      expect(page.content).toContain(endToken('dataProtection'))
     }
   })
 

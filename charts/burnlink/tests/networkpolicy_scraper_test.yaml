@@ -8,7 +8,7 @@ set:
     store:
       addr: valkey:6379
 tests:
-  - it: admits the admin port from the monitoring namespace by default
+  - it: admits the metrics port from the monitoring namespace by default
     asserts:
       - equal:
           path: spec.policyTypes
@@ -24,7 +24,7 @@ tests:
                       kubernetes.io/metadata.name: monitoring
               ports:
                 - protocol: TCP
-                  port: 8081
+                  port: 9090
 
   - it: renders the same rule whether the ServiceMonitor is off or on
     set:
@@ -39,7 +39,7 @@ tests:
           path: spec.ingress[0].ports
           value:
             - protocol: TCP
-              port: 8081
+              port: 9090
 
   - it: replaces the default scraper peers instead of adding to them
     set:
@@ -65,18 +65,26 @@ tests:
                       app.kubernetes.io/name: alloy
               ports:
                 - protocol: TCP
-                  port: 8081
+                  port: 9090
 
-  - it: follows service.adminPort
+  - it: follows service.metricsPort
     set:
       service:
-        adminPort: 9000
+        metricsPort: 9000
     asserts:
       - equal:
           path: spec.ingress[0].ports
           value:
             - protocol: TCP
               port: 9000
+
+  - it: opens no port of the main Service to the scraper
+    asserts:
+      - notContains:
+          path: spec.ingress[0].ports
+          content:
+            protocol: TCP
+            port: 8080
 
   - it: fails when the scraper peer list is empty
     set:
@@ -87,7 +95,7 @@ tests:
       - failedTemplate:
           errorMessage: >-
             networkPolicy.scraper.from must name the scraper: a rule with no peer would admit the
-            admin port from every source.
+            metrics port from every source.
 
   - it: fails when the scraper peer list is empty, with the ServiceMonitor off or on alike
     set:
@@ -101,7 +109,7 @@ tests:
       - failedTemplate:
           errorMessage: >-
             networkPolicy.scraper.from must name the scraper: a rule with no peer would admit the
-            admin port from every source.
+            metrics port from every source.
 
   - it: rejects an empty peer through the schema
     set:
@@ -147,7 +155,7 @@ tests:
           value: 8080
       - equal:
           path: spec.ingress[1].ports[0].port
-          value: 8081
+          value: 9090
       - equal:
           path: spec.ingress[2].ports[0].port
           value: 9090

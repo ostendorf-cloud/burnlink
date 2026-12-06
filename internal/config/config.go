@@ -34,11 +34,11 @@ const DefaultSiteURL = "https://burnlink.de"
 type Config struct {
 	// Addr is the public HTTP listener's address.
 	Addr string
-	// AdminAddr is govue's admin listener's address: /healthz, /readyz and
-	// /metrics, reached only from inside the cluster, never through the
+	// MetricsAddr is govue's metrics listener's address: /healthz, /readyz
+	// and /metrics, reached only from inside the cluster, never through the
 	// chart's own Ingress.
-	AdminAddr string
-	LogLevel  slog.Level
+	MetricsAddr string
+	LogLevel    slog.Level
 
 	// TrustedProxies are the TCP peers whose X-Forwarded-For entry
 	// internal/webapp's client address resolution trusts, fed into
@@ -99,8 +99,8 @@ func Load(getenv func(string) string) (Config, error) {
 	resolved := resolvedGetenv(getenv)
 
 	cfg := Config{
-		Addr:      l.String("ADDR", ":8080"),
-		AdminAddr: l.String("ADMIN_ADDR", ":8081"),
+		Addr:        l.String("ADDR", ":8080"),
+		MetricsAddr: l.String("METRICS_ADDR", ":9090"),
 	}
 
 	var problems []error
