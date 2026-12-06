@@ -39,7 +39,7 @@ task build
 
 The server reads its configuration from the environment; see the Configuration table below.
 The store credentials are the only secret-shaped variables and have `_FILE` twins. `/healthz`,
-`/readyz` and `/metrics` answer on a second, administrative listener (`ADMIN_ADDR`), never on the
+`/readyz` and `/metrics` answer on a second listener, the metrics port (`METRICS_ADDR`), never on the
 public one.
 
 ## Command line client
@@ -80,7 +80,7 @@ burnlink-cli open --out ./received/ 'https://burnlink.de/s/<id>#<key>'
 | Variable | Purpose | Default | Required |
 | --- | --- | --- | --- |
 | `ADDR` | Address the public HTTP server listens on | `:8080` | no |
-| `ADMIN_ADDR` | Address govue's admin listener listens on: `/healthz`, `/readyz` and `/metrics` | `:8081` | no |
+| `METRICS_ADDR` | Address govue's metrics listener listens on: `/healthz`, `/readyz` and `/metrics` | `:9090` | no |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` | no |
 | `STORE_ADDR` | Address of the Redis-compatible store, `host:port` | none | yes |
 | `TRUSTED_PROXIES` | CIDRs, comma separated, whose `X-Forwarded-For` is trusted | empty, trust none | no |
@@ -104,7 +104,7 @@ burnlink-cli open --out ./received/ 'https://burnlink.de/s/<id>#<key>'
 
 ## Metrics
 
-`/metrics` on the admin listener serves the Go runtime, govue's HTTP metrics by route pattern and
+`/metrics` on the metrics listener serves the Go runtime, govue's HTTP metrics by route pattern and
 these counters. A label is a fixed set of values, never an id, a target, an address or a path.
 
 | Metric | Label values |

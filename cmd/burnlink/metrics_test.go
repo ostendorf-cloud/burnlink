@@ -12,7 +12,7 @@ import (
 )
 
 // TestScrapeShowsBusinessAndHTTPMetrics drives the real public handler and
-// reads the metrics the admin listener would serve. The routes are patterns,
+// reads the metrics the metrics listener would serve. The routes are patterns,
 // never the concrete path, so a secret id never reaches a label.
 func TestScrapeShowsBusinessAndHTTPMetrics(t *testing.T) {
 	in := newInstruments()

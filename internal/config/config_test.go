@@ -55,8 +55,8 @@ func TestLoadAppliesDefaultsWhenEverythingIsUnset(t *testing.T) {
 	if cfg.Addr != ":8080" {
 		t.Errorf("Addr = %q, want %q", cfg.Addr, ":8080")
 	}
-	if cfg.AdminAddr != ":8081" {
-		t.Errorf("AdminAddr = %q, want %q", cfg.AdminAddr, ":8081")
+	if cfg.MetricsAddr != ":9090" {
+		t.Errorf("MetricsAddr = %q, want %q", cfg.MetricsAddr, ":9090")
 	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelInfo)
@@ -84,11 +84,11 @@ func TestLoadOverridesEachVariable(t *testing.T) {
 			},
 		},
 		{
-			name: "ADMIN_ADDR",
-			env:  map[string]string{"ADMIN_ADDR": ":9091"},
+			name: "METRICS_ADDR",
+			env:  map[string]string{"METRICS_ADDR": ":9091"},
 			check: func(t *testing.T, cfg Config) {
-				if cfg.AdminAddr != ":9091" {
-					t.Errorf("AdminAddr = %q, want %q", cfg.AdminAddr, ":9091")
+				if cfg.MetricsAddr != ":9091" {
+					t.Errorf("MetricsAddr = %q, want %q", cfg.MetricsAddr, ":9091")
 				}
 			},
 		},

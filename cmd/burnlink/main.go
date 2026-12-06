@@ -3,7 +3,7 @@
 
 // Command burnlink serves the embedded Vue build and the one time secret
 // API (internal/webapp/secrets), and answers health/readiness/metrics on
-// govue's admin listener. Readiness includes the Redis-compatible store,
+// govue's metrics listener. Readiness includes the Redis-compatible store,
 // configured through internal/config.
 package main
 
@@ -93,12 +93,12 @@ func run() error {
 
 	healthRegistry := health.New()
 	addStoreCheck(healthRegistry, secrets)
-	adminHandler := buildAdminHandler(logger, healthRegistry, in.scrape)
+	metricsHandler := buildMetricsHandler(logger, healthRegistry, in.scrape)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	return httpserver.RunAdmin(ctx, httpserver.Config{
+	return httpserver.RunMetrics(ctx, httpserver.Config{
 		Addr:    cfg.Addr,
 		Handler: publicHandler,
 		Logger:  logger,
@@ -106,14 +106,14 @@ func run() error {
 		// what lets a load balancer stop sending new requests before the
 		// server stops accepting connections at all.
 		BeforeShutdown: healthRegistry.Drain,
-	}, httpserver.AdminConfig{
-		Addr:    cfg.AdminAddr,
-		Handler: adminHandler,
+	}, httpserver.MetricsConfig{
+		Addr:    cfg.MetricsAddr,
+		Handler: metricsHandler,
 	})
 }
 
 // instruments are the metrics of one process. They share one registry, which
-// the scrape handler on the admin listener serves.
+// the scrape handler on the metrics listener serves.
 type instruments struct {
 	// app counts the business events, see internal/appmetrics.
 	app *appmetrics.Metrics
@@ -357,8 +357,8 @@ func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Va
 	), nil
 }
 
-// buildAdminHandler builds the handler httpserver.RunAdmin serves on the
-// second, administrative listener: liveness, readiness and the Prometheus
+// buildMetricsHandler builds the handler httpserver.RunMetrics serves on the
+// second listener, the metrics port: liveness, readiness and the Prometheus
 // scrape, none of which this application's Ingress ever routes to. The
 // middleware here is a deliberate, short list, not the public chain above
 // with entries removed: a probe and a scrape are not browser traffic, so
@@ -367,7 +367,7 @@ func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Va
 // catching and still worth a correlatable log line. See govue's
 // example/app.go for the same reasoning in full.
 // scrape serves the metrics of the process, see newInstruments.
-func buildAdminHandler(logger *slog.Logger, healthRegistry *health.Registry, scrape http.Handler) http.Handler {
+func buildMetricsHandler(logger *slog.Logger, healthRegistry *health.Registry, scrape http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	healthRegistry.Handle(mux)
 	mux.Handle("GET /metrics", scrape)

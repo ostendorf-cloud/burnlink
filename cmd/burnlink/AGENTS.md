@@ -1,8 +1,8 @@
 # cmd/burnlink
 
 `cmd/burnlink` wires the app: `main.go` builds the public handler (the embedded SPA behind
-govue's default security headers and access log) and the admin handler (health, readiness and
-metrics on a second listener, through `httpserver.RunAdmin`), and runs both.
+govue's default security headers and access log) and the metrics handler (health, readiness and
+metrics on a second listener, through `httpserver.RunMetrics`), and runs both.
 `embed.go` embeds `dist/` (the built SPA, written by `task web:build`) next to the Go source
 file, which is why it sits under `cmd/` rather than `internal/`.
 
@@ -10,7 +10,7 @@ file, which is why it sits under `cmd/` rather than `internal/`.
 
 `newInstruments` builds one registry per process: runtime collectors, `internal/appmetrics` and
 govue's HTTP metrics. The HTTP middleware wraps the mux directly, next to page view counting,
-for the same reason. The admin handler serves the registry on `/metrics`. Tests build their own
+for the same reason. The metrics handler serves the registry on `/metrics`. Tests build their own
 instruments, `TestScrapeShowsBusinessAndHTTPMetrics` pins that no id reaches a label.
 
 ## Page view counting
