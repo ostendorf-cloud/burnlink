@@ -120,6 +120,8 @@ type Config struct {
 	// Notifier enables the optional pickup notification. Without it a store
 	// request that names a target is refused.
 	Notifier Notifier
+	// Metrics counts the stored and the opened secrets. Optional.
+	Metrics Recorder
 }
 
 // Handler answers the secret endpoints. Build it with New.
@@ -327,6 +329,7 @@ func (h *Handler) store(w http.ResponseWriter, r *http.Request) error {
 		// a condition to paper over with a retry.
 		return api.Internal(fmt.Errorf("secrets: store: %w", err))
 	}
+	h.created(createdKind(req))
 	return api.Write(w, http.StatusCreated, storeResponse{ID: id, ExpiresAt: h.cfg.Now().Add(lifetime).UTC()})
 }
 
@@ -381,15 +384,19 @@ func (h *Handler) open(w http.ResponseWriter, r *http.Request) error {
 	ciphertext, err := h.cfg.Vault.Take(r.Context(), lookupID(id))
 	switch {
 	case errors.Is(err, store.ErrNotFound):
+		h.opened(OpenUnavailable)
 		h.refuse(w, r)
 		return nil
 	case err != nil:
+		h.opened(OpenFailed)
 		return api.Internal(fmt.Errorf("secrets: open: %w", err))
 	case !validID(id):
 		// Unreachable unless dummyID was ever stored. Still the refusal.
+		h.opened(OpenUnavailable)
 		h.refuse(w, r)
 		return nil
 	}
+	h.opened(OpenServed)
 	h.notifyRedeemed(r.Context(), id)
 	return api.Write(w, http.StatusOK, openResponse{Ciphertext: base64.StdEncoding.EncodeToString(ciphertext)})
 }

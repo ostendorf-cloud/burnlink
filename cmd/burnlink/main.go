@@ -28,6 +28,7 @@ import (
 	"github.com/ostendorf-cloud/govue/middleware"
 	"github.com/ostendorf-cloud/govue/ratelimit"
 
+	"github.com/ostendorf-cloud/burnlink/internal/appmetrics"
 	"github.com/ostendorf-cloud/burnlink/internal/config"
 	"github.com/ostendorf-cloud/burnlink/internal/notify"
 	"github.com/ostendorf-cloud/burnlink/internal/store"
@@ -78,20 +79,21 @@ func run() error {
 
 	// Pickup notifications are sent in the background. On shutdown the ones
 	// still running get a bounded time to finish.
-	notifier, err := newNotifier(logger, cfg, client)
+	in := newInstruments()
+	notifier, err := newNotifier(logger, cfg, client, in.app)
 	if err != nil {
 		return err
 	}
 	defer closeNotifier(logger, notifier)
 
-	publicHandler, err := buildPublicHandler(logger, cfg, secrets, notifier, views)
+	publicHandler, err := buildPublicHandler(logger, cfg, secrets, notifier, views, in)
 	if err != nil {
 		return err
 	}
 
 	healthRegistry := health.New()
 	addStoreCheck(healthRegistry, secrets)
-	adminHandler := buildAdminHandler(logger, healthRegistry)
+	adminHandler := buildAdminHandler(logger, healthRegistry, in.scrape)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -108,6 +110,29 @@ func run() error {
 		Addr:    cfg.AdminAddr,
 		Handler: adminHandler,
 	})
+}
+
+// instruments are the metrics of one process. They share one registry, which
+// the scrape handler on the admin listener serves.
+type instruments struct {
+	// app counts the business events, see internal/appmetrics.
+	app *appmetrics.Metrics
+	// http counts and times the public requests by route pattern.
+	http *metrics.HTTP
+	// scrape serves the registry for Prometheus.
+	scrape http.Handler
+}
+
+// newInstruments builds a fresh registry with the runtime collectors, the
+// business metrics and the HTTP metrics. A name registers once per registry,
+// so each process and each test builds its own.
+func newInstruments() instruments {
+	registry := metrics.NewRegistry()
+	return instruments{
+		app:    appmetrics.New(registry),
+		http:   metrics.NewHTTP(registry),
+		scrape: metrics.Handler(registry),
+	}
 }
 
 // pinger is what readiness needs from the store.
@@ -182,27 +207,33 @@ type appStore interface {
 	notify.BudgetStore
 }
 
-// buildHandler is buildPublicHandler with page view counting off and a
-// notifier that has the production guard.
+// buildHandler is buildPublicHandler with page view counting off, a notifier
+// that has the production guard and metrics of its own.
 func buildHandler(logger *slog.Logger, cfg config.Config, st appStore) (http.Handler, error) {
+	return buildInstrumentedHandler(logger, cfg, st, newInstruments())
+}
+
+// buildInstrumentedHandler is buildHandler recording into in, so a test can
+// read what the handler counted.
+func buildInstrumentedHandler(logger *slog.Logger, cfg config.Config, st appStore, in instruments) (http.Handler, error) {
 	off, err := analytics.New(analytics.Config{}, analytics.Options{})
 	if err != nil {
 		return nil, fmt.Errorf("burnlink: %w", err)
 	}
-	notifier, err := newNotifier(logger, cfg, st)
+	notifier, err := newNotifier(logger, cfg, st, in.app)
 	if err != nil {
 		return nil, err
 	}
-	return buildPublicHandler(logger, cfg, st, notifier, off)
+	return buildPublicHandler(logger, cfg, st, notifier, off, in)
 }
 
 // newNotifier builds the notifier with the production guard. The webhook is on
 // unless NOTIFY_WEBHOOK_ENABLED is false. The mail target is on only when the
 // operator set a relay, see "Pickup notification by mail" in
 // docs/concepts/mail-notification.md. Its budget counts in counters, so every
-// pod draws from the same one.
-func newNotifier(logger *slog.Logger, cfg config.Config, counters notify.BudgetStore) (*notify.Notifier, error) {
-	nc := notify.Config{Logger: logger, WebhookDisabled: !cfg.WebhookEnabled, WebhookSigningKey: cfg.WebhookSigningKey}
+// pod draws from the same one. rec counts the outcome of each notification.
+func newNotifier(logger *slog.Logger, cfg config.Config, counters notify.BudgetStore, rec notify.Recorder) (*notify.Notifier, error) {
+	nc := notify.Config{Logger: logger, WebhookDisabled: !cfg.WebhookEnabled, WebhookSigningKey: cfg.WebhookSigningKey, Metrics: rec}
 	switch {
 	case !cfg.WebhookEnabled:
 		logger.Info("pickup notification by webhook is off")
@@ -243,11 +274,13 @@ func newNotifier(logger *slog.Logger, cfg config.Config, counters notify.BudgetS
 // govue's default security headers and access log. The client address, for
 // the rate limit and the access log alike, is resolved from the trusted
 // proxy ranges in cfg. notifier delivers the optional pickup notification.
-// views counts a page view after the page was served.
-// It wraps the mux directly, innermost, because it reads the route pattern
-// the mux sets: RequestID and the security middleware replace the request,
-// which would hide the pattern from it.
-func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Vault, notifier secrets.Notifier, views *analytics.Client) (http.Handler, error) {
+// views counts a page view after the page was served. in counts the secrets
+// and the HTTP traffic.
+// The HTTP metrics and the page view counting wrap the mux directly,
+// innermost, because they read the route pattern the mux sets: RequestID and
+// the security middleware replace the request, which would hide the pattern
+// from them.
+func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Vault, notifier secrets.Notifier, views *analytics.Client, in instruments) (http.Handler, error) {
 	dist, err := fs.Sub(distFS, "dist")
 	if err != nil {
 		return nil, fmt.Errorf("burnlink: %w", err)
@@ -263,6 +296,7 @@ func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Va
 		Limiter:         ratelimit.New(cfg.RateLimit.Burst, cfg.RateLimit.Per, rateLimitKeys),
 		ClientIP:        clientIPs,
 		Notifier:        notifier,
+		Metrics:         in.app,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("burnlink: %w", err)
@@ -314,7 +348,7 @@ func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Va
 	accessLog := middleware.AccessLog{ClientIP: clientIPs}
 	security := middleware.DefaultSecurity()
 
-	return middleware.Chain(views.Middleware(mux),
+	return middleware.Chain(views.Middleware(in.http.Middleware(mux)),
 		middleware.Recover(logger),
 		middleware.RequestID(logger),
 		security.Middleware,
@@ -332,12 +366,11 @@ func buildPublicHandler(logger *slog.Logger, cfg config.Config, vault secrets.Va
 // record. Recover and RequestID stay, because a panic here is still worth
 // catching and still worth a correlatable log line. See govue's
 // example/app.go for the same reasoning in full.
-func buildAdminHandler(logger *slog.Logger, healthRegistry *health.Registry) http.Handler {
+// scrape serves the metrics of the process, see newInstruments.
+func buildAdminHandler(logger *slog.Logger, healthRegistry *health.Registry, scrape http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	healthRegistry.Handle(mux)
-
-	registry := metrics.NewRegistry()
-	mux.Handle("GET /metrics", metrics.Handler(registry))
+	mux.Handle("GET /metrics", scrape)
 
 	return middleware.Chain(mux,
 		middleware.Recover(logger),

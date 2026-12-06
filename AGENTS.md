@@ -20,6 +20,9 @@ below that directory is read.
 - `internal/webapp/secrets` serves the five secret endpoints, see
   `internal/webapp/secrets/AGENTS.md`.
 - `internal/notify` sends the redeem webhook and mail, see `internal/notify/AGENTS.md`.
+- `internal/appmetrics` registers the business counters. The domain packages declare a small
+  `Recorder` interface and never import Prometheus. Labels are fixed enums, see "Metrics" in
+  `docs/concepts/burnlink.md`.
 - `internal/payload`, `internal/client`, `internal/cli` and `cmd/burnlink-cli` are the payload
   format and the CLI, see `internal/payload/AGENTS.md`.
 - `internal/webapp/requestlink` answers the request link's endpoints, see

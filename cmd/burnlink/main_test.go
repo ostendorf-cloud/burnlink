@@ -262,7 +262,7 @@ func TestNewNotifierSaysWhetherTheWebhookIsSigned(t *testing.T) {
 				t.Fatalf("config.Load() error = %v", err)
 			}
 			var logs bytes.Buffer
-			if _, err := newNotifier(slog.New(slog.NewTextHandler(&logs, nil)), cfg, testVault()); err != nil {
+			if _, err := newNotifier(slog.New(slog.NewTextHandler(&logs, nil)), cfg, testVault(), nil); err != nil {
 				t.Fatalf("newNotifier() error = %v", err)
 			}
 			if !strings.Contains(logs.String(), tc.want) {
@@ -629,7 +629,7 @@ func TestPublicHandlerSPAFallback(t *testing.T) {
 // a registry with no checks registered and not draining.
 func TestAdminHandlerAnswersHealthAndReady(t *testing.T) {
 	registry := health.New()
-	handler := buildAdminHandler(testLogger(), registry)
+	handler := buildAdminHandler(testLogger(), registry, newInstruments().scrape)
 
 	for _, path := range []string{"/healthz", "/readyz"} {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
@@ -659,7 +659,7 @@ func TestReadinessFollowsTheStore(t *testing.T) {
 	registry := health.New()
 	p := &switchPinger{}
 	addStoreCheck(registry, p)
-	handler := buildAdminHandler(testLogger(), registry)
+	handler := buildAdminHandler(testLogger(), registry, newInstruments().scrape)
 
 	status := func(path string) int {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
@@ -708,7 +708,7 @@ func TestReadinessWithTheRealClientAgainstAClosedPort(t *testing.T) {
 
 	registry := health.New()
 	addStoreCheck(registry, store.NewSecrets(client))
-	handler := buildAdminHandler(testLogger(), registry)
+	handler := buildAdminHandler(testLogger(), registry, newInstruments().scrape)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
 	rec := httptest.NewRecorder()
@@ -721,7 +721,7 @@ func TestReadinessWithTheRealClientAgainstAClosedPort(t *testing.T) {
 // TestAdminHandlerAnswersMetrics proves the admin handler serves a
 // Prometheus scrape at /metrics.
 func TestAdminHandlerAnswersMetrics(t *testing.T) {
-	handler := buildAdminHandler(testLogger(), health.New())
+	handler := buildAdminHandler(testLogger(), health.New(), newInstruments().scrape)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil)
 	rec := httptest.NewRecorder()

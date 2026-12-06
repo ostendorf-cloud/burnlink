@@ -281,6 +281,30 @@ URL. A signature lets it check that the service sent the request and that the re
   not an event. The server still never receives a key or a plaintext.
 - The visitor facing text is the "What is counted" section of the security page.
 
+### Metrics
+
+- Shape: `/metrics` on the admin listener serves one registry. It holds the Go runtime metrics,
+  govue's HTTP metrics (`http_requests_total`, `http_request_duration_seconds`,
+  `http_requests_in_flight`) and the business metrics below. The HTTP metrics wrap the mux, so a
+  route is a pattern such as `POST /api/v1/secrets/{id}/open`, never a path with an id.
+- Names: `burnlink_<noun>_<verb>_total`, built with govue's labelled counters in
+  `internal/appmetrics`. The domain packages declare a small `Recorder` interface and import no
+  metrics library.
+- A label is a fixed enum. A value outside it is counted as `other`. No label holds a user, an id,
+  a token, a target, a mail address, an IP address, a path or an error text.
+
+| Metric | Labels and values | Counts |
+| --- | --- | --- |
+| `burnlink_secrets_created_total` | `notify`: `none`, `webhook`, `mail` | A stored secret, by the notification it asked for. |
+| `burnlink_secrets_opened_total` | `result`: `served`, `unavailable` | An open request. `unavailable` is every refusal. |
+| `burnlink_notifications_sent_total` | `channel`: `webhook`, `mail`. `result`: `ok`, `error`, `refused` | A pickup notification, counted once when its delivery ends. |
+
+- `refused` is the mail budget. `error` is every other failure, including a notification dropped
+  before it started, because the in flight limit was reached or the operator turned the webhook off.
+- A store failure while opening is counted as `other` in `result`, apart from the refusals.
+- Not counted: a secret that expires unopened, the time to live has no hook in the store.
+- The ServiceMonitor that scrapes the port is a chart matter, see the chart's README.
+
 ## Alternatives considered
 
 - Keep rewriting old_burnlink in place. Smaller change, no new repository. Rejected: old_burnlink's
