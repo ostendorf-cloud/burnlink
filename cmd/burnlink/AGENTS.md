@@ -24,6 +24,8 @@ pages, `sitemap.xml` and `robots.txt` to `SITE_URL`. `mountLegal` also injects `
 into the four prerendered legal pages twice. `Operator.Fill` replaces the
 `__GOVUE_OPERATOR_*__` tokens in the text, so a visitor without JavaScript reads the operator.
 `Operator.Inject` replaces the `__BURNLINK_OPERATOR__` placeholder in the operator meta tag for
-the browser render. It refuses to start when a page lacks a token or the placeholder. Never count an id, a query or an API route; the tests in
-`cmd/burnlink/analytics_test.go` pin that. A change to what is reported also changes the "What
-is counted" card in `SecurityView.vue`.
+the browser render. It refuses to start when a page lacks a token or the placeholder.
+
+Never count an id, a query or an API route; the tests in `cmd/burnlink/analytics_test.go` pin
+that. A change to what is reported also changes the "What is counted" card in
+`SecurityView.vue`.
