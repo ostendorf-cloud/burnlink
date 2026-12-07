@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@ostendorf-cloud/govue':
-        specifier: ostendorf-cloud/govue#v0.17.0&path:/web
-        version: https://codeload.github.com/ostendorf-cloud/govue/tar.gz/df91137da0e39482ccb2c30e36ed43cfb1eff269#path:/web(tailwindcss@4.3.5)(vue-i18n@11.4.22(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))
+        specifier: ostendorf-cloud/govue#v0.18.0&path:/web
+        version: https://codeload.github.com/ostendorf-cloud/govue/tar.gz/2d5a0a6957f43c15ee7b09c2f5685fd8df2de671#path:/web(tailwindcss@4.3.5)(vue-i18n@11.4.22(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.5
@@ -250,9 +250,9 @@ packages:
   '@one-ini/wasm@0.2.1':
     resolution: {integrity: sha512-TUqERXGNTifZ9y2g3wPxQrw3HpHv/02DsW3D90T9x0hhonrL1ZqpSmNrU2XkoIq0fP1N6gZfVQzy2Fw1ZvGBNg==}
 
-  '@ostendorf-cloud/govue@https://codeload.github.com/ostendorf-cloud/govue/tar.gz/df91137da0e39482ccb2c30e36ed43cfb1eff269#path:/web':
-    resolution: {gitHosted: true, integrity: sha512-u0B0kI8Q3PPAtLnBbNUuAIlh4f1/wtEDStFSs7JI9aE1fWfpdX9ODTJdVLCSBvnQBXbWY56+OmiNM5WMwIcp7g==, path: /web, tarball: https://codeload.github.com/ostendorf-cloud/govue/tar.gz/df91137da0e39482ccb2c30e36ed43cfb1eff269}
-    version: 0.17.0
+  '@ostendorf-cloud/govue@https://codeload.github.com/ostendorf-cloud/govue/tar.gz/2d5a0a6957f43c15ee7b09c2f5685fd8df2de671#path:/web':
+    resolution: {gitHosted: true, integrity: sha512-A5cbT+6Fi7eqHRv8LFtAYuoPAeKlcbKbS74gNG4YP97WGxn+ohGgbw8cfz2B/GyR2PIBZIotH8n507j6+KYkAA==, path: /web, tarball: https://codeload.github.com/ostendorf-cloud/govue/tar.gz/2d5a0a6957f43c15ee7b09c2f5685fd8df2de671}
+    version: 0.18.0
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -1832,7 +1832,7 @@ snapshots:
 
   '@one-ini/wasm@0.2.1': {}
 
-  '@ostendorf-cloud/govue@https://codeload.github.com/ostendorf-cloud/govue/tar.gz/df91137da0e39482ccb2c30e36ed43cfb1eff269#path:/web(tailwindcss@4.3.5)(vue-i18n@11.4.22(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))':
+  '@ostendorf-cloud/govue@https://codeload.github.com/ostendorf-cloud/govue/tar.gz/2d5a0a6957f43c15ee7b09c2f5685fd8df2de671#path:/web(tailwindcss@4.3.5)(vue-i18n@11.4.22(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       reka-ui: 2.11.0(vue@3.5.47(typescript@6.0.3))
       tailwindcss: 4.3.5
