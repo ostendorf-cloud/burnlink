@@ -9,7 +9,7 @@
 # "docker buildx imagetools inspect node:26.13.1-bookworm-slim" if this
 # patch version ever moves. That command reports the index digest below,
 # the same one a plain "docker pull" resolves against on either platform.
-FROM node:26.15.1-bookworm-slim@sha256:f0998f07e1c8e9b5a537a36d4ca451c4a396716763543034a03d417f437af702 AS frontend
+FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS frontend
 
 WORKDIR /src/web
 
