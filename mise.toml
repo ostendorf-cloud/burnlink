@@ -15,7 +15,7 @@ golangci-lint = "2.16.0"
 # Builds the burnlink-cli archives that publish.yaml attaches to a release.
 goreleaser = "2.20.6"
 actionlint = "1"
-markdownlint-cli2 = "0.24.2"
+markdownlint-cli2 = "0.25.0"
 yamllint = "1"
 gitleaks = "8"
 hadolint = "2"
