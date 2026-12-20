@@ -75,12 +75,19 @@ VALKEY_PINNED = (
 CURL_IMAGE = (
     "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 )
-# The policy probe. Valkey has a password, so a connection that gets through answers `NOAUTH` and
-# exits non-zero as well. Only `timeout` ending the call (exit 124) proves that the packets were
-# dropped. Any other end, an error reply included, prints "reachable" and fails the step.
+# The policy probe. It decides on what Valkey answered, not on how the call ended. Valkey has a
+# password, so a connection that gets through answers `NOAUTH` (or `PONG`) and valkey-cli exits
+# non-zero for the error reply. That is "reachable" and fails the step. kube-router rejects denied
+# packets, so a blocked call ends at once with "Connection refused". A policy that drops packets
+# ends in the timeout (exit 124). Both count as blocked. Anything else is unknown and fails.
+# The output is printed, so the job log shows which case it was.
 PROBE_SCRIPT = (
-    f"timeout 5 valkey-cli -h valkey.{VALKEY_NAMESPACE} -p 6379 ping >/dev/null 2>&1; code=$?; "
-    'if [ "$code" -eq 124 ]; then echo blocked; else echo "reachable (exit $code)"; fi'
+    f"out=$(timeout 5 valkey-cli -h valkey.{VALKEY_NAMESPACE} -p 6379 ping 2>&1); code=$?; "
+    'echo "probe answer: $out (exit $code)"; '
+    'case "$out" in *NOAUTH*|*PONG*) echo reachable;; '
+    '*) if [ "$code" -eq 124 ] || printf "%s" "$out" | grep -qiE '
+    "'could not connect|connection refused'; "
+    "then echo blocked; else echo unknown; fi;; esac"
 )
 # A ciphertext the API accepts: any non empty standard base64.
 CIPHERTEXT = "AQIDBAUGBwg="

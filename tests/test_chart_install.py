@@ -2,7 +2,9 @@
 """Tests of the chart install check, with every command replaced."""
 
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
@@ -44,7 +46,7 @@ class Recorder:
         if "cat" in command:
             return 0, "server: https://127.0.0.1:6443"
         if "policy-probe" in command:
-            return 0, "no response\nblocked\n"
+            return 0, "probe answer: Connection refused (exit 1)\nblocked\n"
         return 0, self.phase
 
     def write(self, path: str, text: str) -> None:
@@ -186,22 +188,58 @@ class RunInstallTest(unittest.TestCase):
             def capture(self, command: Sequence[str]) -> tuple[int, str]:
                 if "policy-probe" in command:
                     self.commands.append(list(command))
-                    return 0, "NOAUTH Authentication required.\nreachable (exit 1)\n"
+                    return 0, "probe answer: NOAUTH Authentication required. (exit 1)\nreachable\n"
                 return super().capture(command)
 
         run = Auth()
         self.assertEqual(run.go(), 1)
         self.assertFalse(any(c.startswith("helm install") for c in run.flat()))
 
-    def test_the_probe_passes_only_when_timeout_ends_the_call(self) -> None:
-        script = chart_install.PROBE_SCRIPT
-        self.assertIn("timeout 5 valkey-cli", script)
-        self.assertIn('"$code" -eq 124', script)
-        self.assertNotIn("|| echo blocked", script)
+    def test_the_probe_command_is_the_script(self) -> None:
         run = Recorder()
         run.go()
         probe = next(c for c in run.commands if "policy-probe" in c)
-        self.assertEqual(probe[-1], script)
+        self.assertEqual(probe[-1], chart_install.PROBE_SCRIPT)
+
+    def test_a_refused_connection_passes_the_probe(self) -> None:
+        self.assertIn(
+            "blocked",
+            self.run_probe("echo 'Could not connect to Valkey: Connection refused' >&2; exit 1"),
+        )
+
+    def test_a_timeout_passes_the_probe(self) -> None:
+        self.assertIn(
+            "blocked",
+            self.run_probe(
+                "sleep 30", script=chart_install.PROBE_SCRIPT.replace("timeout 5", "timeout 1")
+            ),
+        )
+
+    def test_an_error_reply_or_a_pong_fails_the_probe(self) -> None:
+        for body in ("echo 'NOAUTH Authentication required.'; exit 1", "echo PONG"):
+            answer = self.run_probe(body)
+            self.assertIn("reachable", answer)
+            self.assertNotIn("blocked", answer)
+
+    def test_an_unknown_failure_fails_the_probe(self) -> None:
+        answer = self.run_probe("echo 'something else'; exit 1")
+        self.assertIn("unknown", answer)
+        self.assertNotIn("blocked", answer)
+
+    def run_probe(self, fake_cli: str, script: str | None = None) -> str:
+        """Runs the probe script in a shell with a valkey-cli that behaves like fake_cli."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = Path(tmp) / "valkey-cli"
+            cli.write_text(f"#!/bin/sh\n{fake_cli}\n")
+            cli.chmod(0o755)
+            result = subprocess.run(  # noqa: S603
+                ["/bin/sh", "-c", script or chart_install.PROBE_SCRIPT],
+                check=False,
+                capture_output=True,
+                text=True,
+                env={"PATH": f"{tmp}:/usr/bin:/bin"},
+            )
+        return result.stdout
 
     def test_waits_for_the_cluster_with_pauses(self) -> None:
         class Late(Recorder):
