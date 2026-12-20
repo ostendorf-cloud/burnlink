@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package secrets_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/burnlink/internal/api/gen"
+	"github.com/ostendorf-cloud/burnlink/internal/ratelimit"
+	"github.com/ostendorf-cloud/burnlink/internal/secrets"
+)
+
+type recordingVault struct{ puts [][]byte }
+
+func (v *recordingVault) Put(_ context.Context, _ string, ciphertext []byte, ttl time.Duration) error {
+	if ttl < time.Minute || ttl > 7*24*time.Hour {
+		panic("a lifetime outside the bounds was stored")
+	}
+	if len(ciphertext) == 0 || len(ciphertext) > 4096 {
+		panic("a ciphertext outside the limits was stored")
+	}
+	v.puts = append(v.puts, ciphertext)
+	return nil
+}
+
+func (*recordingVault) Take(context.Context, string) ([]byte, error) { return nil, nil }
+func (*recordingVault) Exists(context.Context, string) (bool, error) { return false, nil }
+
+// FuzzCreateBody sends any body to the create endpoint. The answer is one of the documented
+// statuses, a stored secret always respects the limits, and nothing panics.
+func FuzzCreateBody(f *testing.F) {
+	for _, seed := range []string{
+		`{"ciphertext":"AAAA"}`,
+		`{"ciphertext":"AAAA","lifetimeSeconds":3600}`,
+		`{"ciphertext":"AAAA","lifetimeSeconds":9223372036854775807}`,
+		`{"ciphertext":""}`,
+		`{"ciphertext":"AAAA"}{"ciphertext":"AAAA"}`,
+		`{"ciphertext":"AAAA","notifyUrl":"x"}`,
+		`[]`, `null`, `{`, ``, `{"ciphertext":null}`, `{"ciphertext":1}`,
+	} {
+		f.Add([]byte(seed))
+	}
+	vault := &recordingVault{}
+	h, err := secrets.New(secrets.Config{
+		Vault: vault, MaxBytes: 4096, LifetimeMin: time.Minute, LifetimeMax: 7 * 24 * time.Hour, LifetimeDefault: 24 * time.Hour,
+		Limiter: ratelimit.New(1_000_000, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil),
+		Build: gen.Version{Version: "x"},
+	})
+	if err != nil {
+		f.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	h.Register(mux)
+
+	f.Fuzz(func(t *testing.T, body []byte) {
+		req := httptest.NewRequestWithContext(context.Background(), "POST", "/api/v1/secrets", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		switch rec.Code {
+		case http.StatusCreated:
+			var out gen.CreateSecretResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || !secrets.ValidID(out.Id) {
+				t.Fatalf("a 201 without a valid id: %q", rec.Body.String())
+			}
+		case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		default:
+			t.Fatalf("status %d for %q", rec.Code, body)
+		}
+	})
+}
