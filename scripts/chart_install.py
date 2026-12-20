@@ -296,14 +296,15 @@ def address_steps(kubeconfig: str) -> list[Step]:
 ROUND_TRIP = f"""
 set -eu
 base=http://{RELEASE}-api:8080/api/v1
+json='Content-Type: application/json'
 body='{{"ciphertext":"{CIPHERTEXT}"}}'
-created=$(curl -sS -f -H 'Content-Type: application/json' -d "$body" "$base/secrets")
+created=$(curl -sS -f -H "$json" -d "$body" "$base/secrets")
 id=$(printf '%s' "$created" | sed -n 's/.*"id":"\\([^"]*\\)".*/\\1/p')
 test -n "$id"
 curl -sS -f -I "$base/secrets/$id" >/dev/null
-opened=$(curl -sS -f -X POST "$base/secrets/$id/open")
+opened=$(curl -sS -f -X POST -H "$json" "$base/secrets/$id/open")
 printf '%s' "$opened" | grep -q '{CIPHERTEXT}'
-code=$(curl -sS -o /dev/null -w '%{{http_code}}' -X POST "$base/secrets/$id/open")
+code=$(curl -sS -o /dev/null -w '%{{http_code}}' -X POST -H "$json" "$base/secrets/$id/open")
 test "$code" = 404
 echo round-trip-ok
 """
@@ -437,6 +438,7 @@ def run_install(
                             f"chart_install: {step.contains!r} is not in the answer",
                             file=sys.stderr,
                         )
+                        print(f"chart_install: the answer was:\n{output[-2000:]}", file=sys.stderr)
                 elif step.expect is None:
                     ok = run(step.command) == 0
                 else:

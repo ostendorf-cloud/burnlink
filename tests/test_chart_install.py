@@ -320,6 +320,11 @@ class RoundTripTest(unittest.TestCase):
         self.assertIn('test "$code" = 404', script)
         self.assertIn(chart_install.CIPHERTEXT, script)
         self.assertIn("Content-Type: application/json", script)
+        # The API answers 415 to an open call without the JSON content type.
+        opens = [line for line in script.splitlines() if "/open" in line]
+        self.assertEqual(len(opens), 2)
+        for line in opens:
+            self.assertIn('-H "$json"', line)
 
     def test_a_round_trip_that_fails_fails_the_check(self) -> None:
         class Broken(Recorder):
