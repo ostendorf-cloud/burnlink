@@ -127,3 +127,21 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: set valkey.address to the host:port of Valkey
+
+  - it: takes a lifetime in days
+    set:
+      api.secretLifetimeMax: 7d
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_MAX")].value', value: 7d }
+
+  - it: refuses a trusted proxy that is not a CIDR range
+    set:
+      api.trustedProxies: ["10.0.0.1"]
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses an address of Valkey without a port
+    set:
+      valkey.address: valkey
+    asserts:
+      - failedTemplate: {}

@@ -98,7 +98,7 @@ Kubernetes: `>=1.30.0-0`
 | api.replicas | int | `1` | Number of API pods. The API keeps nothing in memory that a second pod needs, the secrets are in Valkey. |
 | api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |
 | api.secretLifetimeDefault | string | `""` | Lifetime when the sender asks for none, for example `24h` (`SECRET_LIFETIME_DEFAULT`). Empty uses the default of the server. |
-| api.secretLifetimeMax | string | `""` | Longest lifetime a sender may ask for, for example `168h` (`SECRET_LIFETIME_MAX`). Empty uses the default of the server. |
+| api.secretLifetimeMax | string | `""` | Longest lifetime a sender may ask for, for example `7d` (`SECRET_LIFETIME_MAX`). Empty uses the default of the server. |
 | api.secretLifetimeMin | string | `""` | Shortest lifetime a sender may ask for, for example `1m` (`SECRET_LIFETIME_MIN`). Empty uses the default of the server. |
 | api.secretMaxBytes | string | `""` | Largest secret in bytes, after decoding (`SECRET_MAX_BYTES`). Empty uses the default of the server. |
 | api.securityContext | object | `{}` | Security context of the API container. Used only with `hardeningEnabled: false`. |

@@ -33,7 +33,7 @@ Other one time secret services make the same promise. The difference here is tha
 
 ## 🚧 Status
 
-There is no release yet. burnlink.de still runs the older version. This repository is the rebuild: it brings the base of the repository and the first working slice, which is to create a link, check it and reveal the secret. The payload format is the one of the older version, so a link made by the older version opens here. Not built yet: a notification when a link is opened, request links, a command line client, the Helm chart and the release of the images.
+There is no release yet. burnlink.de still runs the older version. This repository is the rebuild: it brings the base of the repository and the first working slice, which is to create a link, check it and reveal the secret. The payload format is the one of the older version, so a link made by the older version opens here. Not built yet: a notification when a link is opened, request links, a command line client and the first release of the images and the chart.
 
 ## 📋 What you need
 
@@ -49,6 +49,19 @@ task up      # builds the images and starts Valkey, the API and the app
 ```
 
 Open <http://localhost:3000>. `task down` stops everything. `task dev` runs the API and the web app with reload instead.
+
+## ☸️ Kubernetes
+
+The Helm chart `charts/burnlink` runs both images on one host: `/api` goes to the API and every other path to the app. It needs a Valkey that you run, and an ingress controller or a Gateway that routes `/api`. A release publishes the chart as an OCI artifact next to the images.
+
+```sh
+helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
+  --version <version> --namespace burnlink --create-namespace \
+  --set valkey.address=valkey.valkey.svc:6379 \
+  --set host=burnlink.example.com --set ingressEnabled=true
+```
+
+Set `api.trustedProxies` to the range of your ingress controller, or the rate limit counts every client as one address. The values, the Valkey password Secret and the NetworkPolicy are in the [chart README](charts/burnlink/README.md).
 
 ## 🔐 What the server can and cannot see
 

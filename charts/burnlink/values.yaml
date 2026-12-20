@@ -50,7 +50,7 @@ api:
   secretMaxBytes: ""
   # -- Shortest lifetime a sender may ask for, for example `1m` (`SECRET_LIFETIME_MIN`). Empty uses the default of the server.
   secretLifetimeMin: ""
-  # -- Longest lifetime a sender may ask for, for example `168h` (`SECRET_LIFETIME_MAX`). Empty uses the default of the server.
+  # -- Longest lifetime a sender may ask for, for example `7d` (`SECRET_LIFETIME_MAX`). Empty uses the default of the server.
   secretLifetimeMax: ""
   # -- Lifetime when the sender asks for none, for example `24h` (`SECRET_LIFETIME_DEFAULT`). Empty uses the default of the server.
   secretLifetimeDefault: ""
