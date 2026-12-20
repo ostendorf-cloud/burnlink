@@ -1,7 +1,3 @@
 User-agent: *
 Disallow: /de-DE/s/
 Disallow: /en-US/s/
-Disallow: /de/s/
-Disallow: /en/s/
-Disallow: /s/
-Disallow: /r/

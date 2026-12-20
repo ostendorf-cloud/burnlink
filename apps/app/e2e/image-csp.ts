@@ -48,9 +48,6 @@ try {
     await other.goto(at(path))
     await other.getByRole('heading', { level: 1 }).waitFor()
   }
-  // An old address reaches its new one.
-  await other.goto(at('/en/security'))
-  await other.waitForURL(/\/en-US\/security$/)
 } catch (error) {
   problems.push(String(error))
 } finally {

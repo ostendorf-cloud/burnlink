@@ -4,7 +4,7 @@
 Runs the Compose profile `app` in a project of its own on free ports, waits
 until the health checks of the api and app images succeed inside their containers, until
 `/readyz` answers on the host, until the API gives its one 404 with `no-store` and until the app
-answers `/healthz`, `/en/` and `/de/security` with its security headers. Then Chromium loads
+answers `/healthz`, `/en-US/` and `/de-DE/security` with its security headers. Then Chromium loads
 the share page without a policy violation. At the end it stops everything and removes the
 volumes. It runs next to `task dev` and `task up`.
 

@@ -5,6 +5,9 @@ import { Flame } from '@lucide/vue'
 const { t } = useI18n()
 const localePath = useLocalePath()
 
+// The imprint and the privacy policy are hosted by the operator elsewhere.
+const imprintUrl = 'https://simon-ostendorf.de/imprint'
+const privacyUrl = 'https://simon-ostendorf.de/privacy'
 const sourceUrl = 'https://github.com/ostendorf-cloud/burnlink'
 </script>
 

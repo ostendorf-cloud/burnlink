@@ -104,9 +104,8 @@ test('the page of a secret asks search engines to stay away', async ({ page }) =
   await page.goto('/en-US/s/AAAAAAAAAAAAAAAAAAAAAA#x')
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
   const robots = await (await page.request.get('/robots.txt')).text()
-  for (const path of ['/de-DE/s/', '/en-US/s/', '/de/s/', '/en/s/', '/s/', '/r/']) {
-    expect(robots).toContain(`Disallow: ${path}`)
-  }
+  expect(robots).toContain('Disallow: /de-DE/s/')
+  expect(robots).toContain('Disallow: /en-US/s/')
 })
 
 test('the policy has no inline allowance and no third party', async ({ page }) => {
@@ -149,37 +148,7 @@ test('the security page and the legal links are there', async ({ page }) => {
   )
 })
 
-const oldId = 'AAAAAAAAAAAAAAAAAAAAAA'
-const oldKey = 'A'.repeat(43)
-
-for (const oldPath of [`/en/s/${oldId}`, `/s/${oldId}`]) {
-  test(`the old secret link ${oldPath.replace(oldId, '<id>')} moves and keeps its key`, async ({ page }) => {
-    await page.goto(`${oldPath}#${oldKey}`)
-    await expect(page).toHaveURL(new RegExp(`/en-US/s/${oldId}#${oldKey}$`))
-    await expect(page.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
-    await expect(page.getByText('This page does not exist')).toHaveCount(0)
-  })
-}
-
-test('old pages move to the new language paths', async ({ page }) => {
-  await page.goto('/de/security')
-  await expect(page).toHaveURL(/\/de-DE\/security$/)
-  await page.goto('/de/')
-  await expect(page).toHaveURL(/\/de-DE\/?$/)
-})
-
-test('an old path without a language follows the language of the browser', async ({ browser }) => {
-  const context = await browser.newContext({ locale: 'de-DE' })
-  const page = await context.newPage()
-  await page.goto('/security')
-  await expect(page).toHaveURL(/\/de-DE\/security$/)
-  await context.close()
-})
-
-test('Back after a redirect does not return to the old address', async ({ page }) => {
-  await page.goto('/en-US/security')
-  await page.goto('/en/s/AAAAAAAAAAAAAAAAAAAAAA#x')
-  await expect(page).toHaveURL(/\/en-US\/s\//)
-  await page.goBack()
-  await expect(page).toHaveURL(/\/en-US\/security$/)
+test('an address of the old site is not found', async ({ page }) => {
+  await page.goto('/en/security')
+  await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
 })
