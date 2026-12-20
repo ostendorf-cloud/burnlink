@@ -97,7 +97,7 @@ The API reads its settings from the environment. Only `STORE_ADDR` is required. 
 | `SECRET_LIFETIME_MAX` | `7d` | The longest lifetime. At most `30d`. |
 | `SECRET_LIFETIME_DEFAULT` | `24h` | The lifetime when the request names none. |
 | `RATE_LIMIT_BURST` | `10` | Requests of one address that go through at once. |
-| `RATE_LIMIT_PER` | `1m` | The time in which one request is added back. |
+| `RATE_LIMIT_PER` | `1m` | The time in which the whole burst is refilled. With the defaults that is one request every 6 seconds. |
 
 The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page. Without it the page calls its own origin, where a proxy routes `/api` to the API.
 
