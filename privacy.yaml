@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Privacy report of burnlink.de. The schema is in the skill `website`
+# (references/privacy-report.md). This file changes in the same pull request as the processing it
+# describes.
+#
+# It describes the instance burnlink.de that the operator runs, not a self-hosted install.
+#
+# What burnlink.de processes: the browser encrypts the secret, and the key stays in the fragment of
+# the link, which the browser never sends to the server. There are no accounts, no forms sent to a
+# person, no analytics and nothing loaded from another origin.
+#
+# What the server stores (the schema has no field for it): the ciphertext under a random id and its
+# lifetime, in Valkey (internal/store/valkey). The lifetime is 1 minute to 7 days, 24 hours by
+# default (internal/config/config.go). The ciphertext is deleted on the first reveal or at the end of
+# the lifetime. The rate limiter (internal/ratelimit) keeps the client address in memory only, until
+# its bucket refills. Nothing is written to disk or to a log.
+
+hosting:
+  provider: own cluster
+  country: DE
+
+logs:
+  # The API (internal/httpserver/server.go, observeMiddleware) logs: time, request_id, method, route,
+  # status, bytes, duration. The route is the pattern, so it holds no id and no client address.
+  # The static-server of the app image logs: time, request_id, method, path, status, bytes,
+  # duration_ms. The path of the reveal page /{locale}/s/{id} holds the secret id, never the key:
+  # the key is in the fragment, which the browser does not send.
+  # The ingress of the cluster writes its own log, outside this repository. Its fields are not listed
+  # here.
+  fields: [time, request_id, method, path, route, status, bytes, duration]
+  # Not confirmed: the repository does not show the retention of the logs.
+  retention_days: 30
+
+# The create page sends only the ciphertext and its lifetime to /api/v1/secrets. The server cannot
+# read it.
+forms: []
+
+# The CSP of build/app/static-server.yaml allows only the own origin and api_url, the own API.
+third_parties: []
+
+storage:
+  # Set by the server of the app and by the browser, when the visitor chooses a language
+  # (@nuxtjs/i18n, detectBrowserLanguage in apps/app/nuxt.config.ts). The lifetime is the default of
+  # the module, 365 days.
+  - key: burnlink_locale
+    purpose: Remember the chosen language
+    duration: 1 year
+    necessary: true
+  # Set by the browser of the visitor through useColorMode() of the shared UI layer
+  # (@ostendorf-cloud/ui, storageKey in its nuxt.config.ts). It is a localStorage key.
+  - key: ui-color-mode
+    purpose: Remember light, dark or system
+    duration: until the visitor clears the site data
+    necessary: true
