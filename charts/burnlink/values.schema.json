@@ -25,7 +25,7 @@
     },
     "duration": {
       "type": "string",
-      "pattern": "^([0-9]+(d|h|m|s))*$"
+      "pattern": "^([0-9]+d|([0-9]+(h|m|s))+)?$"
     }
   },
   "properties": {

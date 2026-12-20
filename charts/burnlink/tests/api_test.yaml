@@ -134,6 +134,12 @@ tests:
     asserts:
       - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_MAX")].value', value: 7d }
 
+  - it: refuses a compound lifetime with days, which the API rejects at start
+    set:
+      api.secretLifetimeMax: 7d12h
+    asserts:
+      - failedTemplate: {}
+
   - it: refuses a trusted proxy that is not a CIDR range
     set:
       api.trustedProxies: ["10.0.0.1"]

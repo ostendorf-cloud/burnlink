@@ -75,6 +75,13 @@ VALKEY_PINNED = (
 CURL_IMAGE = (
     "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 )
+# The policy probe. Valkey has a password, so a connection that gets through answers `NOAUTH` and
+# exits non-zero as well. Only `timeout` ending the call (exit 124) proves that the packets were
+# dropped. Any other end, an error reply included, prints "reachable" and fails the step.
+PROBE_SCRIPT = (
+    f"timeout 5 valkey-cli -h valkey.{VALKEY_NAMESPACE} -p 6379 ping >/dev/null 2>&1; code=$?; "
+    'if [ "$code" -eq 124 ]; then echo blocked; else echo "reachable (exit $code)"; fi'
+)
 # A ciphertext the API accepts: any non empty standard base64.
 CIPHERTEXT = "AQIDBAUGBwg="
 
@@ -253,7 +260,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
                 "--",
                 "sh",
                 "-c",
-                f"timeout 5 valkey-cli -h valkey.{VALKEY_NAMESPACE} -p 6379 ping || echo blocked",
+                PROBE_SCRIPT,
             ],
             contains="blocked",
         ),  # fmt: skip

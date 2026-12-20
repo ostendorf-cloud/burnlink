@@ -67,7 +67,7 @@ Set the list to the range of the ingress controller or the proxy and to nothing 
 | API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
 | App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
 
-`networkPolicyValkeyTo` is required with the policy on. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
+`networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
 
 ## Metrics
 

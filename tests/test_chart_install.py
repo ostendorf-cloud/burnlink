@@ -181,6 +181,28 @@ class RunInstallTest(unittest.TestCase):
         self.assertFalse(any(c.startswith("helm install") for c in run.flat()))
         self.assertEqual(run.commands[-1], ["docker", "rm", "--force", "--volumes", "c1"])
 
+    def test_a_probe_that_reaches_valkey_fails_even_with_an_error_reply(self) -> None:
+        class Auth(Recorder):
+            def capture(self, command: Sequence[str]) -> tuple[int, str]:
+                if "policy-probe" in command:
+                    self.commands.append(list(command))
+                    return 0, "NOAUTH Authentication required.\nreachable (exit 1)\n"
+                return super().capture(command)
+
+        run = Auth()
+        self.assertEqual(run.go(), 1)
+        self.assertFalse(any(c.startswith("helm install") for c in run.flat()))
+
+    def test_the_probe_passes_only_when_timeout_ends_the_call(self) -> None:
+        script = chart_install.PROBE_SCRIPT
+        self.assertIn("timeout 5 valkey-cli", script)
+        self.assertIn('"$code" -eq 124', script)
+        self.assertNotIn("|| echo blocked", script)
+        run = Recorder()
+        run.go()
+        probe = next(c for c in run.commands if "policy-probe" in c)
+        self.assertEqual(probe[-1], script)
+
     def test_waits_for_the_cluster_with_pauses(self) -> None:
         class Late(Recorder):
             def capture(self, command: Sequence[str]) -> tuple[int, str]:
