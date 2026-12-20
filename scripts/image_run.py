@@ -76,8 +76,8 @@ def app_problems(fetch: Fetch) -> list[str]:
     problems: list[str] = []
     for path, body_part in (
         ("/healthz", '"ok"'),
-        ("/en/", "__nuxt"),
-        ("/de/security", "__nuxt"),
+        ("/en-US/", "__nuxt"),
+        ("/de-DE/security", "__nuxt"),
     ):
         try:
             status, headers, body = fetch(path)

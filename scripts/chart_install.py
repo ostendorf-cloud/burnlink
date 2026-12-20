@@ -115,7 +115,7 @@ class Step:
 # Both components load through their Services, with the path the ingress would send. The first
 # column is the component, the second the path below the Service, the third text of the answer.
 ADDRESSES = (
-    ("app", "/de/security", "<html"),
+    ("app", "/de-DE/security", "<html"),
     ("api", "/api/v1/version", "version"),
 )
 

@@ -29,7 +29,7 @@ try {
 
   const sender = await context.newPage()
   watch(sender)
-  await sender.goto(at('/en/'))
+  await sender.goto(at('/en-US/'))
   await sender.getByLabel('Secret text').fill(secret)
   await sender.getByRole('button', { name: 'Create link' }).click()
   const link = await sender.getByLabel('Secret link').inputValue()
@@ -44,10 +44,13 @@ try {
 
   const other = await context.newPage()
   watch(other)
-  for (const path of ['/de/', '/en/security', '/de/security']) {
+  for (const path of ['/de-DE/', '/en-US/security', '/de-DE/security']) {
     await other.goto(at(path))
     await other.getByRole('heading', { level: 1 }).waitFor()
   }
+  // An old address reaches its new one.
+  await other.goto(at('/en/security'))
+  await other.waitForURL(/\/en-US\/security$/)
 } catch (error) {
   problems.push(String(error))
 } finally {
