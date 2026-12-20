@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: routing
+templates:
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: bl
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates neither an Ingress nor an HTTPRoute by default
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/ingress.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/httproute.yaml
+
+  - it: sends /api to the API and everything else to the app on one host
+    set:
+      ingressEnabled: true
+      host: burnlink.example.com
+    template: templates/ingress.yaml
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: burnlink.example.com }
+      - lengthEqual: { path: 'spec.rules[0].http.paths', count: 2 }
+      - equal: { path: 'spec.rules[0].http.paths[0]', value: { path: /api, pathType: Prefix, backend: { service: { name: bl-burnlink-api, port: { name: http } } } } }
+      - equal: { path: 'spec.rules[0].http.paths[1]', value: { path: /, pathType: Prefix, backend: { service: { name: bl-burnlink-app, port: { name: http } } } } }
+      - notExists: { path: spec.tls }
+      - notExists: { path: spec.ingressClassName }
+      - notExists: { path: metadata.annotations }
+
+  - it: takes the class, the annotations and the TLS Secret of the Ingress from the values
+    set:
+      ingressEnabled: true
+      host: burnlink.example.com
+      ingressClassName: nginx
+      ingressAnnotations: { example.com/annotation: value }
+      ingressTls: burnlink-tls
+    template: templates/ingress.yaml
+    asserts:
+      - equal: { path: spec.ingressClassName, value: nginx }
+      - equal: { path: 'metadata.annotations["example.com/annotation"]', value: value }
+      - equal: { path: spec.tls, value: [{ hosts: [burnlink.example.com], secretName: burnlink-tls }] }
+
+  - it: fails the Ingress without a host
+    set:
+      ingressEnabled: true
+    template: templates/ingress.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: set host for the Ingress or the HTTPRoute
+
+  - it: sends /api to the API on 8080 and everything else to the app on 3000 in the HTTPRoute
+    set:
+      httpRouteEnabled: true
+      host: burnlink.example.com
+      httpRouteParentRefs:
+        - name: gateway
+          namespace: infra
+    template: templates/httproute.yaml
+    asserts:
+      - equal: { path: spec.hostnames, value: [burnlink.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway, namespace: infra }] }
+      - equal: { path: 'spec.rules[0].matches[0].path', value: { type: PathPrefix, value: /api } }
+      - equal: { path: 'spec.rules[0].backendRefs', value: [{ name: bl-burnlink-api, port: 8080 }] }
+      - equal: { path: 'spec.rules[1].matches[0].path', value: { type: PathPrefix, value: / } }
+      - equal: { path: 'spec.rules[1].backendRefs', value: [{ name: bl-burnlink-app, port: 3000 }] }
+      - notExists: { path: 'spec.rules[0].filters' }
+
+  - it: fails the HTTPRoute without a host
+    set:
+      httpRouteEnabled: true
+    template: templates/httproute.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: set host for the Ingress or the HTTPRoute

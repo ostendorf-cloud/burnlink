@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# -- Replaces the chart name in resource names.
+nameOverride: ""
+# -- Replaces the whole resource name prefix.
+fullnameOverride: ""
+# -- Names of existing image pull Secrets, for example `[{name: registry-pull}]`.
+imagePullSecrets: []
+
+testImage:
+  # -- Repository of the image of `helm test` for the app, a small image with `curl`. The check of static-server calls only its own loopback address, so the test container requests the Service of the app with `curl`.
+  repository: curlimages/curl
+  # -- Tag of the test image.
+  tag: "8.24.0"
+  # -- Digest of the test image. The default pins the tag. Renovate keeps all three values current.
+  digest: "sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
+
+# -- Host name of the Ingress and the HTTPRoute. The API answers below `/api` and the app on every other path of this host. Required when one of the two is on.
+host: ""
+
+valkey:
+  # -- Address of Valkey as `host:port`. Required: the chart ships no Valkey.
+  address: ""
+  # -- Connect to Valkey over TLS (`STORE_TLS`).
+  tls: false
+  # -- ACL user of Valkey (`STORE_USERNAME`). Empty uses the default user.
+  username: ""
+  # -- Name of an existing Secret that holds the password of Valkey. The API reads it from a file (`STORE_PASSWORD_FILE`), so it never sits in the environment. Empty means no password.
+  existingSecret: ""
+  # -- Key of the password in that Secret.
+  existingSecretKey: "password"
+
+api:
+  image:
+    # -- Repository of the API image.
+    repository: "ghcr.io/ostendorf-cloud/burnlink-api"
+    # -- Tag of the API image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the API image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+  # -- Pull policy of the API image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of API pods. The API keeps nothing in memory that a second pod needs, the secrets are in Valkey.
+  replicas: 1
+  # -- Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`).
+  logLevel: "info"
+  # -- Networks of the proxies in front of the API, as CIDR ranges (`TRUSTED_PROXIES`). Only a request from these peers may name the client address in `X-Forwarded-For`, which the rate limit uses. Set it to the range of the ingress controller or the proxy. A wrong entry lets a client forge its address. Empty trusts no proxy.
+  trustedProxies: []
+  # -- Largest secret in bytes, after decoding (`SECRET_MAX_BYTES`). Empty uses the default of the server.
+  secretMaxBytes: ""
+  # -- Shortest lifetime a sender may ask for, for example `1m` (`SECRET_LIFETIME_MIN`). Empty uses the default of the server.
+  secretLifetimeMin: ""
+  # -- Longest lifetime a sender may ask for, for example `168h` (`SECRET_LIFETIME_MAX`). Empty uses the default of the server.
+  secretLifetimeMax: ""
+  # -- Lifetime when the sender asks for none, for example `24h` (`SECRET_LIFETIME_DEFAULT`). Empty uses the default of the server.
+  secretLifetimeDefault: ""
+  # -- Requests one client address may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server.
+  rateLimitBurst: ""
+  # -- Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server.
+  rateLimitPer: ""
+  # -- More environment variables of the API, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Resources of the API container. Empty by default. Example: `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the API pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the API container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+app:
+  image:
+    # -- Repository of the app image.
+    repository: "ghcr.io/ostendorf-cloud/burnlink-app"
+    # -- Tag of the app image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the app image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+  # -- Pull policy of the app image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of app pods. The app is stateless.
+  replicas: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+  # -- More environment variables of the app, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the app pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the app container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+# -- Service type of the two Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP.
+serviceType: "ClusterIP"
+
+# -- Create an Ingress for `host`. It sends `/api` to the API and every other path to the app.
+ingressEnabled: false
+# -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
+ingressClassName: ""
+# -- Annotations of the Ingress.
+ingressAnnotations: {}
+# -- Name of the TLS Secret of the host. Empty adds no TLS block.
+ingressTls: ""
+
+# -- Create a Gateway API HTTPRoute for `host`, with the same two rules. The chart does not create the Gateway.
+httpRouteEnabled: false
+# -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+httpRouteParentRefs: []
+
+# -- Create a NetworkPolicy for the API and one for the app. They limit ingress and egress. The API may reach DNS and Valkey, the app only DNS.
+networkPolicyEnabled: false
+# -- Peers that may reach the HTTP ports (8080 and 3000), in the form of `NetworkPolicy` `from` entries. Empty allows every source.
+networkPolicyIngressFrom: []
+# -- Peers that may reach the metrics ports (9090 and 9091), in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. The pod of `helm test` reaches the metrics port of the API in any case.
+networkPolicyMetricsFrom: []
+# -- Peers the API may reach on the port of `valkey.address`, in the form of `NetworkPolicy` `to` entries, for example `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: valkey}}}]`. Required while `networkPolicyEnabled` is on.
+networkPolicyValkeyTo: []
+
+# -- Create a ServiceMonitor for the API and one for the app. It needs the CRD of the Prometheus Operator.
+serviceMonitorEnabled: false
+# -- Scrape interval.
+serviceMonitorInterval: "30s"
+# -- Extra labels of the ServiceMonitors, for example the release label the operator selects on.
+serviceMonitorLabels: {}

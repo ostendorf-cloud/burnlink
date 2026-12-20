@@ -1,0 +1,82 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.description" . }}
+
+{{- /* The version is not part of this file: a release changes it, and the file would go stale. */}}
+
+{{ template "chart.homepageLine" . }}
+
+## Install
+
+The chart is an OCI artifact. Install it from `oci://ghcr.io/ostendorf-cloud/charts/burnlink`. Pick a version from the [releases](https://github.com/ostendorf-cloud/burnlink/releases), which name the chart and the images with the same number. The chart needs a Valkey that you run. It ships none.
+
+```sh
+helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
+  --version <version> \
+  --namespace burnlink --create-namespace \
+  --values values.yaml
+```
+
+A `values.yaml` for a Valkey with a password, behind an ingress controller:
+
+```yaml
+host: burnlink.example.com
+valkey:
+  address: valkey.valkey.svc:6379
+  existingSecret: burnlink-valkey
+ingressEnabled: true
+ingressClassName: nginx
+ingressTls: burnlink-tls
+api:
+  trustedProxies: ["10.42.0.0/16"]
+```
+
+`helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app through their Services.
+
+## The Valkey password
+
+The chart never holds a password. Create a Secret in the namespace of the release and name it in `valkey.existingSecret`. The key is `password` unless you set `valkey.existingSecretKey`:
+
+```sh
+kubectl --namespace burnlink create secret generic burnlink-valkey \
+  --from-literal=password="$(openssl rand -hex 24)"
+```
+
+The same value is the `requirepass` of Valkey. The API reads it from the file `/run/secrets/valkey/password` (`STORE_PASSWORD_FILE`), so it is not in the environment of the pod. A Valkey without a password needs no Secret: leave `valkey.existingSecret` empty.
+
+## One host, two paths
+
+The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so the API has no CORS list and the app has no address of the API. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
+
+- `ingressEnabled` creates an Ingress for `host` with these two paths.
+- `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
+- With both off, you route the Services yourself.
+
+Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+
+## Trusted proxies
+
+The rate limit counts requests per client address. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
+
+Set the list to the range of the ingress controller or the proxy and to nothing wider. An entry that covers addresses outside your proxies lets a client send its own `X-Forwarded-For`, and the client then picks the address the rate limit counts.
+
+## NetworkPolicy
+
+`networkPolicyEnabled` creates one policy for the API and one for the app, with ingress and egress:
+
+| Policy | Ingress | Egress |
+|---|---|---|
+| API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
+| App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
+
+`networkPolicyValkeyTo` is required with the policy on. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
+
+## Metrics
+
+`serviceMonitorEnabled` creates a ServiceMonitor for each component. It needs the CRDs of the Prometheus Operator. Set `serviceMonitorLabels` to the label that your Prometheus selects on.
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}

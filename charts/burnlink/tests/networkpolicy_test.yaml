@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: network policies
+templates:
+  - templates/networkpolicy-api.yaml
+  - templates/networkpolicy-app.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: bl
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates no policy by default
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-api.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-app.yaml
+
+  - it: fails without the peers of Valkey
+    set:
+      networkPolicyEnabled: true
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "set networkPolicyValkeyTo: the API needs egress to Valkey while the NetworkPolicy is on"
+
+  - it: lets the API receive on 8080 from every source and on 9090 from the test pod only
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - equal: { path: 'spec.ingress[0]', value: { ports: [{ port: http, protocol: TCP }] } }
+      - equal: { path: 'spec.ingress[1].ports', value: [{ port: metrics, protocol: TCP }] }
+      - equal: { path: 'spec.ingress[1].from', value: [{ podSelector: { matchLabels: { app.kubernetes.io/name: burnlink, app.kubernetes.io/instance: bl, app.kubernetes.io/component: test } } }] }
+
+  - it: limits the API to the given sources and adds the metrics peers
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+      networkPolicyIngressFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } } }]
+      networkPolicyMetricsFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - equal: { path: 'spec.ingress[0].from', value: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } } }] }
+      - lengthEqual: { path: 'spec.ingress[1].from', count: 2 }
+      - equal: { path: 'spec.ingress[1].from[1]', value: { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } } }
+
+  - it: lets the API resolve names and reach Valkey on the port of its address
+    set:
+      networkPolicyEnabled: true
+      valkey.address: valkey.valkey.svc:6380
+      networkPolicyValkeyTo: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: valkey } } }]
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 2 }
+      - equal: { path: 'spec.egress[0].to', value: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }] }
+      - equal: { path: 'spec.egress[0].ports', value: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] }
+      - equal: { path: 'spec.egress[1].to', value: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: valkey } } }] }
+      - equal: { path: 'spec.egress[1].ports', value: [{ port: 6380, protocol: TCP }] }
+
+  - it: lets the app receive on 3000 from every source and from the test pod, and on 9091 from nobody
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+    template: templates/networkpolicy-app.yaml
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - lengthEqual: { path: spec.ingress, count: 2 }
+      - equal: { path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: test }
+      - equal: { path: 'spec.ingress[1]', value: { ports: [{ port: http, protocol: TCP }] } }
+
+  - it: gives the metrics peers the metrics port of the app
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+      networkPolicyIngressFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } } }]
+      networkPolicyMetricsFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+    template: templates/networkpolicy-app.yaml
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 3 }
+      - equal: { path: 'spec.ingress[2].ports', value: [{ port: metrics, protocol: TCP }] }
+      - equal: { path: 'spec.ingress[2].from', value: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }] }
+
+  - it: lets the app resolve names and nothing else
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+    template: templates/networkpolicy-app.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 1 }
+      - equal: { path: 'spec.egress[0].ports', value: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] }

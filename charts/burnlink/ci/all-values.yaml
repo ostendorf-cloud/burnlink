@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every optional part turned on.
+imagePullSecrets:
+  - name: registry-pull
+host: "burnlink.example.com"
+ingressEnabled: true
+ingressClassName: nginx
+ingressAnnotations:
+  example.com/annotation: "value"
+ingressTls: "burnlink-tls"
+httpRouteEnabled: true
+httpRouteParentRefs:
+  - name: gateway
+    namespace: infra
+networkPolicyEnabled: true
+networkPolicyIngressFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress
+networkPolicyMetricsFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+networkPolicyValkeyTo:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: valkey
+serviceMonitorEnabled: true
+serviceMonitorInterval: "15s"
+serviceMonitorLabels:
+  release: prometheus
+valkey:
+  address: "valkey.valkey.svc:6379"
+  tls: true
+  username: "burnlink"
+  existingSecret: "burnlink-valkey"
+  existingSecretKey: "password"
+api:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  replicas: 2
+  logLevel: "debug"
+  trustedProxies: ["10.0.0.0/8", "fd00::/8"]
+  secretMaxBytes: "524288"
+  secretLifetimeMin: "5m"
+  secretLifetimeMax: "72h"
+  secretLifetimeDefault: "12h"
+  rateLimitBurst: "20"
+  rateLimitPer: "2m"
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+app:
+  image:
+    digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  replicas: 2
+  logLevel: "debug"
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi

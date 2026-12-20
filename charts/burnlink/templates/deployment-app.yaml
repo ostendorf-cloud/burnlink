@@ -1,0 +1,70 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- $ctx := dict "root" . "component" "app" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "burnlink.componentName" $ctx }}
+  labels:
+    {{- include "burnlink.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.app.replicas }}
+  selector:
+    matchLabels:
+      {{- include "burnlink.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "burnlink.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "burnlink.serviceAccountName" $ctx }}
+      automountServiceAccountToken: false
+      {{- with include "burnlink.podSecurityContext" .Values.app }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: app
+          image: {{ include "burnlink.image" (dict "root" . "image" .Values.app.image) | quote }}
+          imagePullPolicy: {{ .Values.app.imagePullPolicy }}
+          {{- with include "burnlink.securityContext" .Values.app }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
+          env:
+            {{- include "burnlink.staticListenEnv" . | nindent 12 }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.app.behindTlsProxy | quote }}
+            - name: STATIC_SERVER_LOG_LEVEL
+              value: {{ .Values.app.logLevel | quote }}
+            {{- with .Values.app.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.app.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

@@ -1,0 +1,53 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if .Values.networkPolicyEnabled }}
+{{- $ctx := dict "root" . "component" "api" }}
+{{- $valkeyTo := .Values.networkPolicyValkeyTo }}
+{{- if not $valkeyTo }}
+{{- fail "set networkPolicyValkeyTo: the API needs egress to Valkey while the NetworkPolicy is on" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "burnlink.componentName" $ctx }}
+  labels:
+    {{- include "burnlink.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "burnlink.selectorLabels" $ctx | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.networkPolicyIngressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    # The pod of `helm test` calls /healthz on the metrics port, and the metrics peers scrape it.
+    - ports:
+        - port: metrics
+          protocol: TCP
+      from:
+        {{- include "burnlink.testPeer" . | nindent 8 }}
+        {{- with .Values.networkPolicyMetricsFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        {{- toYaml $valkeyTo | nindent 8 }}
+      ports:
+        - port: {{ include "burnlink.valkeyPort" . }}
+          protocol: TCP
+{{- end }}

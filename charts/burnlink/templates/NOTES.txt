@@ -1,0 +1,22 @@
+burnlink {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
+
+The API and the app share one host. Route /api to the Service {{ include "burnlink.componentName" (dict "root" . "component" "api") }} (port 8080) and every other path to the Service {{ include "burnlink.componentName" (dict "root" . "component" "app") }} (port 3000).
+{{- if or .Values.ingressEnabled .Values.httpRouteEnabled }}
+{{- if .Values.host }}
+
+Address: https://{{ .Values.host }}
+{{- end }}
+{{- else }}
+
+The chart created no Ingress and no HTTPRoute. Route the host to the Services yourself.
+{{- end }}
+
+Wait for the deployments:
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "burnlink.componentName" (dict "root" . "component" "api") }} deployment/{{ include "burnlink.componentName" (dict "root" . "component" "app") }}
+
+Check the Services from inside the cluster:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- if not .Values.api.trustedProxies }}
+
+api.trustedProxies is empty, so the API takes the address of the connection as the address of the client. Behind a proxy or an ingress controller every client then shares one rate limit. Set api.trustedProxies to the range of the proxy.
+{{- end }}

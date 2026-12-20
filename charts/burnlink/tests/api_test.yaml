@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: api deployment
+templates:
+  - templates/deployment-api.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: bl
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: sets the listen addresses, the store and the log level
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="ADDR")].value', value: ":8080" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="METRICS_ADDR")].value', value: ":9090" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_ADDR")].value', value: "valkey.example.svc:6379" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_TLS")].value', value: "false" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="LOG_LEVEL")].value', value: "info" }
+      - equal: { path: spec.replicas, value: 1 }
+
+  - it: sets the TLS flag and the user of the store
+    set:
+      valkey.tls: true
+      valkey.username: burnlink
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_TLS")].value', value: "true" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_USERNAME")].value', value: burnlink }
+
+  - it: has no password setting and no volume without an existing Secret
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_PASSWORD_FILE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_USERNAME")]' }
+      - notExists: { path: spec.template.spec.volumes }
+      - notExists: { path: 'spec.template.spec.containers[0].volumeMounts' }
+
+  - it: reads the password from a file of the existing Secret
+    set:
+      valkey.existingSecret: burnlink-valkey
+      valkey.existingSecretKey: pw
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_PASSWORD_FILE")].value', value: /run/secrets/valkey/password }
+      - equal: { path: 'spec.template.spec.volumes[0].secret.secretName', value: burnlink-valkey }
+      - equal: { path: 'spec.template.spec.volumes[0].secret.items[0]', value: { key: pw, path: password } }
+      - equal: { path: 'spec.template.spec.containers[0].volumeMounts[0]', value: { name: valkey-password, mountPath: /run/secrets/valkey, readOnly: true } }
+
+  - it: never puts the password into the environment
+    set:
+      valkey.existingSecret: burnlink-valkey
+      api.extraEnv:
+        - name: EXAMPLE
+          value: value
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STORE_PASSWORD")]' }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: STORE_PASSWORD }
+          any: true
+
+  - it: probes the metrics port, liveness on healthz and readiness on readyz
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: metrics } }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet', value: { path: /readyz, port: metrics } }
+
+  - it: sets TRUSTED_PROXIES only when proxies are set
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="TRUSTED_PROXIES")]' }
+
+  - it: joins the trusted proxies with commas
+    set:
+      api.trustedProxies: ["10.0.0.0/8", "fd00::/8"]
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="TRUSTED_PROXIES")].value', value: "10.0.0.0/8,fd00::/8" }
+
+  - it: sets the limits only when they are set
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_MAX_BYTES")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_MIN")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_MAX")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_DEFAULT")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="RATE_LIMIT_BURST")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="RATE_LIMIT_PER")]' }
+
+  - it: passes the limits that are set
+    set:
+      api.secretMaxBytes: 1024
+      api.secretLifetimeMin: 5m
+      api.secretLifetimeMax: 72h
+      api.secretLifetimeDefault: 12h
+      api.rateLimitBurst: "20"
+      api.rateLimitPer: 2m
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_MAX_BYTES")].value', value: "1024" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_MIN")].value', value: 5m }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_MAX")].value', value: 72h }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SECRET_LIFETIME_DEFAULT")].value', value: 12h }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="RATE_LIMIT_BURST")].value', value: "20" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="RATE_LIMIT_PER")].value', value: 2m }
+
+  - it: appends the extra environment and the resources
+    set:
+      api.extraEnv:
+        - name: EXAMPLE
+          value: value
+      api.resources: { limits: { memory: 128Mi } }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="EXAMPLE")].value', value: value }
+      - equal: { path: 'spec.template.spec.containers[0].resources', value: { limits: { memory: 128Mi } } }
+
+  - it: has no resources by default
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].resources' }
+
+  - it: does not mount a service account token
+    asserts:
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: restarts the pods when the store settings change
+    set:
+      valkey.address: other:6379
+    asserts:
+      - matchRegex: { path: 'spec.template.metadata.annotations["checksum/valkey"]', pattern: "^[0-9a-f]{64}$" }
+
+  - it: fails without the address of Valkey
+    set:
+      valkey.address: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: set valkey.address to the host:port of Valkey

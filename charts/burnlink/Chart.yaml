@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: burnlink
+description: The burnlink API and web app. Valkey is not part of the chart.
+type: application
+# The release sets version and appVersion to the release version.
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/ostendorf-cloud/burnlink
+sources:
+  - https://github.com/ostendorf-cloud/burnlink
+keywords:
+  - burnlink
+  - one-time-secret

@@ -1,0 +1,17 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- $ctx := dict "root" . "component" "app" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "burnlink.componentName" (dict "root" . "component" "app") }}
+  labels:
+    {{- include "burnlink.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ .Values.serviceType }}
+  selector:
+    {{- include "burnlink.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
