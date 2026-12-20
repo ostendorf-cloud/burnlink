@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package metrics_test
+
+import (
+	"context"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/burnlink/internal/metrics"
+)
+
+func scrape(t *testing.T, m *metrics.Metrics) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/metrics", nil))
+	return rec.Body.String()
+}
+
+func TestSecretCounters(t *testing.T) {
+	t.Parallel()
+
+	m := metrics.New()
+	m.SecretCreated()
+	m.SecretCreated()
+	m.SecretOpened(metrics.OpenServed)
+	m.SecretOpened(metrics.OpenUnavailable)
+	m.SecretOpened("anything else")
+	out := scrape(t, m)
+	for _, want := range []string{
+		"burnlink_secrets_created_total 2",
+		`burnlink_secrets_opened_total{result="served"} 1`,
+		`burnlink_secrets_opened_total{result="unavailable"} 2`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the metrics lack %q", want)
+		}
+	}
+}
+
+func TestBothResultsExistFromTheStart(t *testing.T) {
+	t.Parallel()
+
+	out := scrape(t, metrics.New())
+	for _, want := range []string{`burnlink_secrets_opened_total{result="served"} 0`, `burnlink_secrets_opened_total{result="unavailable"} 0`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the metrics lack %q", want)
+		}
+	}
+}
+
+func TestObserveKeepsTheMethodLabelBounded(t *testing.T) {
+	t.Parallel()
+
+	m := metrics.New()
+	m.Observe("GET", "/api/v1/config", 200, time.Millisecond)
+	m.Observe("BREW", "unmatched", 404, time.Millisecond)
+	out := scrape(t, m)
+	if !strings.Contains(out, `burnlink_http_requests_total{method="GET",route="/api/v1/config",status="200"} 1`) {
+		t.Error("the request of a known method is not counted")
+	}
+	if !strings.Contains(out, `method="other",route="unmatched",status="404"`) || strings.Contains(out, "BREW") {
+		t.Error("an unknown method is not folded into other")
+	}
+}

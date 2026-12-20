@@ -1,0 +1,110 @@
+<div align="center">
+
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
+    <img src=".github/assets/wordmark.svg" alt="burnlink" height="48">
+  </picture>
+</h1>
+
+**Share a secret through a link that works once: the browser encrypts it, the server hands it out one time and cannot read it**
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-b8401a?style=flat-square&labelColor=24292f)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/burnlink/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/burnlink/actions/workflows/check.yaml)
+[![Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/burnlink?label=scorecard&style=flat-square&labelColor=24292f&color=b8401a)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/burnlink)
+
+**[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)** · **[🧭 Decisions](decisions)**
+
+</div>
+
+---
+
+## ✨ What it is
+
+burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores only the encrypted result. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step.
+
+- **The server cannot read your secret.** The key lives in the part of the link after the `#`, which a browser never sends to a server.
+- **A preview does not burn the link.** The page asks the server whether the secret is still there, which takes nothing. It opens the secret only when the reader presses the button.
+- **A passphrase adds a second factor.** The recipient needs it besides the link, and the server never has it.
+- **A file works as well as a text.** The name and the type of the file are encrypted with it.
+- **No tracking.** No third party sees a visit, the page sets no cookie except your language, and nothing counts a visit.
+
+Other one time secret services make the same promise. The difference here is that the whole thing is small enough to read and to run yourself: one API of a few packages, one static page, one Valkey.
+
+## 🚧 Status
+
+There is no release yet. burnlink.de still runs the older version. This repository is the rebuild: it brings the base of the repository and the first working slice, which is to create a link, check it and reveal the secret. The payload format is the one of the older version, so a link made by the older version opens here. Not built yet: a notification when a link is opened, request links, a command line client, the Helm chart and the release of the images.
+
+## 📋 What you need
+
+- A container engine (Podman or Docker) with Compose, or [mise](https://mise.jdx.dev) to build from source.
+- A Valkey or Redis server for the API. Compose starts one.
+
+## 🚀 Quick start
+
+```sh
+git clone https://github.com/ostendorf-cloud/burnlink && cd burnlink
+mise install
+task up      # builds the images and starts Valkey, the API and the app
+```
+
+Open <http://localhost:3000>. `task down` stops everything. `task dev` runs the API and the web app with reload instead.
+
+## 🔐 What the server can and cannot see
+
+The page encrypts in the browser with WebCrypto: a 32 byte link key goes through HKDF-SHA-256 (info `burnlink.de v1 aes-256-gcm`) into an AES-256-GCM key. With a passphrase, PBKDF2-SHA-256 with 600000 iterations and a 16 byte salt adds its output to the key material. The plaintext is padded to blocks of 256 bytes. The link is `/<language>/s/<id>#<key>`.
+
+| The server sees | The server never receives |
+|---|---|
+| The ciphertext and its size in blocks of 256 bytes | The plaintext |
+| The id and the expiry | The link key and the passphrase |
+| The address and the browser of a request, while it runs | The name and the type of a file |
+
+What the server guarantees:
+
+- Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls at the same moment, exactly one gets it.
+- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer.
+- Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. A request needs the JSON content type, and a request from another site gets `403`.
+- The log holds the route of a request and no id and no address.
+- The page has a strict content security policy: scripts and styles by hash, `connect-src 'self'`, no third party.
+
+What stays open:
+
+- The browser history of the recipient keeps the link, key included. The page removes the key from the address bar after a reveal, not from the history.
+- A weak passphrase can be guessed offline by anyone who has the link and the stored payload.
+- A server that was taken over could serve changed code. Encryption in a browser is worth as much as the delivery of the page.
+
+The same text is on the page `/en/security` of the app.
+
+## ⚙️ Settings
+
+The API reads its settings from the environment. Only `STORE_ADDR` is required. A secret setting also reads `<NAME>_FILE`, the path of a file that holds the value.
+
+| Setting | Default | Description |
+|---|---|---|
+| `ADDR` | `:8080` | Where the API listens. |
+| `METRICS_ADDR` | `:9090` | Where `/healthz`, `/readyz` and `/metrics` listen. It must differ from `ADDR`. Keep it off the public network. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON. |
+| `STORE_ADDR` | none | `host:port` of Valkey or Redis. Required. |
+| `STORE_USERNAME` | none | The ACL user of the store. Reads `STORE_USERNAME_FILE` too. |
+| `STORE_PASSWORD` | none | The password of the store. Reads `STORE_PASSWORD_FILE` too. |
+| `STORE_TLS` | `false` | Connect to the store over TLS. |
+| `TRUSTED_PROXIES` | none | Addresses or networks of the proxies in front of the API, such as `10.0.0.0/8`. The rate limit reads `X-Forwarded-For` only from them. Without it the limit counts the address of the connection. |
+| `ALLOWED_ORIGINS` | none | Origins of a page on another host, such as `http://localhost:3000`. The page and the API normally share one host and need none. |
+| `SECRET_MAX_BYTES` | `1048576` | The largest ciphertext, decoded. At most 64 MiB. |
+| `SECRET_LIFETIME_MIN` | `1m` | The shortest lifetime. Units `s`, `m`, `h`, `d`. |
+| `SECRET_LIFETIME_MAX` | `7d` | The longest lifetime. At most `30d`. |
+| `SECRET_LIFETIME_DEFAULT` | `24h` | The lifetime when the request names none. |
+| `RATE_LIMIT_BURST` | `10` | Requests of one address that go through at once. |
+| `RATE_LIMIT_PER` | `1m` | The time in which the whole burst is refilled. With the defaults that is one request every 6 seconds. |
+
+The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page. Without it the page calls its own origin, where a proxy routes `/api` to the API.
+
+## 🤝 Contributing
+
+Building, the checks and the commit rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 📄 License
+
+[Apache-2.0](LICENSE)

@@ -1,0 +1,190 @@
+{
+  "app": {
+    "name": "burnlink"
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "preferences": {
+    "languageNow": "Sprache: {name}",
+    "colorModeNow": "Farbmodus: {mode}. Wechseln zu {next}."
+  },
+  "theme": {
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "footer": {
+    "label": "Fußzeile",
+    "security": "So funktioniert es",
+    "imprint": "Impressum",
+    "privacy": "Datenschutz",
+    "source": "Quellcode auf GitHub",
+    "newTab": "(öffnet in einem neuen Tab)"
+  },
+  "errors": {
+    "page": {
+      "title": "Diese Seite gibt es nicht",
+      "text": "Die Adresse ist nicht gültig. Prüfe, ob der Link vollständig kopiert wurde.",
+      "home": "Zur Startseite"
+    },
+    "code": {
+      "not_found": "Das Geheimnis ist nicht verfügbar.",
+      "validation_failed": "Der Server hat die Anfrage nicht angenommen.",
+      "origin_not_allowed": "Der Server hat eine Anfrage von einer anderen Seite abgelehnt.",
+      "unsupported_media_type": "Der Server hat die Anfrage nicht angenommen.",
+      "payload_too_large": "Dieses Geheimnis ist zu groß zum Senden.",
+      "rate_limited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut.",
+      "internal": "Der Server konnte die Anfrage nicht bearbeiten. Versuche es erneut.",
+      "unknown": "Die Anfrage ist fehlgeschlagen. Versuche es erneut."
+    }
+  },
+  "share": {
+    "title": "Ein Geheimnis teilen",
+    "lead": "Dein Browser verschlüsselt das Geheimnis, bevor es ihn verlässt. Der Server speichert nur das verschlüsselte Ergebnis und gibt es einmal heraus. Der Schlüssel steht im Link nach dem #, den dein Browser nie an den Server sendet.",
+    "text": {
+      "label": "Geheimer Text"
+    },
+    "file": {
+      "label": "Oder stattdessen eine Datei anhängen"
+    },
+    "passphrase": {
+      "label": "Passphrase (optional)",
+      "hint": "Ein zweiter Faktor. Sende sie über einen anderen Kanal als den Link. Wähle eine starke: Wer den Link hat, kann offline raten."
+    },
+    "lifetime": {
+      "label": "Läuft ab nach",
+      "minutes": "{count} Minute | {count} Minuten",
+      "hours": "{count} Stunde | {count} Stunden",
+      "days": "{count} Tag | {count} Tage",
+      "seconds": "{count} Sekunde | {count} Sekunden"
+    },
+    "submit": "Link erstellen",
+    "sending": "Verschlüssele und sende",
+    "error": {
+      "empty": "Gib zuerst einen geheimen Text ein oder hänge eine Datei an.",
+      "tooLarge": "Dieses Geheimnis ist zu groß. Das Limit sind {bytes} Bytes nach der Verschlüsselung."
+    },
+    "link": {
+      "title": "Dein Link",
+      "once": "Sende diesen Link an eine Person. Er funktioniert einmal, bis {time}. Wer ihn zuerst öffnet, erhält das Geheimnis.",
+      "passphrase": "Die Empfängerin oder der Empfänger braucht auch die Passphrase. Sende sie über einen anderen Kanal.",
+      "label": "Link zum Geheimnis",
+      "copy": "Link kopieren",
+      "copied": "Kopiert"
+    }
+  },
+  "reveal": {
+    "title": "Ein Geheimnis wartet",
+    "checking": {
+      "title": "Link wird geprüft",
+      "text": "Ich frage den Server, ob das Geheimnis noch da ist. Das öffnet es nicht."
+    },
+    "ready": {
+      "title": "Ein Geheimnis wartet",
+      "text": "Jemand hat dir ein Geheimnis gesendet, und es wurde noch nicht geöffnet. Es lässt sich einmal öffnen: Sobald du es aufdeckst, löscht der Server es. Decke es auf, wenn du bereit bist, es zu lesen oder zu speichern.",
+      "action": "Geheimnis aufdecken"
+    },
+    "opening": "Wird geöffnet",
+    "passphrase": {
+      "title": "Passphrase nötig",
+      "text": "Eine Passphrase schützt dieses Geheimnis. Der Server hat es schon gelöscht, nur diese Seite hält es. Schließe die Seite nicht und lade sie nicht neu, bevor du die Passphrase eingegeben hast.",
+      "label": "Passphrase",
+      "action": "Öffnen",
+      "wrong": "Die Passphrase oder der Link ist falsch.",
+      "empty": "Gib zuerst die Passphrase ein."
+    },
+    "done": {
+      "title": "Dein Geheimnis",
+      "text": "Dieser Link ist verbraucht, und das Geheimnis lässt sich nicht noch einmal anzeigen. Kopiere oder speichere es jetzt.",
+      "textLabel": "Geheimer Text",
+      "download": "{name} herunterladen"
+    },
+    "error": {
+      "title": "Das Geheimnis ließ sich nicht öffnen",
+      "left": "Diese Seite wurde verlassen. Sie hält das Geheimnis nicht mehr. Öffne den Link erneut, wenn ihn noch niemand geöffnet hat. Ein aufgedecktes Geheimnis lässt sich nicht noch einmal anzeigen.",
+      "noKey": "Dieser Link hat keinen brauchbaren Schlüssel. Öffne den Link so, wie er geteilt wurde, mit allem nach dem #. Ein bereits aufgedecktes Geheimnis lässt sich nicht noch einmal anzeigen.",
+      "gone": "Der Link ist unbekannt, abgelaufen oder wurde schon geöffnet. Mehr lässt sich dazu nicht sagen.",
+      "rateLimited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut. Das Geheimnis wurde nicht geöffnet.",
+      "unreachable": "Der Server war nicht erreichbar. Das Geheimnis wurde nicht geöffnet. Versuche es erneut, wenn die Verbindung wieder geht.",
+      "openFailed": "Der Server war nicht erreichbar. Wenn der Link später wieder geht, ist das Geheimnis vielleicht noch da. Meldet er, der Link sei weg, ist das Geheimnis schon weg, vielleicht weil dieser Versuch es geöffnet hat.",
+      "unsupported": "Dieses Geheimnis nutzt ein Format, das diese Seite nicht kennt.",
+      "damaged": "Der Link ist unvollständig oder beschädigt. Der Server hat das Geheimnis schon gelöscht."
+    },
+    "retry": "Link erneut prüfen",
+    "toStart": "Ein Geheimnis teilen"
+  },
+  "security": {
+    "title": "Wie ein Geheimnis geheim bleibt",
+    "lead": "Was der Server hält, was er nicht halten kann und wo das nicht mehr hilft.",
+    "back": "Zurück zur Startseite",
+    "server": {
+      "title": "Was der Server hat",
+      "stores": {
+        "term": "Er speichert",
+        "text": "Die verschlüsselte Nutzlast, wie sie ankam, eine zufällige Kennung aus 16 Zufallsbytes und den Zeitpunkt, zu dem sie abläuft. Die Absenderin oder der Absender wählt die Lebensdauer innerhalb der Grenzen des Servers: standardmäßig eine Minute bis sieben Tage, 24 Stunden ohne Auswahl."
+      },
+      "sees": {
+        "term": "Er sieht",
+        "text": "Die Größe der Nutzlast in Blöcken von 256 Bytes sowie Adresse und Browser jeder Anfrage, solange sie läuft. Das Protokoll des Servers enthält weder Kennung noch Adresse."
+      },
+      "never": {
+        "term": "Er erhält nie",
+        "text": "Den Schlüssel, die Passphrase, den Text, die Datei oder Name und Typ einer Datei. Er kann die Nutzlast nicht entschlüsseln."
+      },
+      "browser": {
+        "term": "Dein Browser merkt sich",
+        "text": "Deine Sprache im Cookie burnlink_locale und deinen Farbmodus im lokalen Speicher. Kein Dritter sieht einen Besuch, und nichts zählt ihn."
+      }
+    },
+    "link": {
+      "title": "Der Link trägt den Schlüssel",
+      "key": "Der Schlüssel besteht aus 32 Zufallsbytes aus dem Zufallsgenerator des Browsers und steht nach dem #.",
+      "fragment": "Ein Browser sendet den Teil nach dem # nie an einen Server. Die Hälfte des Links, die das Geheimnis entschlüsseln kann, erreicht burnlink also nie.",
+      "whole": "Wer den ganzen Link hat, kann das Geheimnis lesen. Sende ihn an eine Person."
+    },
+    "crypto": {
+      "title": "Die Verschlüsselung",
+      "intro": "Sie läuft im Browser mit WebCrypto, bevor etwas hochgeladen wird. Die Nutzlast ist ein Block aus Bytes:",
+      "cipher": "Chiffre: AES-256-GCM mit 12 Byte iv und 16 Byte Tag.",
+      "key": "Schlüssel: HKDF-SHA-256 über den Schlüssel aus dem Link, mit dem Info-Text burnlink.de v1 aes-256-gcm.",
+      "format": "Format: Version {version}. Eine Änderung am Aufbau ist eine neue Version, keine Bearbeitung.",
+      "header": "Alles vor dem Chiffrat wird mit ihm beglaubigt. Wer ein Flag umlegt oder das Salz tauscht, bricht die Entschlüsselung, statt das Ergebnis still zu ändern.",
+      "padding": "Der Klartext wird auf ein Vielfaches von {block} Bytes aufgefüllt, damit ein Passwort mit vier Zeichen und eins mit vierzig gleich groß gespeichert werden."
+    },
+    "passphrase": {
+      "title": "Eine Passphrase obendrauf",
+      "factor": "Optional und ein zweiter Faktor: Die Empfängerin oder der Empfänger braucht sie neben dem Link, und der Server hatte sie nie.",
+      "kdf": "PBKDF2-SHA-256 mit {iterations} Durchläufen und 16 Byte Salz.",
+      "joined": "Das Ergebnis wird an den Schlüssel aus dem Link gehängt, bevor der AES-Schlüssel entsteht, sodass keine Hälfte allein das Geheimnis öffnet.",
+      "fixed": "Die Zahl der Durchläufe gehört zur Version der Nutzlast und wird nie aus der Nutzlast gelesen, sodass eine veränderte Nutzlast keine billigere verlangen kann.",
+      "channel": "Sende sie über einen anderen Kanal als den Link, sonst ist sie kein zweiter Faktor."
+    },
+    "once": {
+      "title": "Ein Link, einmal lesen",
+      "atomic": "Das Aufdecken nimmt die Nutzlast und löscht sie in einem Schritt des Speichers. Öffnen zwei Personen den Link im selben Moment, erhält genau eine sie.",
+      "check": "Die Seite hinter einem Link fragt zuerst den Server, ob das Geheimnis noch da ist. Diese Prüfung nimmt nichts.",
+      "click": "Die Seite öffnet das Geheimnis erst, wenn du die Schaltfläche drückst. Ein Chatprogramm oder ein Vorschaudienst, der die Seite nur lädt, verbraucht den Link nicht.",
+      "retry": "Eine falsche Passphrase lässt sich nur erneut versuchen, solange die Seite offen bleibt, weil sie das verschlüsselte Geheimnis bis dahin hält. Schließt oder lädst du sie neu, ist das Geheimnis weg.",
+      "same": "Ein unbekannter, abgelaufener, geöffneter oder fehlerhafter Link bekommt dieselbe Antwort, und keine Antwort wird zwischengespeichert.",
+      "limits": "Der Server begrenzt die Größe eines Geheimnisses und die Zahl der Anfragen einer Adresse. Eine Lebensdauer außerhalb der Grenzen wird abgelehnt, nicht geändert."
+    },
+    "limits": {
+      "title": "Wo das nicht mehr hilft",
+      "channel": "Wer den Link bekommt, bekommt das Geheimnis. Verschlüsselung im Browser macht einen sorglosen Kanal nicht sicher.",
+      "history": "Der Browser der Empfängerin oder des Empfängers speichert den ganzen Link samt Schlüssel im Verlauf, sobald die Seite lädt. Die Seite entfernt den Schlüssel nach dem Aufdecken aus der Adresszeile, aber nicht aus diesem Verlaufseintrag. Einen Link, der nie aufgedeckt wurde, kann jeder öffnen, der Zugriff auf diesen Browser hat. Ein aufgedeckter Link ist verbraucht.",
+      "weak": "Eine schwache Passphrase kann jeder offline erraten, der den Link und die gespeicherte Nutzlast hat.",
+      "server": "Der Server kann ein gespeichertes Geheimnis nicht lesen, liefert aber den Code, der verschlüsselt. Ein übernommener Server könnte geänderten Code ausliefern. Verschlüsselung im Browser ist so viel wert wie die Auslieferung der Seite.",
+      "ends": "Beide Enden liegen außerhalb. Das Geheimnis kam von irgendwoher vor dem Formular, und nach dem Aufdecken steht es in einem Fenster auf dem Bildschirm eines Menschen.",
+      "visible": "Der Server weiß, dass ein Geheimnis erstellt und dass es geöffnet wurde. Den Inhalt kennt er nicht."
+    },
+    "hardening": {
+      "title": "Was die Server zusätzlich tun",
+      "csp": "static-server liefert die Seite mit einer strengen Content Security Policy aus: Skripte und Stile nur per Hash, kein unsafe-inline, kein unsafe-eval und connect-src 'self'. Die Seite ruft keinen anderen Ursprung auf.",
+      "assets": "Jedes Skript, jeder Stil, jede Schrift und jedes Bild kommt von dieser Seite. Kein Dritter sieht einen Besuch.",
+      "referrer": "Die API sendet Referrer-Policy: no-referrer und static-server sendet same-origin, sodass keine andere Seite je einen Pfad mit einer Kennung erhält.",
+      "logs": "Das Protokoll der API nennt nur das Routenmuster, nie eine Kennung, ein Chiffrat oder einen Pfad mit Kennung.",
+      "cache": "Die API sendet bei jeder Antwort no-store. Das HTML der Seite ist für jeden Pfad dieselbe App-Hülle und enthält weder Kennung noch Schlüssel noch Geheimnis, daher darf static-server dafür no-cache senden."
+    }
+  }
+}

@@ -1,0 +1,335 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests of the release steps, with every command replaced."""
+
+import json
+import subprocess
+import sys
+import unittest
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import release  # noqa: E402
+
+DIGEST = "sha256:" + "a" * 64
+REVISION = "b" * 40
+NOW = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
+REPO = "Owner/burnlink"
+
+
+class Recorder:
+    """Records commands. A command that starts like a key of `fail` fails with its output.
+    A command that starts like a key of `answers` returns that text."""
+
+    def __init__(
+        self, answers: dict[str, str] | None = None, fail: dict[str, str] | None = None
+    ) -> None:
+        self.commands: list[list[str]] = []
+        self.envs: list[Mapping[str, str] | None] = []
+        self.answers = answers or {}
+        self.fail = fail or {}
+
+    def __call__(
+        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+    ) -> str:
+        command = list(command)
+        line = " ".join(command)
+        self.commands.append(command)
+        self.envs.append(env)
+        for prefix, output in self.fail.items():
+            if line.startswith(prefix):
+                raise subprocess.CalledProcessError(1, command, output=output)
+        if "--metadata-file" in command:
+            path = command[command.index("--metadata-file") + 1]
+            Path(path).write_text(json.dumps({"containerimage.digest": DIGEST}))
+        if command[0] == "go":
+            Path(command[command.index("-o") + 1]).write_bytes(b"binary")
+        for prefix, answer in self.answers.items():
+            if line.startswith(prefix):
+                return answer
+        return ""
+
+    def lines(self) -> list[str]:
+        return [" ".join(c) for c in self.commands]
+
+
+# A registry that has nothing, a signature check that finds none.
+ABSENT = {
+    "docker buildx imagetools": "ERROR: ghcr.io/o/i:1.0.0: not found",
+    "cosign verify": "Error: no signatures found",
+}
+
+
+class TagTest(unittest.TestCase):
+    def test_a_release_tag_gives_the_version(self) -> None:
+        self.assertEqual(release.version_from_tag("v1.2.3"), "1.2.3")
+        self.assertEqual(release.version_from_tag("v1.2.3-rc.1"), "1.2.3-rc.1")
+
+    def test_anything_else_is_refused(self) -> None:
+        for tag in ("", "1.2.3", "v1.2", "v1.2.3;rm", "latest", "v1.2.3 ", "../v1.2.3", "v1.2.3\n"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                release.version_from_tag(tag)
+
+    def test_only_a_version_without_pre_release_is_stable(self) -> None:
+        self.assertTrue(release.is_stable("1.2.3"))
+        self.assertFalse(release.is_stable("1.2.3-rc.1"))
+
+
+class WorkflowGuardTest(unittest.TestCase):
+    def test_publishing_needs_the_release_workflow_of_actions(self) -> None:
+        release.require_workflow({"GITHUB_ACTIONS": "true", "GITHUB_WORKFLOW": "release"})
+        for env in (
+            {},
+            {"GITHUB_ACTIONS": "true"},
+            {"GITHUB_ACTIONS": "true", "GITHUB_WORKFLOW": "check"},
+            {"GITHUB_WORKFLOW": "release"},
+        ):
+            with self.subTest(env=env), self.assertRaises(ValueError):
+                release.require_workflow(env)
+
+    def test_the_identity_names_the_workflow_on_main(self) -> None:
+        self.assertEqual(
+            release.signer_identity("ostendorf-cloud/burnlink"),
+            "https://github.com/ostendorf-cloud/burnlink/.github/workflows/release.yaml@refs/heads/main",
+        )
+        with self.assertRaises(ValueError):
+            release.signer_identity("no-slash")
+
+
+class RegistryTest(unittest.TestCase):
+    def test_paths_are_lower_case(self) -> None:
+        self.assertEqual(
+            release.registry_path("Ostendorf-Cloud", "burnlink-api"),
+            "ghcr.io/ostendorf-cloud/burnlink-api",
+        )
+
+    def test_an_empty_owner_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            release.registry_path("", "x")
+
+    def test_latest_only_for_a_stable_release(self) -> None:
+        ref = "ghcr.io/o/i"
+        self.assertEqual(release.image_tags(ref, "1.0.0"), [f"{ref}:1.0.0", f"{ref}:latest"])
+        self.assertEqual(release.image_tags(ref, "1.0.0-rc.1"), [f"{ref}:1.0.0-rc.1"])
+
+
+class BuildCommandTest(unittest.TestCase):
+    def test_publishing_builds_both_platforms_with_sbom_labels_and_tags(self) -> None:
+        command = release.build_command("api", "1.0.0", REVISION, "Owner", "now", "m.json", True)
+        joined = " ".join(command)
+        self.assertIn("--platform linux/amd64,linux/arm64", joined)
+        self.assertIn("--file build/api/Containerfile", joined)
+        self.assertIn("--build-arg VERSION=1.0.0", joined)
+        self.assertIn(f"--build-arg REVISION={REVISION}", joined)
+        self.assertIn("--label org.opencontainers.image.created=now", joined)
+        self.assertIn("--tag ghcr.io/owner/burnlink-api:1.0.0", joined)
+        self.assertIn("--tag ghcr.io/owner/burnlink-api:latest", joined)
+        self.assertIn("--sbom generator=docker/buildkit-syft-scanner:1.9.0@sha256:", joined)
+        self.assertIn("--push", command)
+        self.assertEqual(command[-1], ".")
+
+    def test_every_image_has_a_containerfile(self) -> None:
+        self.assertEqual(release.IMAGES, ("api", "app"))
+        for name in release.IMAGES:
+            self.assertTrue((release.ROOT / "build" / name / "Containerfile").is_file(), name)
+
+    def test_a_pre_release_gets_no_latest(self) -> None:
+        command = release.build_command("app", "1.0.0-rc.1", "abc", "o", "now", "m", True)
+        self.assertNotIn("latest", " ".join(command))
+
+    def test_without_publish_nothing_is_pushed(self) -> None:
+        command = release.build_command("app", "1.0.0", "abc", "o", "now", "", False)
+        for flag in ("--push", "--sbom", "--metadata-file"):
+            self.assertNotIn(flag, command)
+
+
+class DigestTest(unittest.TestCase):
+    def test_reads_the_build_metadata(self) -> None:
+        text = json.dumps({"containerimage.digest": DIGEST})
+        self.assertEqual(release.digest_from_metadata(text), DIGEST)
+
+    def test_refuses_metadata_without_a_digest(self) -> None:
+        with self.assertRaises(ValueError):
+            release.digest_from_metadata("{}")
+
+
+class LookupTest(unittest.TestCase):
+    def test_only_not_found_counts_as_absent(self) -> None:
+        for output in (
+            "not found",
+            "MANIFEST_UNKNOWN: manifest unknown",
+            "HTTP 404",
+            "name unknown",
+        ):
+            with self.subTest(output=output), self.assertRaises(release.Missing):
+                release.lookup(Recorder(fail={"x": output}), ["x"])
+
+    def test_any_other_error_stops_the_run(self) -> None:
+        for output in ("connection refused", "x509: certificate", "503"):
+            with self.subTest(output=output), self.assertRaises(subprocess.CalledProcessError):
+                release.lookup(Recorder(fail={"x": output}), ["x"])
+
+    def test_an_image_lookup_returns_none_only_when_not_found(self) -> None:
+        run = Recorder(fail={"docker buildx imagetools": "not found"})
+        self.assertIsNone(release.published_digest(run, "o", "burnlink-api", "1.0.0"))
+        run = Recorder(fail={"docker buildx imagetools": "connection reset"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.published_digest(run, "o", "burnlink-api", "1.0.0")
+
+
+class DeniedLookupTest(unittest.TestCase):
+    def test_denied_counts_as_absent_only_when_the_package_does_not_exist(self) -> None:
+        run = Recorder(fail={"x": "denied: requested access to the resource is denied"})
+        with self.assertRaises(release.Missing):
+            release.lookup(run, ["x"], None, lambda: False)
+
+    def test_denied_for_a_package_that_exists_is_an_error(self) -> None:
+        run = Recorder(fail={"x": "denied: requested access to the resource is denied"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.lookup(run, ["x"], None, lambda: True)
+
+    def test_denied_without_a_check_is_an_error(self) -> None:
+        run = Recorder(fail={"x": "denied"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.lookup(run, ["x"])
+
+    def test_status_codes_match_whole_words_only(self) -> None:
+        for output in ("error 5404 upstream", "port 14040", "request id 1404abc"):
+            with self.subTest(output=output), self.assertRaises(subprocess.CalledProcessError):
+                release.lookup(Recorder(fail={"x": output}), ["x"])
+
+    def test_the_package_is_asked_of_the_github_api(self) -> None:
+        run = Recorder()
+        self.assertTrue(release.package_exists(run, "Owner", "x/burnlink"))
+        self.assertEqual(
+            run.commands[0],
+            ["gh", "api", "orgs/owner/packages/container/x%2Fburnlink", "--silent"],
+        )
+        self.assertFalse(
+            release.package_exists(Recorder(fail={"gh api": "HTTP 404: Not Found"}), "o", "p")
+        )
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.package_exists(Recorder(fail={"gh api": "HTTP 500"}), "o", "p")
+
+    def test_a_first_push_of_an_image_package_is_not_blocked_by_denied(self) -> None:
+        run = Recorder(
+            fail={
+                "docker buildx imagetools": "denied: requested access to the resource is denied",
+                "gh api": "HTTP 404: Not Found",
+                "cosign verify": "no signatures found",
+            }
+        )
+        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
+        self.assertTrue(any(c[:3] == ["docker", "buildx", "build"] for c in run.commands))
+
+
+class SigningTest(unittest.TestCase):
+    def test_an_unsigned_digest_is_signed(self) -> None:
+        run = Recorder(fail={"cosign verify": "Error: no signatures found"})
+        release.sign_if_missing(run, "ghcr.io/o/i", DIGEST, REPO)
+        self.assertEqual(run.lines()[-1], f"cosign sign --yes ghcr.io/o/i@{DIGEST}")
+
+    def test_a_signed_digest_is_left_alone(self) -> None:
+        run = Recorder()
+        release.sign_if_missing(run, "ghcr.io/o/i", DIGEST, REPO)
+        self.assertFalse(any(c[:2] == ["cosign", "sign"] for c in run.commands))
+        self.assertIn(f"--certificate-identity {release.signer_identity(REPO)}", run.lines()[0])
+
+    def test_another_error_of_the_check_stops_the_run(self) -> None:
+        run = Recorder(fail={"cosign verify": "Error: unauthorized"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.sign_if_missing(run, "ghcr.io/o/i", DIGEST, REPO)
+
+
+class ReleaseImageTest(unittest.TestCase):
+    def test_publish_builds_and_signs_the_digest(self) -> None:
+        run = Recorder(fail=ABSENT)
+        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
+        lines = run.lines()
+        build = next(c for c in run.commands if c[:3] == ["docker", "buildx", "build"])
+        self.assertIn("--push", build)
+        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/burnlink-api@{DIGEST}")
+
+    def test_an_image_that_exists_is_signed_not_built_again(self) -> None:
+        run = Recorder(
+            {"docker buildx imagetools": DIGEST + "\n"}, {"cosign verify": "no signatures found"}
+        )
+        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
+        self.assertFalse(any(c[:3] == ["docker", "buildx", "build"] for c in run.commands))
+        self.assertEqual(run.lines()[-1], f"cosign sign --yes ghcr.io/owner/burnlink-api@{DIGEST}")
+
+    def test_an_image_that_is_signed_needs_nothing(self) -> None:
+        run = Recorder({"docker buildx imagetools": DIGEST + "\n"})
+        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
+        self.assertFalse(any(c[0] == "cosign" and c[1] == "sign" for c in run.commands))
+
+    def test_without_publish_only_a_build_runs(self) -> None:
+        run = Recorder()
+        release.release_image(run, "app", "v1.0.0", "Owner", REPO, REVISION, False, NOW)
+        self.assertEqual(len(run.commands), 1)
+        self.assertNotIn("--push", run.commands[0])
+
+    def test_a_bad_tag_runs_nothing(self) -> None:
+        run = Recorder()
+        with self.assertRaises(ValueError):
+            release.release_image(run, "api", "main", "o", REPO, REVISION, True, NOW)
+        self.assertEqual(run.commands, [])
+
+
+class VerifyTagTest(unittest.TestCase):
+    CHART = '{"version": "1.0.0"}'
+
+    def test_a_good_tag_passes_without_looking_for_the_release(self) -> None:
+        run = Recorder({"git show": self.CHART})
+        release.verify_tag(run, "v1.0.0")
+        self.assertEqual(run.commands[0][:3], ["git", "merge-base", "--is-ancestor"])
+        self.assertFalse(any(c[0] == "gh" for c in run.commands))
+
+    def test_a_tag_that_is_not_on_main_is_refused_before_anything_else(self) -> None:
+        run = Recorder(fail={"git merge-base": ""})
+        with self.assertRaises(ValueError):
+            release.verify_tag(run, "v1.0.0", True)
+        self.assertEqual(run.lines(), ["git merge-base --is-ancestor refs/tags/v1.0.0 origin/main"])
+
+    def test_a_manual_run_needs_a_release_for_the_tag(self) -> None:
+        run = Recorder({"gh release list": "v0.9.0\nv1.0.0\n", "git show": self.CHART})
+        release.verify_tag(run, "v1.0.0", True)
+        run = Recorder({"gh release list": "v0.9.0\n", "git show": self.CHART})
+        with self.assertRaises(ValueError):
+            release.verify_tag(run, "v1.0.0", True)
+
+    def test_a_package_that_does_not_match_the_tag_is_refused(self) -> None:
+        run = Recorder({"git show": '{"version": "0.0.0"}'})
+        with self.assertRaises(ValueError):
+            release.verify_tag(run, "v1.0.0")
+
+
+class RevisionTest(unittest.TestCase):
+    def test_the_revision_is_the_full_hash(self) -> None:
+        self.assertEqual(
+            release.git_revision(Recorder({"git rev-parse": REVISION + "\n"})), REVISION
+        )
+        with self.assertRaises(ValueError):
+            release.git_revision(Recorder({"git rev-parse": "abc1234\n"}))
+
+
+class MainTest(unittest.TestCase):
+    def test_publishing_outside_the_workflow_fails_with_one(self) -> None:
+        import os
+
+        keep = {k: os.environ.pop(k, None) for k in ("GITHUB_ACTIONS", "GITHUB_WORKFLOW")}
+        try:
+            self.assertEqual(release.main(["release.py", "--publish", "image", "api"]), 1)
+            self.assertEqual(release.main(["release.py", "publish"]), 1)
+            self.assertEqual(release.main(["release.py", "verify-release"]), 1)
+        finally:
+            for key, value in keep.items():
+                if value is not None:
+                    os.environ[key] = value
+
+
+if __name__ == "__main__":
+    unittest.main()

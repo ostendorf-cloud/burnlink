@@ -1,0 +1,81 @@
+# Contributing
+
+## Set up
+
+```sh
+mise install
+git config core.hooksPath hooks/git
+```
+
+The commit hook needs `python3` on the path.
+
+## Run it locally
+
+You need a container engine with Compose for Valkey. Set `COMPOSE="docker compose"` when you use
+Docker. The default is `podman compose`.
+
+```sh
+task dev     # Valkey through Compose, the API with reload, the web app with reload
+task up      # build the images and run Valkey, the API and the app
+task down    # stop
+```
+
+`task dev` serves the app on <http://localhost:3000>, the API on `http://localhost:8080` and the
+metrics on `http://localhost:9090`. The dev server of the app forwards `/api` to the API, so the
+page and the API share one origin, as in production. `task up` serves the built images on the same
+ports. There the app calls the API on its port and the API names the app in `ALLOWED_ORIGINS`.
+
+## Checks
+
+```sh
+task check
+```
+
+Each check is its own task named `check:<name>`. CI runs one job per check, named like the check.
+Each job is a required status of `main`.
+
+- `check:go-test` starts Valkey through Compose and runs the tests of the store against it
+  (`STORE_TEST_ADDR`). Without that variable those tests are skipped.
+- `check:web-e2e` serves the static build with `static-server`, the server of the app image, and runs
+  Chromium against a mock API. `check:image-run` does the same against the built images.
+- `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region.
+  `task gitignore:sync` renders the region again after a tool update. Add own lines below the
+  region, with a comment that says why.
+- `check:generate` and `check:web-generate` fail when the generated code is stale. Run
+  `task generate`.
+
+## Changing the format of a secret
+
+The payload format is shared by `internal/payload` and `apps/app/app/utils/crypto.ts`. Read the
+record in `decisions/` first. A change needs a new version and new vectors in `testdata/format`,
+and both sides must pass them.
+
+## Commits and pull requests
+
+- Conventional Commit: `type(scope): subject`, at most 72 characters.
+- Every commit is signed and has a `Signed-off-by` line: `git commit -s -S`.
+- Three checks guard this: `commit-subjects` (the subject form), `commit-signoff` (the
+  `Signed-off-by` line) and `commit-signatures` (GitHub reports every commit as verified).
+- One feature per pull request, with its tests and its documentation.
+- Pull requests are squash merged.
+
+## Releases
+
+Releases are cut with `release-me`. It keeps one release pull request open with the next version
+and the changelog. Merging that pull request tags the commit and creates the release as a draft.
+The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api` and
+`ghcr.io/<owner>/burnlink-app` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
+with an SBOM per platform in the image index. `latest` moves only on a stable release. When both are
+there, the workflow makes the release public. `task release:next` shows the next version.
+
+The version is the `version` of `package.json`. The workflow needs the variable
+`GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write
+access to contents, pull requests and issues. Until they exist, the release job is skipped.
+
+After the first release the owner makes the packages `burnlink-api` and `burnlink-app` public in the
+package settings, because the cluster pulls them without a pull secret.
+
+To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag.
+The tag must be on `main` and have a release. The repeat completes what is missing, signs an image
+that has no signature and never overwrites a published version. `--publish` steps refuse to run
+outside this workflow.

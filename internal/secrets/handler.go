@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package secrets serves the endpoints of a one-time secret link: store a ciphertext, ask whether
+// it is still there, open and delete it in one step, report the limits the page has to enforce
+// and report the running build.
+//
+// The server handles opaque bytes. It never sees a key and never looks inside a ciphertext.
+// Every link it will not serve, whether unknown, expired, already opened or malformed, gets one
+// answer, see refuse.
+package secrets
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ostendorf-cloud/burnlink/internal/api/gen"
+	"github.com/ostendorf-cloud/burnlink/internal/metrics"
+	"github.com/ostendorf-cloud/burnlink/internal/payload"
+	"github.com/ostendorf-cloud/burnlink/internal/problem"
+	"github.com/ostendorf-cloud/burnlink/internal/store"
+)
+
+// The routes.
+const (
+	PathSecrets = "/api/v1/secrets" //nolint:gosec // A URL path, not a credential.
+	PathConfig  = "/api/v1/config"
+	PathVersion = "/api/v1/version"
+)
+
+// jsonOverhead is the room the JSON envelope around the base64 ciphertext needs on top of the
+// base64 text itself. It is sized for compact JSON as JSON.stringify writes it.
+const jsonOverhead = 1024
+
+// bodyTimeout is how long a request has to send its body.
+const bodyTimeout = 30 * time.Second
+
+// Vault is what the handlers need from the secret store. *store.Secrets is the production
+// implementation.
+type Vault interface {
+	Put(ctx context.Context, id string, ciphertext []byte, ttl time.Duration) error
+	Take(ctx context.Context, id string) ([]byte, error)
+	Exists(ctx context.Context, id string) (bool, error)
+}
+
+var _ Vault = (*store.Secrets)(nil)
+
+// Limiter is the per client address budget shared by the three secret endpoints.
+type Limiter interface {
+	Allow(key string) bool
+}
+
+// ClientIP names the address a request counts for.
+type ClientIP interface {
+	ClientIP(r *http.Request) string
+}
+
+// Recorder counts the stored and the opened secrets.
+type Recorder interface {
+	SecretCreated()
+	SecretOpened(result string)
+}
+
+var _ Recorder = (*metrics.Metrics)(nil)
+
+// Config is everything New needs. Every field except Now, Build, Logger and Metrics is required.
+type Config struct {
+	Vault Vault
+	// MaxBytes is the largest ciphertext accepted, decoded.
+	MaxBytes int
+	// LifetimeMin, LifetimeMax and LifetimeDefault bound the lifetime a sender may ask for and
+	// name the one used when none is asked for.
+	LifetimeMin     time.Duration
+	LifetimeMax     time.Duration
+	LifetimeDefault time.Duration
+	// Limiter and ClientIP count the requests per client address.
+	Limiter  Limiter
+	ClientIP ClientIP
+	// RetryAfter is the number of seconds a refused client is told to wait.
+	RetryAfter time.Duration
+	// AllowedOrigins are the origins of a web app on another host that may call the API.
+	AllowedOrigins []string
+	// Now returns the current time. Defaults to time.Now.
+	Now func() time.Time
+	// Build is the running build.
+	Build gen.Version
+	// Logger logs what went wrong inside. Defaults to slog.Default.
+	Logger *slog.Logger
+	// Metrics counts the stored and the opened secrets. Optional.
+	Metrics Recorder
+}
+
+// Handler answers the secret endpoints. Build it with New.
+type Handler struct {
+	cfg     Config
+	allowed map[string]bool
+}
+
+// New validates cfg and returns a Handler.
+func New(cfg Config) (*Handler, error) {
+	switch {
+	case cfg.Vault == nil:
+		return nil, errors.New("secrets: vault is required")
+	case cfg.Limiter == nil || cfg.ClientIP == nil:
+		return nil, errors.New("secrets: limiter and client address resolver are required")
+	case cfg.MaxBytes < 1:
+		return nil, errors.New("secrets: max bytes must be positive")
+	case cfg.LifetimeMin < time.Second || cfg.LifetimeMin > cfg.LifetimeMax ||
+		cfg.LifetimeDefault < cfg.LifetimeMin || cfg.LifetimeDefault > cfg.LifetimeMax:
+		return nil, errors.New("secrets: lifetimes must satisfy 1s <= min <= default <= max")
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.RetryAfter < time.Second {
+		cfg.RetryAfter = time.Second
+	}
+	allowed := make(map[string]bool, len(cfg.AllowedOrigins))
+	for _, o := range cfg.AllowedOrigins {
+		allowed[o] = true
+	}
+	return &Handler{cfg: cfg, allowed: allowed}, nil
+}
+
+// Register wires every endpoint onto mux.
+//
+//	POST /api/v1/secrets               store a ciphertext, answers 201 with the id
+//	HEAD /api/v1/secrets/{id}          is it still there, 200 or the refusal, never consumes
+//	POST /api/v1/secrets/{id}/open     read and delete in one step
+//	GET  /api/v1/config                the limits the page enforces
+//	GET  /api/v1/version               the running build
+//
+// Every other request under /api/v1/secrets gets the refusal, whatever the method and the path,
+// so a malformed id has no route of its own to give it away. Anything else under /api/ gets a 404
+// problem.
+func (h *Handler) Register(mux *http.ServeMux) {
+	mux.Handle("POST "+PathSecrets, h.limited(h.unsafe(http.HandlerFunc(h.create))))
+	mux.Handle("POST "+PathSecrets+"/{id}/open", h.limited(h.unsafe(http.HandlerFunc(h.open))))
+	mux.Handle("HEAD "+PathSecrets+"/{id}", h.limited(http.HandlerFunc(h.check)))
+	// Without its own pattern the bare collection path would be redirected by the mux to the
+	// subtree below.
+	mux.Handle(PathSecrets, h.limited(http.HandlerFunc(h.refuse)))
+	mux.Handle(PathSecrets+"/", h.limited(http.HandlerFunc(h.refuse)))
+	mux.Handle("GET "+PathConfig, http.HandlerFunc(h.config))
+	mux.Handle("GET "+PathVersion, http.HandlerFunc(h.version))
+	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		problem.Write(w, problem.ErrNotFound)
+	}))
+}
+
+// limited counts the request for the client address and refuses it with 429 when the budget is
+// spent.
+func (h *Handler) limited(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.cfg.Limiter.Allow(h.cfg.ClientIP.ClientIP(r)) {
+			e := *problem.ErrRateLimited
+			e.Header = http.Header{"Retry-After": {strconv.Itoa(int(h.cfg.RetryAfter / time.Second))}}
+			problem.Write(w, &e)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// unsafe guards a request that changes state: it must not come from another site and must say it
+// is JSON. A request a browser can send without a preflight, such as a form post, carries none of
+// the JSON types.
+func (h *Handler) unsafe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.sameSite(r) {
+			problem.Write(w, problem.ErrCrossSite)
+			return
+		}
+		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mediaType != "application/json" {
+			problem.Write(w, problem.ErrUnsupportedMedia)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sameSite reports whether the request may change state. The browser marks a request from another
+// site itself: Sec-Fetch-Site says cross-site, or Origin names a host that is neither this one
+// nor an allowed origin. A request without either header comes from a client that is not a
+// browser and passes.
+func (h *Handler) sameSite(r *http.Request) bool {
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	if h.allowed[strings.ToLower(origin)] {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
+}
+
+// refuse is the one answer for every link the service will not serve.
+//
+// It is a fixed status and a fixed body. The body carries no request id: that id differs per
+// request, so it would make every refusal unique. Nothing about the id, the cause or the store
+// reaches the body, a header or the log.
+func (h *Handler) refuse(w http.ResponseWriter, _ *http.Request) {
+	problem.Write(w, problem.ErrNotAvailable)
+}
+
+// fail logs a failure inside and answers with the internal error. The log line holds the
+// operation and the error of the store, never an id.
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, operation string, err error) {
+	h.cfg.Logger.ErrorContext(r.Context(), "secret endpoint failed", "operation", operation, "error", err.Error())
+	problem.Write(w, problem.ErrInternal)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(v); err != nil {
+		problem.Write(w, problem.ErrInternal)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write(buf.Bytes())
+}
+
+// create keeps a ciphertext for the lifetime asked for, within the limits.
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	// The size limit applies while the body is read, so an oversized request is never held in
+	// memory. The envelope limit covers the base64 expansion of a ciphertext of exactly MaxBytes
+	// plus the JSON around it. The decoded length is checked exactly below.
+	envelope := int64((h.cfg.MaxBytes+2)/3)*4 + jsonOverhead
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(h.cfg.Now().Add(bodyTimeout)) // Not every writer supports it.
+	var req gen.CreateSecretRequest
+	if e := decode(w, r, envelope, &req); e != nil {
+		problem.Write(w, e)
+		return
+	}
+	ciphertext, err := payload.DecodeBase64(req.Ciphertext)
+	if err != nil || len(ciphertext) == 0 {
+		problem.Write(w, problem.ErrValidation.With("ciphertext must be non empty standard base64"))
+		return
+	}
+	if len(ciphertext) > h.cfg.MaxBytes {
+		problem.Write(w, problem.ErrTooLarge.With(fmt.Sprintf("ciphertext must be at most %d bytes", h.cfg.MaxBytes)))
+		return
+	}
+
+	lifetime := h.cfg.LifetimeDefault
+	if req.LifetimeSeconds != nil {
+		seconds := *req.LifetimeSeconds
+		// Compared as seconds first, so a huge value cannot overflow the duration.
+		low, high := int64(h.cfg.LifetimeMin/time.Second), int64(h.cfg.LifetimeMax/time.Second)
+		if seconds < low || seconds > high {
+			problem.Write(w, problem.ErrValidation.With(fmt.Sprintf("lifetimeSeconds must be between %d and %d", low, high)))
+			return
+		}
+		lifetime = time.Duration(seconds) * time.Second
+	}
+
+	id, err := NewID()
+	if err != nil {
+		h.fail(w, r, "create", err)
+		return
+	}
+	if err := h.cfg.Vault.Put(r.Context(), id, ciphertext, lifetime); err != nil {
+		// ErrExists included: a collision of 128 random bits is a bug, not a condition to paper
+		// over with a retry.
+		h.fail(w, r, "create", err)
+		return
+	}
+	if h.cfg.Metrics != nil {
+		h.cfg.Metrics.SecretCreated()
+	}
+	writeJSON(w, http.StatusCreated, gen.CreateSecretResponse{Id: id, ExpiresAt: h.cfg.Now().Add(lifetime).UTC()})
+}
+
+// decode reads one JSON object of at most limit bytes. It refuses a field the contract does not
+// name and anything after the object.
+func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) *problem.Error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return decodeError(err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return decodeError(err)
+		}
+		return problem.ErrValidation.With("the body must hold one JSON object")
+	}
+	return nil
+}
+
+func decodeError(err error) *problem.Error {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return problem.ErrTooLarge.With("the request body is too large")
+	}
+	return problem.ErrValidation.With("the body must be a JSON object the contract describes")
+}
+
+// check answers whether the secret is still there. It never takes it, and every refusal is the
+// one refusal.
+func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	found, err := h.cfg.Vault.Exists(r.Context(), lookupID(id))
+	if err != nil {
+		h.fail(w, r, "check", err)
+		return
+	}
+	if !found || !ValidID(id) {
+		h.refuse(w, r)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// open hands the ciphertext out and deletes it in one store operation, so of any number of
+// concurrent readers exactly one is served.
+func (h *Handler) open(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ciphertext, err := h.cfg.Vault.Take(r.Context(), lookupID(id))
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		h.opened(metrics.OpenUnavailable)
+		h.refuse(w, r)
+		return
+	case err != nil:
+		h.fail(w, r, "open", err)
+		return
+	case !ValidID(id):
+		// Unreachable unless dummyID was ever stored. Still the refusal.
+		h.opened(metrics.OpenUnavailable)
+		h.refuse(w, r)
+		return
+	}
+	h.opened(metrics.OpenServed)
+	writeJSON(w, http.StatusOK, gen.OpenSecretResponse{Ciphertext: base64.StdEncoding.EncodeToString(ciphertext)})
+}
+
+func (h *Handler) opened(result string) {
+	if h.cfg.Metrics != nil {
+		h.cfg.Metrics.SecretOpened(result)
+	}
+}
+
+// config reports what the page has to enforce before it sends anything.
+func (h *Handler) config(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, gen.Config{
+		MaxCiphertextBytes: h.cfg.MaxBytes,
+		Lifetime: gen.Lifetime{
+			MinSeconds:     int64(h.cfg.LifetimeMin / time.Second),
+			MaxSeconds:     int64(h.cfg.LifetimeMax / time.Second),
+			DefaultSeconds: int64(h.cfg.LifetimeDefault / time.Second),
+		},
+	})
+}
+
+// version reports the running build.
+func (h *Handler) version(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.cfg.Build)
+}

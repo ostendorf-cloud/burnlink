@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+mode: spa
+
+variables:
+  # The origin of the API, when it is not the origin of the page. Empty means the page calls its own
+  # origin, where a proxy routes /api to the API.
+  api_url: {type: url}
+
+runtime_config:
+  path: /config.json
+  variables: [api_url]
+
+csp:
+  # The calls of the page. 'self' is always allowed, so the page may call its own origin.
+  connect: ["${api_url}"]
+
+cache:
+  immutable: [_nuxt/]
+  revalidate: [_nuxt/builds/]

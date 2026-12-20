@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rules for the lint of api/openapi.yaml.
+extends: [[vacuum:oas, recommended]]
+rules:
+  # Examples and descriptions live on the schemas that need them, not on every property.
+  oas3-missing-example: off
+  component-description: off
+  oas3-parameter-description: off
+  description-duplication: off

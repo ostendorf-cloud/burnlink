@@ -1,0 +1,190 @@
+{
+  "app": {
+    "name": "burnlink"
+  },
+  "a11y": {
+    "skip": "Skip to the content"
+  },
+  "preferences": {
+    "languageNow": "Language: {name}",
+    "colorModeNow": "Color mode: {mode}. Switch to {next}."
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "footer": {
+    "label": "Footer",
+    "security": "How it works",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "source": "Source on GitHub",
+    "newTab": "(opens in a new tab)"
+  },
+  "errors": {
+    "page": {
+      "title": "This page does not exist",
+      "text": "The address is not valid. Check that the link was copied completely.",
+      "home": "Go to the start"
+    },
+    "code": {
+      "not_found": "The secret is not available.",
+      "validation_failed": "The server did not accept the request.",
+      "origin_not_allowed": "The server refused a request from another site.",
+      "unsupported_media_type": "The server did not accept the request.",
+      "payload_too_large": "This secret is too large to send.",
+      "rate_limited": "Too many requests. Wait a moment and try again.",
+      "internal": "The server could not handle the request. Try again.",
+      "unknown": "The request failed. Try again."
+    }
+  },
+  "share": {
+    "title": "Share a secret",
+    "lead": "Your browser encrypts the secret before it leaves. The server stores only the encrypted result and hands it out once. The key is part of the link after the #, which your browser never sends to the server.",
+    "text": {
+      "label": "Secret text"
+    },
+    "file": {
+      "label": "Or attach a file instead"
+    },
+    "passphrase": {
+      "label": "Passphrase (optional)",
+      "hint": "A second factor. Send it by another channel than the link. Choose a strong one: anyone with the link can try guesses offline."
+    },
+    "lifetime": {
+      "label": "Expires after",
+      "minutes": "{count} minute | {count} minutes",
+      "hours": "{count} hour | {count} hours",
+      "days": "{count} day | {count} days",
+      "seconds": "{count} second | {count} seconds"
+    },
+    "submit": "Create link",
+    "sending": "Encrypting and sending",
+    "error": {
+      "empty": "Enter a secret text or attach a file first.",
+      "tooLarge": "This secret is too large. The limit is {bytes} bytes after encryption."
+    },
+    "link": {
+      "title": "Your link",
+      "once": "Send this link to one person. It works once, until {time}. Whoever opens it first gets the secret.",
+      "passphrase": "The recipient also needs the passphrase. Send it by another channel.",
+      "label": "Secret link",
+      "copy": "Copy link",
+      "copied": "Copied"
+    }
+  },
+  "reveal": {
+    "title": "A secret is waiting",
+    "checking": {
+      "title": "Checking the link",
+      "text": "Asking the server whether the secret is still there. This does not open it."
+    },
+    "ready": {
+      "title": "A secret is waiting",
+      "text": "Someone sent you a secret, and it has not been opened. It can be opened once: as soon as you reveal it, the server deletes it. Reveal it when you are ready to read or save it.",
+      "action": "Reveal the secret"
+    },
+    "opening": "Opening",
+    "passphrase": {
+      "title": "Passphrase needed",
+      "text": "A passphrase protects this secret. The server has already deleted it, and only this page holds it. Do not close or reload the page before you have entered the passphrase.",
+      "label": "Passphrase",
+      "action": "Open",
+      "wrong": "The passphrase or the link is wrong.",
+      "empty": "Enter the passphrase first."
+    },
+    "done": {
+      "title": "Your secret",
+      "text": "This link is spent and the secret cannot be shown again. Copy or save it now.",
+      "textLabel": "Secret text",
+      "download": "Download {name}"
+    },
+    "error": {
+      "title": "The secret could not be opened",
+      "left": "This page was left. It no longer holds the secret. Open the link again if nobody opened it yet. A secret that was revealed cannot be shown again.",
+      "noKey": "This link has no usable key. Open the link as it was shared, with everything after the #. A secret that was already revealed cannot be shown again.",
+      "gone": "The link is unknown, expired or was already opened. Nothing more can be said about which.",
+      "rateLimited": "Too many requests. Wait a moment and try again. The secret was not opened.",
+      "unreachable": "The server could not be reached. The secret was not opened. Try again when the connection works.",
+      "openFailed": "The server could not be reached. If the link works again later, the secret may still be there. If it says the link is gone, the secret is already gone, perhaps because this attempt opened it.",
+      "unsupported": "This secret uses a format this page does not know.",
+      "damaged": "The link is incomplete or damaged. The server has already deleted the secret."
+    },
+    "retry": "Check the link again",
+    "toStart": "Share a secret"
+  },
+  "security": {
+    "title": "How a secret stays secret",
+    "lead": "What the server holds, what it cannot hold and where this stops helping.",
+    "back": "Back to the start",
+    "server": {
+      "title": "What the server has",
+      "stores": {
+        "term": "It stores",
+        "text": "The encrypted payload as it arrived, a random id of 16 random bytes and the time it expires. The sender picks the lifetime within the limits of the server: by default one minute to seven days, 24 hours when none is picked."
+      },
+      "sees": {
+        "term": "It sees",
+        "text": "The size of the payload in blocks of 256 bytes, and the address and the browser of each request while the request runs. The log of the server holds no id and no address."
+      },
+      "never": {
+        "term": "It never receives",
+        "text": "The key, the passphrase, the text, the file, or the name and type of a file. It cannot decode the payload."
+      },
+      "browser": {
+        "term": "Your browser keeps",
+        "text": "Your language in the cookie burnlink_locale and your color mode in its local storage. No third party sees a visit, and nothing counts it."
+      }
+    },
+    "link": {
+      "title": "The link carries the key",
+      "key": "The key is 32 random bytes from the random generator of the browser, written after the #.",
+      "fragment": "A browser never sends the part after the # to a server. The half of the link that can decrypt the secret never travels to burnlink.",
+      "whole": "Whoever has the whole link can read the secret. Send it to one person."
+    },
+    "crypto": {
+      "title": "The encryption",
+      "intro": "Done in the browser with WebCrypto, before anything is uploaded. The payload is one blob of bytes:",
+      "cipher": "Cipher: AES-256-GCM with a 12 byte iv and a 16 byte tag.",
+      "key": "Key: HKDF-SHA-256 over the key from the link, with the info text burnlink.de v1 aes-256-gcm.",
+      "format": "Format: version {version}. A change to the layout is a new version, not an edit.",
+      "header": "Everything before the ciphertext is authenticated with it, so flipping a flag or swapping the salt breaks the decryption instead of quietly changing the result.",
+      "padding": "The plaintext is padded to a multiple of {block} bytes, so a four character password and a forty character one are stored at the same size."
+    },
+    "passphrase": {
+      "title": "A passphrase on top",
+      "factor": "Optional, and a second factor: the recipient needs it besides the link, and the server never had it.",
+      "kdf": "PBKDF2-SHA-256 with {iterations} iterations and a 16 byte salt.",
+      "joined": "Its output is joined to the key from the link before the AES key is derived, so neither half opens the secret alone.",
+      "fixed": "The iteration count belongs to the payload version and is never read from the payload, so a changed payload cannot ask for a cheaper one.",
+      "channel": "Send it by another channel than the link, or it is not a second factor."
+    },
+    "once": {
+      "title": "One link, one read",
+      "atomic": "Revealing takes the payload and deletes it in one step of the store. If two people open the link at the same moment, exactly one gets it.",
+      "check": "The page behind a link first asks the server whether the secret is still there. That check takes nothing.",
+      "click": "The page opens the secret only after you press the button. A chat program or a preview service that only loads the page does not use the link up.",
+      "retry": "A wrong passphrase can be tried again only while the page stays open, because the page holds the encrypted secret until then. Close or reload it and the secret is gone.",
+      "same": "An unknown, expired, opened or malformed link gets the same answer, and no answer is cached.",
+      "limits": "The server limits the size of a secret and the number of requests of one address. A lifetime outside the limits is refused, not changed."
+    },
+    "limits": {
+      "title": "Where this stops helping",
+      "channel": "Anyone who gets the link gets the secret. Encryption in the browser does not make a careless channel safe.",
+      "history": "The browser of the recipient records the whole link, key included, in its history when the page loads. The page removes the key from the address bar after a reveal, but not from that history entry. A link that was never revealed can be opened by anyone with access to that browser. A revealed link is spent.",
+      "weak": "A weak passphrase can be guessed offline by anyone who has the link and the stored payload.",
+      "server": "The server cannot read a stored secret, but it serves the code that encrypts. A server that was taken over could serve changed code. Encryption in a browser is worth as much as the delivery of the page.",
+      "ends": "Both ends are outside this. The secret came from somewhere before the form, and after the reveal it sits in a window on someone's screen.",
+      "visible": "The server knows that a secret was created and that it was opened. It does not know the content."
+    },
+    "hardening": {
+      "title": "What the servers add",
+      "csp": "The page is served by static-server with a strict content security policy: scripts and styles only by hash, no unsafe-inline, no unsafe-eval, and connect-src 'self'. The page calls no other origin.",
+      "assets": "Every script, style, font and image comes from this site. No third party sees a visit.",
+      "referrer": "The API sends Referrer-Policy: no-referrer and static-server sends same-origin, so no other site ever receives a path with an id.",
+      "logs": "The log of the API names the route pattern only, never an id, a ciphertext or a path with an id.",
+      "cache": "The API sends no-store on every answer. The HTML of the page is the same app shell for every path and holds no id, key or secret, so static-server may send no-cache for it."
+    }
+  }
+}

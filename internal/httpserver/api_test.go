@@ -1,0 +1,1023 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package httpserver_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/burnlink/internal/api/gen"
+	"github.com/ostendorf-cloud/burnlink/internal/httpserver"
+	"github.com/ostendorf-cloud/burnlink/internal/metrics"
+	"github.com/ostendorf-cloud/burnlink/internal/ratelimit"
+	"github.com/ostendorf-cloud/burnlink/internal/secrets"
+	"github.com/ostendorf-cloud/burnlink/internal/store"
+	"github.com/ostendorf-cloud/burnlink/internal/store/memstore"
+)
+
+const (
+	maxBytes = 2048
+	dummyID  = "AAAAAAAAAAAAAAAAAAAAAA"
+)
+
+// countingStore counts the calls that reach the store and can be made to fail.
+type countingStore struct {
+	*memstore.Store
+	calls   atomic.Int64
+	failing atomic.Bool
+}
+
+func (c *countingStore) count() error {
+	c.calls.Add(1)
+	if c.failing.Load() {
+		return errors.New("the store is down")
+	}
+	return nil
+}
+
+func (c *countingStore) SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
+	if err := c.count(); err != nil {
+		return false, err
+	}
+	return c.Store.SetNX(ctx, key, value, ttl)
+}
+
+func (c *countingStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if err := c.count(); err != nil {
+		return nil, false, err
+	}
+	return c.Store.Get(ctx, key)
+}
+
+func (c *countingStore) GetDel(ctx context.Context, key string) ([]byte, bool, error) {
+	if err := c.count(); err != nil {
+		return nil, false, err
+	}
+	return c.Store.GetDel(ctx, key)
+}
+
+func (c *countingStore) Ping(context.Context) error {
+	if c.failing.Load() {
+		return errors.New("the store is down")
+	}
+	return nil
+}
+
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+type env struct {
+	handler http.Handler
+	store   *countingStore
+	clock   *clock
+	log     *bytes.Buffer
+	metrics *metrics.Metrics
+	vault   *store.Secrets
+}
+
+type options struct {
+	burst   int
+	proxies []netip.Prefix
+	origins []string
+}
+
+func newEnv(t *testing.T, opts options) *env {
+	t.Helper()
+	if opts.burst == 0 {
+		opts.burst = 1000
+	}
+	c := &clock{now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)}
+	mem := memstore.New()
+	mem.Now = c.Now
+	cs := &countingStore{Store: mem}
+	vault := store.NewSecrets(cs)
+	m := metrics.New()
+	logs := &bytes.Buffer{}
+	logger := slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, nil))
+	h, err := secrets.New(secrets.Config{
+		Vault:           vault,
+		MaxBytes:        maxBytes,
+		LifetimeMin:     time.Minute,
+		LifetimeMax:     7 * 24 * time.Hour,
+		LifetimeDefault: 24 * time.Hour,
+		Limiter:         ratelimit.New(opts.burst, time.Minute, 0, c.Now),
+		ClientIP:        ratelimit.NewResolver(opts.proxies),
+		AllowedOrigins:  opts.origins,
+		Now:             c.Now,
+		Build:           gen.Version{Version: "1.2.3", Commit: "abc", GoVersion: "go1.27.5"},
+		Logger:          logger,
+		Metrics:         m,
+	})
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+	handler, err := httpserver.New(httpserver.Options{Logger: logger, Metrics: m, Secrets: h, AllowedOrigins: opts.origins})
+	if err != nil {
+		t.Fatalf("httpserver.New: %v", err)
+	}
+	return &env{handler: handler, store: cs, clock: c, log: logs, metrics: m, vault: vault}
+}
+
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p) //nolint:wrapcheck // A buffer.
+}
+
+type response struct {
+	Status int
+	Header http.Header
+	Body   string
+}
+
+func (e *env) do(method, target string, body string, headers map[string]string) response {
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), method, target, reader)
+	req.RemoteAddr = "192.0.2.10:4000"
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+	res := rec.Result()
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return response{Status: res.StatusCode, Header: res.Header, Body: string(b)}
+}
+
+var jsonHeaders = map[string]string{"Content-Type": "application/json"}
+
+func ciphertextOf(n int) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, n)) }
+
+func (e *env) create(t *testing.T, ciphertext string, lifetime *int64) string {
+	t.Helper()
+	body, err := json.Marshal(gen.CreateSecretRequest{Ciphertext: ciphertext, LifetimeSeconds: lifetime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := e.do("POST", "/api/v1/secrets", string(body), jsonHeaders)
+	if res.Status != http.StatusCreated {
+		t.Fatalf("create answered %d: %s", res.Status, res.Body)
+	}
+	var out gen.CreateSecretResponse
+	if err := json.Unmarshal([]byte(res.Body), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	return out.Id
+}
+
+func TestCreateCheckOpenAndASecondOpen(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	lifetime := int64(3600)
+	body, _ := json.Marshal(gen.CreateSecretRequest{Ciphertext: ciphertextOf(100), LifetimeSeconds: &lifetime})
+	res := e.do("POST", "/api/v1/secrets", string(body), jsonHeaders)
+	if res.Status != http.StatusCreated {
+		t.Fatalf("create = %d: %s", res.Status, res.Body)
+	}
+	var created gen.CreateSecretResponse
+	if err := json.Unmarshal([]byte(res.Body), &created); err != nil {
+		t.Fatal(err)
+	}
+	if !secrets.ValidID(created.Id) {
+		t.Errorf("id %q is not a valid id", created.Id)
+	}
+	if want := e.clock.Now().Add(time.Hour); !created.ExpiresAt.Equal(want) {
+		t.Errorf("expiresAt = %v, want %v", created.ExpiresAt, want)
+	}
+
+	if res := e.do("HEAD", "/api/v1/secrets/"+created.Id, "", nil); res.Status != http.StatusOK || res.Body != "" {
+		t.Errorf("check = %d %q, want 200 without a body", res.Status, res.Body)
+	}
+	// Asking does not consume.
+	if res := e.do("HEAD", "/api/v1/secrets/"+created.Id, "", nil); res.Status != http.StatusOK {
+		t.Errorf("second check = %d", res.Status)
+	}
+
+	res = e.do("POST", "/api/v1/secrets/"+created.Id+"/open", "{}", jsonHeaders)
+	if res.Status != http.StatusOK {
+		t.Fatalf("open = %d: %s", res.Status, res.Body)
+	}
+	var opened gen.OpenSecretResponse
+	if err := json.Unmarshal([]byte(res.Body), &opened); err != nil {
+		t.Fatal(err)
+	}
+	if opened.Ciphertext != ciphertextOf(100) {
+		t.Error("the ciphertext came back changed")
+	}
+
+	if res := e.do("POST", "/api/v1/secrets/"+created.Id+"/open", "{}", jsonHeaders); res.Status != http.StatusNotFound {
+		t.Errorf("second open = %d, want 404", res.Status)
+	}
+	if res := e.do("HEAD", "/api/v1/secrets/"+created.Id, "", nil); res.Status != http.StatusNotFound {
+		t.Errorf("check after open = %d, want 404", res.Status)
+	}
+}
+
+func TestDefaultLifetimeApplies(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	e.create(t, ciphertextOf(10), nil)
+	res := e.do("POST", "/api/v1/secrets", fmt.Sprintf(`{"ciphertext":%q}`, ciphertextOf(10)), jsonHeaders)
+	var created gen.CreateSecretResponse
+	if err := json.Unmarshal([]byte(res.Body), &created); err != nil {
+		t.Fatal(err)
+	}
+	if want := e.clock.Now().Add(24 * time.Hour); !created.ExpiresAt.Equal(want) {
+		t.Errorf("expiresAt = %v, want %v", created.ExpiresAt, want)
+	}
+}
+
+// refusal is what the one 404 looks like, without the request id header.
+func refusal(r response) string {
+	h := r.Header.Clone()
+	h.Del("X-Request-Id")
+	var keys []string
+	for k := range h {
+		keys = append(keys, k)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d\n", r.Status)
+	for _, k := range sortedStrings(keys) {
+		fmt.Fprintf(&b, "%s: %s\n", k, strings.Join(h[k], ","))
+	}
+	b.WriteString(r.Body)
+	return b.String()
+}
+
+func sortedStrings(in []string) []string {
+	out := append([]string(nil), in...)
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j] < out[j-1]; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+func TestEveryUnavailableSecretGetsTheSameAnswer(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	opened := e.create(t, ciphertextOf(10), nil)
+	e.do("POST", "/api/v1/secrets/"+opened+"/open", "{}", jsonHeaders)
+	lifetime := int64(60)
+	expired := e.create(t, ciphertextOf(10), &lifetime)
+	e.clock.Advance(2 * time.Minute)
+
+	cases := []struct {
+		name, method, target string
+		headers              map[string]string
+	}{
+		{"unknown id, open", "POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", jsonHeaders},
+		{"unknown id, check", "HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"opened id, open", "POST", "/api/v1/secrets/" + opened + "/open", jsonHeaders},
+		{"opened id, check", "HEAD", "/api/v1/secrets/" + opened, nil},
+		{"expired id, open", "POST", "/api/v1/secrets/" + expired + "/open", jsonHeaders},
+		{"expired id, check", "HEAD", "/api/v1/secrets/" + expired, nil},
+		{"short id, open", "POST", "/api/v1/secrets/x/open", jsonHeaders},
+		{"short id, check", "HEAD", "/api/v1/secrets/x", nil},
+		{"long id, open", "POST", "/api/v1/secrets/" + strings.Repeat("A", 200) + "/open", jsonHeaders},
+		{"non canonical id, open", "POST", "/api/v1/secrets/AAAAAAAAAAAAAAAAAAAAAB/open", jsonHeaders},
+		{"padded id, check", "HEAD", "/api/v1/secrets/AAAAAAAAAAAAAAAAAAAAA=", nil},
+		{"the dummy id itself, open", "POST", "/api/v1/secrets/" + dummyID + "/open", jsonHeaders},
+		{"get of an id", "GET", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"delete of an id", "DELETE", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"get of the open path", "GET", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", nil},
+		{"unknown path below", "GET", "/api/v1/secrets/a/b/c", nil},
+		{"trailing slash", "POST", "/api/v1/secrets/", jsonHeaders},
+		{"get of the collection", "GET", "/api/v1/secrets", nil},
+		{"delete of the collection", "DELETE", "/api/v1/secrets", nil},
+	}
+	var want string
+	for i, tc := range cases {
+		body := ""
+		if tc.method == "POST" {
+			body = "{}"
+		}
+		res := e.do(tc.method, tc.target, body, tc.headers)
+		if res.Status != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", tc.name, res.Status)
+			continue
+		}
+		if tc.method == "HEAD" {
+			continue
+		}
+		got := refusal(res)
+		if i == 0 {
+			want = got
+		}
+		if got != want {
+			t.Errorf("%s: the answer differs from the first one:\n%s\n---\n%s", tc.name, got, want)
+		}
+	}
+
+	// The HEAD answers are the same among themselves.
+	var first string
+	for _, tc := range cases {
+		if tc.method != "HEAD" {
+			continue
+		}
+		got := refusal(e.do(tc.method, tc.target, "", nil))
+		if first == "" {
+			first = got
+		}
+		if got != first {
+			t.Errorf("%s: the HEAD answer differs:\n%s\n---\n%s", tc.name, got, first)
+		}
+	}
+	if !strings.Contains(want, "Cache-Control: no-store") {
+		t.Errorf("the refusal lacks no-store:\n%s", want)
+	}
+}
+
+func TestAMalformedIDStillCostsOneStoreCall(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	for _, tc := range []struct{ method, target, body string }{
+		{"HEAD", "/api/v1/secrets/x", ""},
+		{"POST", "/api/v1/secrets/x/open", "{}"},
+		{"HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", ""},
+		{"POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", "{}"},
+	} {
+		before := e.store.calls.Load()
+		e.do(tc.method, tc.target, tc.body, jsonHeaders)
+		if got := e.store.calls.Load() - before; got != 1 {
+			t.Errorf("%s %s made %d store calls, want 1", tc.method, tc.target, got)
+		}
+	}
+}
+
+func TestACiphertextAtTheLimitFitsAndOneByteMoreDoesNot(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	e.create(t, ciphertextOf(maxBytes), nil)
+	res := e.do("POST", "/api/v1/secrets", fmt.Sprintf(`{"ciphertext":%q}`, ciphertextOf(maxBytes+1)), jsonHeaders)
+	if res.Status != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413: %s", res.Status, res.Body)
+	}
+}
+
+func TestABodyBeyondTheEnvelopeIsStoppedWhileItIsRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	huge := `{"ciphertext":"` + strings.Repeat("A", 1<<20) + `"}`
+	res := e.do("POST", "/api/v1/secrets", huge, jsonHeaders)
+	if res.Status != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413", res.Status)
+	}
+	if e.store.calls.Load() != 0 {
+		t.Error("the store was called for a body that was too large")
+	}
+}
+
+func TestInvalidRequestsGet400(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	tests := []struct{ name, body string }{
+		{"lifetime below the minimum", `{"ciphertext":"AAAA","lifetimeSeconds":59}`},
+		{"lifetime above the maximum", `{"ciphertext":"AAAA","lifetimeSeconds":604801}`},
+		{"lifetime zero", `{"ciphertext":"AAAA","lifetimeSeconds":0}`},
+		{"lifetime negative", `{"ciphertext":"AAAA","lifetimeSeconds":-5}`},
+		{"lifetime that overflows a duration", `{"ciphertext":"AAAA","lifetimeSeconds":9223372036854775807}`},
+		{"lifetime as a string", `{"ciphertext":"AAAA","lifetimeSeconds":"60"}`},
+		{"lifetime as a fraction", `{"ciphertext":"AAAA","lifetimeSeconds":60.5}`},
+		{"not base64", `{"ciphertext":"!!!!"}`},
+		{"base64 without padding", `{"ciphertext":"AAA"}`},
+		{"base64url", `{"ciphertext":"__-_"}`},
+		{"base64 with a newline", `{"ciphertext":"AA\nAA"}`},
+		{"base64 with trailing bits", `{"ciphertext":"AAB="}`},
+		{"empty ciphertext", `{"ciphertext":""}`},
+		{"no ciphertext", `{}`},
+		{"unknown field", `{"ciphertext":"AAAA","notifyUrl":"https://example.org/hook"}`},
+		{"not an object", `[]`},
+		{"not json", `ciphertext`},
+		{"two objects", `{"ciphertext":"AAAA"}{"ciphertext":"AAAA"}`},
+		{"trailing garbage", `{"ciphertext":"AAAA"} x`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			before := e.store.calls.Load()
+			res := e.do("POST", "/api/v1/secrets", tt.body, jsonHeaders)
+			if res.Status != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400: %s", res.Status, res.Body)
+			}
+			if !strings.Contains(res.Header.Get("Content-Type"), "application/problem+json") {
+				t.Errorf("Content-Type = %q", res.Header.Get("Content-Type"))
+			}
+			_ = before
+		})
+	}
+}
+
+func TestALifetimeOutsideTheBoundsIsNeverClamped(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	res := e.do("POST", "/api/v1/secrets", `{"ciphertext":"AAAA","lifetimeSeconds":604801}`, jsonHeaders)
+	if res.Status != http.StatusBadRequest {
+		t.Fatalf("status = %d", res.Status)
+	}
+	if e.store.calls.Load() != 0 {
+		t.Error("a secret was stored with a clamped lifetime")
+	}
+	// The bounds themselves are fine.
+	for _, s := range []int64{60, 604800} {
+		e.create(t, "AAAA", &s)
+	}
+}
+
+func TestPostNeedsJSON(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data", "application/jsonx", "json"} {
+		headers := map[string]string{}
+		if ct != "" {
+			headers["Content-Type"] = ct
+		}
+		if res := e.do("POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`, headers); res.Status != http.StatusUnsupportedMediaType {
+			t.Errorf("create with %q = %d, want 415", ct, res.Status)
+		}
+		if res := e.do("POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", "{}", headers); res.Status != http.StatusUnsupportedMediaType {
+			t.Errorf("open with %q = %d, want 415", ct, res.Status)
+		}
+	}
+	for _, ct := range []string{"application/json", "application/json; charset=utf-8", "Application/JSON"} {
+		if res := e.do("POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`, map[string]string{"Content-Type": ct}); res.Status != http.StatusCreated {
+			t.Errorf("create with %q = %d, want 201", ct, res.Status)
+		}
+	}
+}
+
+func TestACrossSiteRequestGets403(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{origins: []string{"http://localhost:3000"}})
+
+	tests := []struct {
+		name    string
+		headers map[string]string
+		want    int
+	}{
+		{"sec-fetch-site cross-site", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{"another origin", map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		{"another origin with the same host name and another port", map[string]string{"Origin": "https://example.com:8443"}, http.StatusForbidden},
+		{"origin null", map[string]string{"Origin": "null"}, http.StatusForbidden},
+		{"cross-site but an allowed origin", map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "http://localhost:3000"}, http.StatusForbidden},
+		{"same origin", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://example.com"}, http.StatusCreated},
+		{"same origin, host in capitals", map[string]string{"Origin": "http://EXAMPLE.com"}, http.StatusCreated},
+		{"same site and an allowed origin", map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "http://localhost:3000"}, http.StatusCreated},
+		{"no browser headers", nil, http.StatusCreated},
+		{"navigation", map[string]string{"Sec-Fetch-Site": "none"}, http.StatusCreated},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			headers := map[string]string{"Content-Type": "application/json"}
+			for k, v := range tt.headers {
+				headers[k] = v
+			}
+			req := httptest.NewRequestWithContext(context.Background(), "POST", "http://example.com/api/v1/secrets", strings.NewReader(`{"ciphertext":"AAAA"}`))
+			for k, v := range headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			e.handler.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d: %s", rec.Code, tt.want, rec.Body.String())
+			}
+		})
+	}
+	// The open endpoint is guarded the same way.
+	req := httptest.NewRequestWithContext(context.Background(), "POST", "http://example.com/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("a cross site open = %d, want 403", rec.Code)
+	}
+}
+
+func TestTheRateLimitCountsAcrossTheThreeEndpoints(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{burst: 3})
+
+	id := e.create(t, ciphertextOf(10), nil)                                              // 1
+	if res := e.do("HEAD", "/api/v1/secrets/"+id, "", nil); res.Status != http.StatusOK { // 2
+		t.Fatalf("check = %d", res.Status)
+	}
+	if res := e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders); res.Status != http.StatusOK { // 3
+		t.Fatalf("open = %d", res.Status)
+	}
+	for _, tc := range []struct{ method, target, body string }{
+		{"POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`},
+		{"HEAD", "/api/v1/secrets/" + id, ""},
+		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
+	} {
+		res := e.do(tc.method, tc.target, tc.body, jsonHeaders)
+		if res.Status != http.StatusTooManyRequests {
+			t.Errorf("%s %s = %d, want 429", tc.method, tc.target, res.Status)
+		}
+		if res.Header.Get("Retry-After") == "" {
+			t.Errorf("%s %s has no Retry-After", tc.method, tc.target)
+		}
+	}
+	// The config does not count.
+	if res := e.do("GET", "/api/v1/config", "", nil); res.Status != http.StatusOK {
+		t.Errorf("config = %d", res.Status)
+	}
+	// The budget comes back with time.
+	e.clock.Advance(time.Minute)
+	if res := e.do("HEAD", "/api/v1/secrets/"+id, "", nil); res.Status == http.StatusTooManyRequests {
+		t.Error("the budget did not refill")
+	}
+}
+
+func TestEachClientAddressHasItsOwnBudget(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{burst: 1})
+
+	do := func(remote string) int {
+		req := httptest.NewRequestWithContext(context.Background(), "HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
+		req.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		e.handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if do("192.0.2.1:1") != http.StatusNotFound || do("192.0.2.1:2") != http.StatusTooManyRequests {
+		t.Error("the first client does not run out of its budget")
+	}
+	if do("192.0.2.2:1") != http.StatusNotFound {
+		t.Error("the second client shares the budget of the first")
+	}
+}
+
+func TestTheForwardedAddressCountsOnlyBehindATrustedProxy(t *testing.T) {
+	t.Parallel()
+	proxy := netip.MustParsePrefix("10.0.0.0/8")
+	e := newEnv(t, options{burst: 1, proxies: []netip.Prefix{proxy}})
+
+	do := func(remote, forwarded string) int {
+		req := httptest.NewRequestWithContext(context.Background(), "HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
+		req.RemoteAddr = remote
+		req.Header.Set("X-Forwarded-For", forwarded)
+		rec := httptest.NewRecorder()
+		e.handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	// Through the proxy two clients have two budgets.
+	if do("10.0.0.1:1", "203.0.113.1") != http.StatusNotFound || do("10.0.0.1:1", "203.0.113.2") != http.StatusNotFound {
+		t.Error("two clients behind the proxy share a budget")
+	}
+	if do("10.0.0.1:1", "203.0.113.1") != http.StatusTooManyRequests {
+		t.Error("the first client is not limited")
+	}
+	// From a peer that is not a proxy the header changes nothing: a client cannot pick its address.
+	if do("192.0.2.9:1", "203.0.113.50") != http.StatusNotFound || do("192.0.2.9:1", "203.0.113.51") != http.StatusTooManyRequests {
+		t.Error("a client got a new budget by writing the header")
+	}
+}
+
+func TestEveryAnswerHasTheHeaders(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	id := e.create(t, ciphertextOf(10), nil)
+
+	requests := []struct{ method, target, body string }{
+		{"POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`},
+		{"POST", "/api/v1/secrets", `{`},
+		{"HEAD", "/api/v1/secrets/" + id, ""},
+		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
+		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
+		{"GET", "/api/v1/config", ""},
+		{"GET", "/api/v1/version", ""},
+		{"POST", "/api/v1/config", "{}"},
+		{"GET", "/api/v1/nothing", ""},
+		{"GET", "/api/", ""},
+		{"GET", "/api/v1/secrets/x", ""},
+		{"GET", "/", ""},
+		{"GET", "/anything", ""},
+		// The mux answers these by itself with a redirect.
+		{"GET", "/api//v1/config", ""},
+		{"GET", "/api/v1/../v1/config", ""},
+		{"GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", ""},
+		{"POST", "/api/v1/secrets/./x", "{}"},
+	}
+	for _, rq := range requests {
+		res := e.do(rq.method, rq.target, rq.body, jsonHeaders)
+		if got := res.Header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s %s (%d): Cache-Control = %q", rq.method, rq.target, res.Status, got)
+		}
+		if got := res.Header.Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("%s %s (%d): Referrer-Policy = %q", rq.method, rq.target, res.Status, got)
+		}
+		if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s %s (%d): X-Content-Type-Options = %q", rq.method, rq.target, res.Status, got)
+		}
+		if res.Header.Get("X-Request-Id") == "" {
+			t.Errorf("%s %s (%d): no request id", rq.method, rq.target, res.Status)
+		}
+	}
+	// The redirect is among them.
+	if res := e.do("GET", "/api//v1/config", "", nil); res.Status < 300 || res.Status > 399 {
+		t.Errorf("the unclean path answered %d, the test no longer covers the redirect", res.Status)
+	}
+}
+
+func TestEveryRequestGetsItsOwnRequestID(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	a := e.do("GET", "/api/v1/config", "", map[string]string{"X-Request-ID": "mine"}).Header.Get("X-Request-Id")
+	b := e.do("GET", "/api/v1/config", "", nil).Header.Get("X-Request-Id")
+	if a == "" || a == b || a == "mine" {
+		t.Errorf("request ids %q and %q", a, b)
+	}
+}
+
+func TestOpenInParallelServesExactlyOne(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	id := e.create(t, ciphertextOf(10), nil)
+
+	const readers = 50
+	var served, refused atomic.Int64
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range readers {
+		wg.Go(func() {
+			<-start
+			switch e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders).Status {
+			case http.StatusOK:
+				served.Add(1)
+			case http.StatusNotFound:
+				refused.Add(1)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if served.Load() != 1 || refused.Load() != readers-1 {
+		t.Errorf("served %d, refused %d, want 1 and %d", served.Load(), refused.Load(), readers-1)
+	}
+}
+
+func TestTheAccessLogHoldsNoID(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	id := e.create(t, ciphertextOf(10), nil)
+	e.do("HEAD", "/api/v1/secrets/"+id, "", nil)
+	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("GET", "/api/v1/secrets/"+id+"/extra/path?token=hunter2", "", nil)
+	e.do("GET", "/some/other/path/secret-looking-thing", "", nil)
+
+	out := e.log.String()
+	for _, forbidden := range []string{id, "hunter2", "secret-looking-thing", "192.0.2.10", ciphertextOf(10), "/extra/"} {
+		if strings.Contains(out, forbidden) {
+			t.Errorf("the log holds %q:\n%s", forbidden, out)
+		}
+	}
+	for _, want := range []string{`"route":"/api/v1/secrets/{id}"`, `"route":"/api/v1/secrets/{id}/open"`, `"route":"/api/v1/secrets"`, `"route":"unmatched"`, `"method":"HEAD"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the log lacks %s:\n%s", want, out)
+		}
+	}
+}
+
+func TestMetricsCountByRoutePatternAndResult(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	id := e.create(t, ciphertextOf(10), nil)
+	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("POST", "/api/v1/secrets/x/open", "{}", jsonHeaders)
+
+	rec := httptest.NewRecorder()
+	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/metrics", nil))
+	out := rec.Body.String()
+	for _, want := range []string{
+		"burnlink_secrets_created_total 1",
+		`burnlink_secrets_opened_total{result="served"} 1`,
+		`burnlink_secrets_opened_total{result="unavailable"} 2`,
+		`burnlink_http_requests_total{method="POST",route="/api/v1/secrets/{id}/open",status="200"} 1`,
+		`burnlink_http_requests_total{method="POST",route="/api/v1/secrets/{id}/open",status="404"} 2`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the metrics lack %q", want)
+		}
+	}
+	if strings.Contains(out, id) {
+		t.Error("an id is a label value")
+	}
+}
+
+func TestAStoreFailureIs500WithoutDetails(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	id := e.create(t, ciphertextOf(10), nil)
+	e.store.failing.Store(true)
+
+	for _, rq := range []struct{ method, target, body string }{
+		{"POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`},
+		{"HEAD", "/api/v1/secrets/" + id, ""},
+		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
+	} {
+		res := e.do(rq.method, rq.target, rq.body, jsonHeaders)
+		if res.Status != http.StatusInternalServerError {
+			t.Errorf("%s %s = %d, want 500", rq.method, rq.target, res.Status)
+		}
+		if strings.Contains(res.Body, "store is down") {
+			t.Errorf("the cause is in the body: %s", res.Body)
+		}
+	}
+	if !strings.Contains(e.log.String(), "the store is down") {
+		t.Error("the cause is not in the log")
+	}
+	if strings.Contains(e.log.String(), id) {
+		t.Error("the id is in the log")
+	}
+	// A failed open is not counted as served or unavailable.
+	rec := httptest.NewRecorder()
+	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `burnlink_secrets_opened_total{result="served"} 0`) {
+		t.Error("a failed open counts as served")
+	}
+}
+
+func TestConfigAndVersion(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	res := e.do("GET", "/api/v1/config", "", nil)
+	var cfg gen.Config
+	if err := json.Unmarshal([]byte(res.Body), &cfg); err != nil || res.Status != 200 {
+		t.Fatalf("config = %d %s %v", res.Status, res.Body, err)
+	}
+	want := gen.Config{MaxCiphertextBytes: maxBytes, Lifetime: gen.Lifetime{MinSeconds: 60, MaxSeconds: 604800, DefaultSeconds: 86400}}
+	if cfg != want {
+		t.Errorf("config = %+v, want %+v", cfg, want)
+	}
+	res = e.do("GET", "/api/v1/version", "", nil)
+	var v gen.Version
+	if err := json.Unmarshal([]byte(res.Body), &v); err != nil || v.Version != "1.2.3" || v.Commit != "abc" || v.GoVersion != "go1.27.5" {
+		t.Errorf("version = %s %v", res.Body, err)
+	}
+}
+
+func TestCORSOnlyForAllowedOrigins(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{origins: []string{"http://localhost:3000"}})
+
+	res := e.do("OPTIONS", "/api/v1/secrets", "", map[string]string{
+		"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type",
+	})
+	if res.Status != http.StatusNoContent || res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:3000" {
+		t.Errorf("preflight = %d %v", res.Status, res.Header)
+	}
+	if res.Header.Get("Access-Control-Allow-Credentials") != "" {
+		t.Error("credentials are allowed")
+	}
+	res = e.do("GET", "/api/v1/config", "", map[string]string{"Origin": "http://localhost:3000"})
+	if res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:3000" || !strings.Contains(res.Header.Get("Vary"), "Origin") {
+		t.Errorf("simple request headers = %v", res.Header)
+	}
+	res = e.do("GET", "/api/v1/config", "", map[string]string{"Origin": "https://evil.example"})
+	if res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Error("another origin is allowed")
+	}
+	res = e.do("OPTIONS", "/api/v1/secrets", "", map[string]string{"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+	if res.Status == http.StatusNoContent || res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("preflight of another origin = %d %v", res.Status, res.Header)
+	}
+}
+
+func TestNoCORSWithoutAllowedOrigins(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	res := e.do("GET", "/api/v1/config", "", map[string]string{"Origin": "http://localhost:3000"})
+	if res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Error("CORS is on by default")
+	}
+}
+
+func TestAPanicIs500(t *testing.T) {
+	t.Parallel()
+	logs := &bytes.Buffer{}
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
+	m := metrics.New()
+	h, err := secrets.New(secrets.Config{
+		Vault: panicVault{}, MaxBytes: 10, LifetimeMin: time.Second, LifetimeMax: time.Hour, LifetimeDefault: time.Minute,
+		Limiter: ratelimit.New(10, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil), Logger: logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := httpserver.New(httpserver.Options{Logger: logger, Metrics: m, Secrets: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), "HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("status %d, headers %v", rec.Code, rec.Header())
+	}
+	if strings.Contains(logs.String(), "BBBBBBBBBBBBBBBBBBBBBB") {
+		t.Error("the id is in the log")
+	}
+}
+
+type panicVault struct{}
+
+func (panicVault) Put(context.Context, string, []byte, time.Duration) error { panic("boom") }
+func (panicVault) Take(context.Context, string) ([]byte, error)             { panic("boom") }
+func (panicVault) Exists(context.Context, string) (bool, error)             { panic("boom") }
+
+func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	spec, err := gen.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, item := range spec.Paths.Map() {
+		for method := range item.Operations() {
+			target := strings.ReplaceAll(path, "{id}", "BBBBBBBBBBBBBBBBBBBBBB")
+			res := e.do(method, target, "{}", jsonHeaders)
+			// A route of the contract is never the catch-all 404 problem of /api/.
+			if res.Status == http.StatusNotFound && strings.Contains(res.Body, "The resource does not exist") {
+				t.Errorf("%s %s is in the contract but not in the router", method, path)
+			}
+			if res.Status == http.StatusMethodNotAllowed || res.Status == http.StatusNotImplemented {
+				t.Errorf("%s %s answered %d", method, path, res.Status)
+			}
+		}
+	}
+}
+
+func TestOperationsServer(t *testing.T) {
+	t.Parallel()
+	cs := &countingStore{Store: memstore.New()}
+	lc := httpserver.NewLifecycle()
+	m := metrics.New()
+	srv := httpserver.NewOperationsServer(":0", m, cs, lc)
+
+	get := func(target string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", target, nil))
+		return rec
+	}
+	if rec := get("/healthz"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ok"`) {
+		t.Errorf("healthz = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := get("/readyz"); rec.Code != 200 {
+		t.Errorf("readyz = %d", rec.Code)
+	}
+	if rec := get("/metrics"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "burnlink_secrets_created_total") {
+		t.Errorf("metrics = %d", rec.Code)
+	}
+	cs.failing.Store(true)
+	if rec := get("/readyz"); rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "down") {
+		t.Errorf("readyz with a dead store = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := get("/healthz"); rec.Code != 200 {
+		t.Errorf("healthz with a dead store = %d: the process lives", rec.Code)
+	}
+	cs.failing.Store(false)
+	lc.Begin()
+	if rec := get("/readyz"); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("readyz while shutting down = %d", rec.Code)
+	}
+}
+
+func TestRunStopsCleanlyOnCancel(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	srv := httpserver.NewServer("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	svc, err := httpserver.Listen(ctx, srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lc := httpserver.NewLifecycle()
+	done := make(chan error, 1)
+	go func() { done <- httpserver.Run(ctx, slog.New(slog.DiscardHandler), 2*time.Second, lc, svc) }()
+
+	url := "http://" + svc.Listener.Addr().String()
+	var resp *http.Response
+	for range 50 {
+		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+		if resp, err = http.DefaultClient.Do(req); err == nil {
+			_ = resp.Body.Close()
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("the server does not answer: %v", err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run = %v, want nil", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return")
+	}
+	select {
+	case <-lc.Done():
+	default:
+		t.Error("the shutdown did not begin")
+	}
+}
+
+func TestHealthcheck(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	if err := httpserver.Healthcheck(t.Context(), addr); err != nil {
+		t.Errorf("Healthcheck = %v", err)
+	}
+	srv.Close()
+	if err := httpserver.Healthcheck(t.Context(), addr); err == nil {
+		t.Error("Healthcheck of a closed server succeeded")
+	}
+	if err := httpserver.Healthcheck(t.Context(), "nonsense"); err == nil {
+		t.Error("Healthcheck of a bad address succeeded")
+	}
+	_ = strconv.Itoa
+}
+
+func TestAHeadAnswerOfARealServerHasNoBody(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	srv := httptest.NewServer(e.handler)
+	t.Cleanup(srv.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, srv.URL+"/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusNotFound || len(body) != 0 || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("HEAD = %d, %d body bytes, Cache-Control %q", resp.StatusCode, len(body), resp.Header.Get("Cache-Control"))
+	}
+}
