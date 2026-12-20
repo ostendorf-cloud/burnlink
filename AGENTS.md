@@ -1,0 +1,32 @@
+# burnlink
+
+A one time secret service. The browser encrypts, the Go API stores the ciphertext and hands it out
+once, a Nuxt page in `apps/app` is the interface.
+
+## Layout
+
+- `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts`
+  are generated from it: run `task generate`.
+- `cmd/server` and `internal/` are the API. The handlers are written by hand: the answers of the
+  secret endpoints are fixed to the byte.
+- `internal/payload` and `apps/app/app/utils/crypto.ts` are the two sides of one format. The
+  constants are in `internal/payload/format.json`, the vectors in `testdata/format`. Read
+  `decisions/` before changing either.
+- `build/<image>/Containerfile` builds the images. `compose.yaml` is the local environment.
+- `scripts/` holds the Python of the checks and the release, `tests/` its tests.
+
+## Work
+
+- `task dev` runs Valkey from Compose, the API with reload and the web app with reload.
+- `task up` runs the three built images. `task check` runs every check, `task fmt` formats.
+- Tools come from `mise.toml`. Run Python scripts and tests through `mise exec`.
+
+## Rules
+
+- The skills of `ostendorf-cloud-skills` apply. A decision record in `decisions/` wins over a
+  skill in this repository.
+- A secret, a key, a passphrase or an id never goes into a log, a metric label or an error text.
+- Every answer under `/api/v1/secrets` keeps its fixed shape: one `404` for everything that is
+  not available, `no-store` and `no-referrer` on all of them.
+- Every source file starts with an SPDX line. Text in the interface lives in
+  `apps/app/i18n/locales`, in English and German.
