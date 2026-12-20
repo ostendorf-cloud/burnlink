@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package config_test
+
+import (
+	"log/slog"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/ostendorf-cloud/burnlink/internal/config"
+)
+
+func lookup(env map[string]string) config.Lookup {
+	return func(name string) (string, bool) {
+		v, ok := env[name]
+		return v, ok
+	}
+}
+
+func withStore(env map[string]string) map[string]string {
+	out := map[string]string{"STORE_ADDR": "valkey:6379"}
+	for k, v := range env {
+		out[k] = v
+	}
+	return out
+}
+
+func TestLoadDefaults(t *testing.T) {
+	t.Parallel()
+
+	got, err := config.Load(lookup(withStore(nil)))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := config.Config{
+		Addr:        ":8080",
+		MetricsAddr: ":9090",
+		LogLevel:    slog.LevelInfo,
+		Store:       config.Store{Addr: "valkey:6379"},
+		Secrets: config.Secrets{
+			MaxBytes:        1 << 20,
+			LifetimeMin:     time.Minute,
+			LifetimeMax:     7 * 24 * time.Hour,
+			LifetimeDefault: 24 * time.Hour,
+		},
+		RateLimit: config.RateLimit{Burst: 10, Per: time.Minute},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("config mismatch (-want +got):\n%s", diff)
+	}
+	if len(got.TrustedProxies) != 0 || len(got.AllowedOrigins) != 0 {
+		t.Errorf("trusted proxies and origins must be empty by default, got %v and %v", got.TrustedProxies, got.AllowedOrigins)
+	}
+}
+
+func TestLoadOverrides(t *testing.T) {
+	t.Parallel()
+
+	got, err := config.Load(lookup(withStore(map[string]string{
+		"ADDR":                    "127.0.0.1:8081",
+		"METRICS_ADDR":            "127.0.0.1:9091",
+		"LOG_LEVEL":               "debug",
+		"TRUSTED_PROXIES":         "10.0.0.0/8, 192.0.2.7",
+		"ALLOWED_ORIGINS":         "http://localhost:3000",
+		"STORE_TLS":               "true",
+		"SECRET_MAX_BYTES":        "2048",
+		"SECRET_LIFETIME_MIN":     "30s",
+		"SECRET_LIFETIME_MAX":     "2d",
+		"SECRET_LIFETIME_DEFAULT": "1h",
+		"RATE_LIMIT_BURST":        "3",
+		"RATE_LIMIT_PER":          "10s",
+	})))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.Addr != "127.0.0.1:8081" || got.MetricsAddr != "127.0.0.1:9091" || got.LogLevel != slog.LevelDebug || !got.Store.TLS {
+		t.Errorf("unexpected basics: %+v", got)
+	}
+	wantProxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32")}
+	if !slices.Equal(wantProxies, got.TrustedProxies) {
+		t.Errorf("proxies = %v, want %v", got.TrustedProxies, wantProxies)
+	}
+	if diff := cmp.Diff([]string{"http://localhost:3000"}, got.AllowedOrigins); diff != "" {
+		t.Errorf("origins mismatch (-want +got):\n%s", diff)
+	}
+	wantSecrets := config.Secrets{MaxBytes: 2048, LifetimeMin: 30 * time.Second, LifetimeMax: 48 * time.Hour, LifetimeDefault: time.Hour}
+	if got.Secrets != wantSecrets {
+		t.Errorf("Secrets = %+v, want %+v", got.Secrets, wantSecrets)
+	}
+	if got.RateLimit != (config.RateLimit{Burst: 3, Per: 10 * time.Second}) {
+		t.Errorf("RateLimit = %+v", got.RateLimit)
+	}
+}
+
+func TestLoadRejections(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"no store", map[string]string{"STORE_ADDR": " "}, "STORE_ADDR: is required"},
+		{"store without port", map[string]string{"STORE_ADDR": "valkey"}, "STORE_ADDR"},
+		{"store port out of range", map[string]string{"STORE_ADDR": "valkey:70000"}, "STORE_ADDR"},
+		{"addr without port", map[string]string{"ADDR": "localhost"}, "ADDR: must be host:port"},
+		{"same listeners", map[string]string{"ADDR": ":8080", "METRICS_ADDR": ":8080"}, "must differ from ADDR"},
+		{"log level", map[string]string{"LOG_LEVEL": "loud"}, "LOG_LEVEL"},
+		{"proxy not an address", map[string]string{"TRUSTED_PROXIES": "proxy.example"}, "TRUSTED_PROXIES"},
+		{"origin with a path", map[string]string{"ALLOWED_ORIGINS": "https://a.example/x"}, "ALLOWED_ORIGINS"},
+		{"origin with default port", map[string]string{"ALLOWED_ORIGINS": "https://a.example:443"}, "default port"},
+		{"bool", map[string]string{"STORE_TLS": "maybe"}, "STORE_TLS"},
+		{"size zero", map[string]string{"SECRET_MAX_BYTES": "0"}, "SECRET_MAX_BYTES"},
+		{"size not a number", map[string]string{"SECRET_MAX_BYTES": "big"}, "SECRET_MAX_BYTES"},
+		{"size above the hard cap", map[string]string{"SECRET_MAX_BYTES": "999999999"}, "SECRET_MAX_BYTES"},
+		{"min above max", map[string]string{"SECRET_LIFETIME_MIN": "2h", "SECRET_LIFETIME_MAX": "1h"}, "must not exceed"},
+		{"default above max", map[string]string{"SECRET_LIFETIME_MAX": "1h"}, "SECRET_LIFETIME_DEFAULT"},
+		{"default below min", map[string]string{"SECRET_LIFETIME_MIN": "48h", "SECRET_LIFETIME_MAX": "72h"}, "SECRET_LIFETIME_DEFAULT"},
+		{"lifetime not a duration", map[string]string{"SECRET_LIFETIME_DEFAULT": "soon"}, "SECRET_LIFETIME_DEFAULT"},
+		{"lifetime above the hard cap", map[string]string{"SECRET_LIFETIME_MAX": "90d"}, "SECRET_LIFETIME_MAX"},
+		{"min with a fraction of a second", map[string]string{"SECRET_LIFETIME_MIN": "1500ms"}, "whole number of seconds"},
+		{"max with a fraction of a second", map[string]string{"SECRET_LIFETIME_MAX": "90m500ms"}, "whole number of seconds"},
+		{"burst zero", map[string]string{"RATE_LIMIT_BURST": "0"}, "RATE_LIMIT_BURST"},
+		{"per zero", map[string]string{"RATE_LIMIT_PER": "0s"}, "RATE_LIMIT_PER"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := config.Load(lookup(withStore(tt.env)))
+			if err == nil {
+				t.Fatalf("Load succeeded, want an error with %q", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %q, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadReportsEveryProblemAtOnce(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(lookup(map[string]string{"LOG_LEVEL": "loud", "RATE_LIMIT_BURST": "0"}))
+	if err == nil {
+		t.Fatal("Load succeeded")
+	}
+	for _, want := range []string{"STORE_ADDR", "LOG_LEVEL", "RATE_LIMIT_BURST"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %s", err, want)
+		}
+	}
+}
+
+func TestSecretsFromFiles(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(file, []byte("from-the-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := config.Load(lookup(withStore(map[string]string{"STORE_PASSWORD_FILE": file, "STORE_USERNAME": "burnlink"})))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.Store.Password.Reveal() != "from-the-file" || got.Store.Username.Reveal() != "burnlink" {
+		t.Errorf("credentials not read: %+v", got.Store)
+	}
+}
+
+func TestSecretIsRejectedTwiceAndNeverPrinted(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := config.Load(lookup(withStore(map[string]string{"STORE_PASSWORD": "a", "STORE_PASSWORD_FILE": file})))
+	if err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("error = %v, want one about both being set", err)
+	}
+	_, err = config.Load(lookup(withStore(map[string]string{"STORE_PASSWORD_FILE": filepath.Join(t.TempDir(), "missing")})))
+	if err == nil || !strings.Contains(err.Error(), "cannot read the file") {
+		t.Errorf("error = %v, want one about the file", err)
+	}
+
+	cfg, err := config.Load(lookup(withStore(map[string]string{"STORE_PASSWORD": "hunter2"})))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, shown := range []string{cfg.Store.Password.String(), cfg.Store.Password.LogValue().String()} {
+		if strings.Contains(shown, "hunter2") {
+			t.Errorf("the password shows itself: %q", shown)
+		}
+	}
+	text, err := cfg.Store.Password.MarshalText()
+	if err != nil || strings.Contains(string(text), "hunter2") {
+		t.Errorf("MarshalText = %q, %v", text, err)
+	}
+}
+
+func TestStoreAddrErrorDoesNotEchoTheValue(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(lookup(map[string]string{"STORE_ADDR": "redis://user:topsecret@host"})) //nolint:gosec // A test value.
+	if err == nil || strings.Contains(err.Error(), "topsecret") {
+		t.Errorf("error = %v, want one without the pasted password", err)
+	}
+}
+
+func TestLoadMetricsAddr(t *testing.T) {
+	t.Parallel()
+
+	got, err := config.LoadMetricsAddr(lookup(nil))
+	if err != nil || got != ":9090" {
+		t.Errorf("LoadMetricsAddr = %q, %v", got, err)
+	}
+	if _, err := config.LoadMetricsAddr(lookup(map[string]string{"METRICS_ADDR": "nope"})); err == nil {
+		t.Error("an address without a port is accepted")
+	}
+}
+
+func TestParseDuration(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		in      string
+		want    time.Duration
+		wantErr bool
+	}{
+		{"90s", 90 * time.Second, false},
+		{"7d", 7 * 24 * time.Hour, false},
+		{"1h30m", 90 * time.Minute, false},
+		{"d", 0, true},
+		{"-1d", 0, true},
+		{"1.5d", 0, true},
+		{"soon", 0, true},
+	}
+	for _, tt := range tests {
+		got, err := config.ParseDuration(tt.in)
+		if (err != nil) != tt.wantErr || got != tt.want {
+			t.Errorf("ParseDuration(%q) = %v, %v", tt.in, got, err)
+		}
+	}
+}
