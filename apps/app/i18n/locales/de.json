@@ -107,7 +107,7 @@
       "gone": "Der Link ist unbekannt, abgelaufen oder wurde schon geöffnet. Mehr lässt sich dazu nicht sagen.",
       "rateLimited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut. Das Geheimnis wurde nicht geöffnet.",
       "unreachable": "Der Server war nicht erreichbar. Das Geheimnis wurde nicht geöffnet. Versuche es erneut, wenn die Verbindung wieder geht.",
-      "openFailed": "Der Server war nicht erreichbar. Wenn der Link später wieder geht, ist das Geheimnis noch da. Meldet er, der Link sei weg, hat es jemand geöffnet.",
+      "openFailed": "Der Server war nicht erreichbar. Wenn der Link später wieder geht, ist das Geheimnis vielleicht noch da. Meldet er, der Link sei weg, ist das Geheimnis schon weg, vielleicht weil dieser Versuch es geöffnet hat.",
       "unsupported": "Dieses Geheimnis nutzt ein Format, das diese Seite nicht kennt.",
       "damaged": "Der Link ist unvollständig oder beschädigt. Der Server hat das Geheimnis schon gelöscht."
     },
@@ -177,6 +177,14 @@
       "server": "Der Server kann ein gespeichertes Geheimnis nicht lesen, liefert aber den Code, der verschlüsselt. Ein übernommener Server könnte geänderten Code ausliefern. Verschlüsselung im Browser ist so viel wert wie die Auslieferung der Seite.",
       "ends": "Beide Enden liegen außerhalb. Das Geheimnis kam von irgendwoher vor dem Formular, und nach dem Aufdecken steht es in einem Fenster auf dem Bildschirm eines Menschen.",
       "visible": "Der Server weiß, dass ein Geheimnis erstellt und dass es geöffnet wurde. Den Inhalt kennt er nicht."
+    },
+    "hardening": {
+      "title": "Was die Server zusätzlich tun",
+      "csp": "static-server liefert die Seite mit einer strengen Content Security Policy aus: Skripte und Stile nur per Hash, kein unsafe-inline, kein unsafe-eval und connect-src 'self'. Die Seite ruft keinen anderen Ursprung auf.",
+      "assets": "Jedes Skript, jeder Stil, jede Schrift und jedes Bild kommt von dieser Seite. Kein Dritter sieht einen Besuch.",
+      "referrer": "Die API sendet Referrer-Policy: no-referrer und static-server sendet same-origin, sodass keine andere Seite je einen Pfad mit einer Kennung erhält.",
+      "logs": "Das Protokoll der API nennt nur das Routenmuster, nie eine Kennung, ein Chiffrat oder einen Pfad mit Kennung.",
+      "cache": "Die API sendet bei jeder Antwort no-store. Das HTML der Seite ist für jeden Pfad dieselbe App-Hülle und enthält weder Kennung noch Schlüssel noch Geheimnis, daher darf static-server dafür no-cache senden."
     }
   }
 }

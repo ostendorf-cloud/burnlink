@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 
-const api = 'http://127.0.0.1:8787'
+const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
 
 interface State {
   calls: { create: number; check: number; open: number }
@@ -78,6 +78,7 @@ test('a passphrase is asked after the fetch, and a wrong one costs nothing', asy
   const link = await share(page, 'behind a passphrase', 'correct horse')
   const reader = await context.newPage()
   await reader.goto(link)
+  const before = (await state(reader)).calls.open
   await reader.getByRole('button', { name: 'Reveal the secret' }).click()
 
   await expect(reader.getByRole('heading', { name: 'Passphrase needed' })).toBeVisible()
@@ -89,7 +90,7 @@ test('a passphrase is asked after the fetch, and a wrong one costs nothing', asy
   await reader.getByRole('button', { name: 'Open' }).click()
   await expect(reader.getByTestId('revealed-text')).toHaveText('behind a passphrase')
   // The server saw one open call, however many guesses there were.
-  expect((await state(reader)).calls.open).toBeGreaterThanOrEqual(1)
+  expect((await state(reader)).calls.open).toBe(before + 1)
 })
 
 test('a link without a key never reaches the server', async ({ page }) => {

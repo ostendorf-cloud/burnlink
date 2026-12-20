@@ -107,7 +107,7 @@
       "gone": "The link is unknown, expired or was already opened. Nothing more can be said about which.",
       "rateLimited": "Too many requests. Wait a moment and try again. The secret was not opened.",
       "unreachable": "The server could not be reached. The secret was not opened. Try again when the connection works.",
-      "openFailed": "The server could not be reached. If the link works again later, the secret is still there. If it says the link is gone, someone opened it.",
+      "openFailed": "The server could not be reached. If the link works again later, the secret may still be there. If it says the link is gone, the secret is already gone, perhaps because this attempt opened it.",
       "unsupported": "This secret uses a format this page does not know.",
       "damaged": "The link is incomplete or damaged. The server has already deleted the secret."
     },
@@ -177,6 +177,14 @@
       "server": "The server cannot read a stored secret, but it serves the code that encrypts. A server that was taken over could serve changed code. Encryption in a browser is worth as much as the delivery of the page.",
       "ends": "Both ends are outside this. The secret came from somewhere before the form, and after the reveal it sits in a window on someone's screen.",
       "visible": "The server knows that a secret was created and that it was opened. It does not know the content."
+    },
+    "hardening": {
+      "title": "What the servers add",
+      "csp": "The page is served by static-server with a strict content security policy: scripts and styles only by hash, no unsafe-inline, no unsafe-eval, and connect-src 'self'. The page calls no other origin.",
+      "assets": "Every script, style, font and image comes from this site. No third party sees a visit.",
+      "referrer": "The API sends Referrer-Policy: no-referrer and static-server sends same-origin, so no other site ever receives a path with an id.",
+      "logs": "The log of the API names the route pattern only, never an id, a ciphertext or a path with an id.",
+      "cache": "The API sends no-store on every answer. The HTML of the page is the same app shell for every path and holds no id, key or secret, so static-server may send no-cache for it."
     }
   }
 }

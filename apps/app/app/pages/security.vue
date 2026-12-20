@@ -98,6 +98,19 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
     </section>
 
     <section class="flex flex-col gap-3 rounded-lg border p-5">
+      <h2 class="text-lg font-semibold">{{ t('security.hardening.title') }}</h2>
+      <div>
+        <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
+          <li>{{ t('security.hardening.csp') }}</li>
+          <li>{{ t('security.hardening.assets') }}</li>
+          <li>{{ t('security.hardening.referrer') }}</li>
+          <li>{{ t('security.hardening.logs') }}</li>
+          <li>{{ t('security.hardening.cache') }}</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.limits.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
