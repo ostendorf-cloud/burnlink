@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The brand of burnlink: a warm neutral gray (seed #8a817a) and one accent in the red orange of
+ * a glowing ember (seed #d9532b). The accent is the role `primary`: it marks the main action and
+ * the focus ring, and nothing else. The values below are the seeds moved until the text on them
+ * keeps WCAG AA contrast in both themes. This is the only place of the app with color values.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(0.985 0.003 60);
+  --foreground: oklch(0.22 0.01 60);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.01 60);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.01 60);
+
+  --primary: oklch(0.52 0.17 38);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.96 0.005 60);
+  --secondary-foreground: oklch(0.27 0.01 60);
+  --muted: oklch(0.96 0.005 60);
+  --muted-foreground: oklch(0.48 0.012 60);
+  --accent: oklch(0.945 0.008 60);
+  --accent-foreground: oklch(0.22 0.01 60);
+  --destructive: oklch(0.5 0.19 27);
+
+  --border: oklch(0.9 0.006 60);
+  --input: oklch(0.62 0.012 60);
+  --ring: oklch(0.52 0.17 38);
+}
+
+.dark {
+  --background: oklch(0.17 0.006 60);
+  --foreground: oklch(0.96 0.004 60);
+  --card: oklch(0.21 0.007 60);
+  --card-foreground: oklch(0.96 0.004 60);
+  --popover: oklch(0.23 0.007 60);
+  --popover-foreground: oklch(0.96 0.004 60);
+
+  --primary: oklch(0.72 0.16 40);
+  --primary-foreground: oklch(0.17 0.01 40);
+  --secondary: oklch(0.27 0.007 60);
+  --secondary-foreground: oklch(0.96 0.004 60);
+  --muted: oklch(0.27 0.007 60);
+  --muted-foreground: oklch(0.72 0.012 60);
+  --accent: oklch(0.31 0.008 60);
+  --accent-foreground: oklch(0.96 0.004 60);
+  --destructive: oklch(0.7 0.16 25);
+
+  --border: oklch(0.31 0.007 60);
+  --input: oklch(0.57 0.012 60);
+  --ring: oklch(0.72 0.16 40);
+}

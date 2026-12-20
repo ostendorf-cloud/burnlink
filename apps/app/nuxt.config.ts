@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+
+export default defineNuxtConfig({
+  compatibilityDate: '2026-12-01',
+  ssr: false,
+  devtools: { enabled: false },
+  telemetry: false,
+
+  // The shared UI library.
+  extends: ['@ostendorf-cloud/ui'],
+
+  modules: ['@nuxt/eslint', '@nuxtjs/i18n'],
+
+  // The tokens of the app, loaded after the layer. They override the defaults of the library.
+  css: ['~/assets/css/app.css'],
+
+  typescript: {
+    strict: true,
+    typeCheck: false,
+  },
+
+  devServer: {
+    host: '127.0.0.1',
+    port: 3000,
+  },
+
+  // The dev server forwards the API to the Go server of `task dev`. The image serves the app on
+  // its own host and the API behind the same proxy, so the page calls its own origin.
+  nitro: {
+    compressPublicAssets: true,
+    devProxy: { '/api': { target: 'http://127.0.0.1:8080/api', changeOrigin: false } },
+  },
+
+  app: {
+    head: {
+      htmlAttrs: { lang: 'en' },
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+    },
+  },
+
+  i18n: {
+    strategy: 'prefix',
+    defaultLocale: 'en',
+    locales: [
+      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
+      { code: 'de', language: 'de-DE', name: 'Deutsch', file: 'de.json' },
+    ],
+    // First visit: the path, then the stored choice, then the browser, then the default.
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'burnlink_locale',
+      cookieSecure: !import.meta.dev,
+      redirectOn: 'root',
+      alwaysRedirect: false,
+      fallbackLocale: 'en',
+    },
+  },
+})
