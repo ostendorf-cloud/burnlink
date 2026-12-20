@@ -13,8 +13,9 @@
 # What the server stores (the schema has no field for it): the ciphertext under a random id and its
 # lifetime, in Valkey (internal/store/valkey). The lifetime is 1 minute to 7 days, 24 hours by
 # default (internal/config/config.go). The ciphertext is deleted on the first reveal or at the end of
-# the lifetime. The rate limiter (internal/ratelimit) keeps the client address in memory only, until
-# its bucket refills. Nothing is written to disk or to a log.
+# the lifetime. The rate limiter (internal/ratelimit) keeps the client address in memory only. It
+# stays there until 100,000 newer addresses push it out or the API restarts. It is never written to
+# disk or to a log.
 
 hosting:
   provider: own cluster
@@ -40,9 +41,9 @@ forms: []
 third_parties: []
 
 storage:
-  # Set by the server of the app and by the browser, when the visitor chooses a language
-  # (@nuxtjs/i18n, detectBrowserLanguage in apps/app/nuxt.config.ts). The lifetime is the default of
-  # the module, 365 days.
+  # Set by the browser through @nuxtjs/i18n (detectBrowserLanguage in apps/app/nuxt.config.ts), on the
+  # first page load and on every switch of language. The app is a static single page, so no server
+  # sets it. The lifetime is the default of the module, 365 days.
   - key: burnlink_locale
     purpose: Remember the chosen language
     duration: 1 year
