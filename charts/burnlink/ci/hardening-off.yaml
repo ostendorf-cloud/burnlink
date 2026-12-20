@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# The container hardening switched off in both components, with contexts of the operator.
+# Layered on the install values of the install check, so it holds only what differs.
+api:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+  securityContext:
+    readOnlyRootFilesystem: true
+app:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+  securityContext:
+    readOnlyRootFilesystem: true

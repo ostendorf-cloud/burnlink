@@ -42,7 +42,12 @@ Each job is a required status of `main`.
   `task gitignore:sync` renders the region again after a tool update. Add own lines below the
   region, with a comment that says why.
 - `check:generate` and `check:web-generate` fail when the generated code is stale. Run
-  `task generate`.
+  `task generate`. It also writes `charts/burnlink/README.md` with `helm-docs`, and
+  `check:chart-docs` fails when that file is stale.
+- `check:chart-lint`, `check:chart-unittest` and `check:chart-kubeconform` check the chart in
+  `charts/burnlink`. `check:chart-install` installs it into a k3s cluster that enforces
+  NetworkPolicy, with Valkey behind a policy, so it needs a container engine that runs a
+  privileged container. It builds the images first.
 
 ## Changing the format of a secret
 

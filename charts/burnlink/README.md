@@ -1,0 +1,144 @@
+# burnlink
+
+The burnlink API and web app. Valkey is not part of the chart.
+
+**Homepage:** <https://github.com/ostendorf-cloud/burnlink>
+
+## Install
+
+The chart is an OCI artifact. Install it from `oci://ghcr.io/ostendorf-cloud/charts/burnlink`. Pick a version from the [releases](https://github.com/ostendorf-cloud/burnlink/releases), which name the chart and the images with the same number. The chart needs a Valkey that you run. It ships none.
+
+```sh
+helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
+  --version <version> \
+  --namespace burnlink --create-namespace \
+  --values values.yaml
+```
+
+A `values.yaml` for a Valkey with a password, behind an ingress controller:
+
+```yaml
+host: burnlink.example.com
+valkey:
+  address: valkey.valkey.svc:6379
+  existingSecret: burnlink-valkey
+ingressEnabled: true
+ingressClassName: nginx
+ingressTls: burnlink-tls
+api:
+  # Replace the example with the range of your ingress controller or proxy.
+  trustedProxies: ["192.0.2.0/24"]
+```
+
+`helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app through their Services.
+
+## The Valkey password
+
+The chart never holds a password. Create a Secret in the namespace of the release and name it in `valkey.existingSecret`. The key is `password` unless you set `valkey.existingSecretKey`:
+
+```sh
+kubectl --namespace burnlink create secret generic burnlink-valkey \
+  --from-literal=password="$(openssl rand -hex 24)"
+```
+
+The same value is the `requirepass` of Valkey. The API reads it from the file `/run/secrets/valkey/password` (`STORE_PASSWORD_FILE`), so it is not in the environment of the pod. A Valkey without a password needs no Secret: leave `valkey.existingSecret` empty.
+
+## One host, two paths
+
+The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so the API has no CORS list and the app has no address of the API. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
+
+- `ingressEnabled` creates an Ingress for `host` with these two paths.
+- `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
+- With both off, you route the Services yourself.
+
+Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+
+## Trusted proxies
+
+The rate limit counts requests per client address. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
+
+Set the list to the range of the ingress controller or the proxy and to nothing wider. An entry that covers addresses outside your proxies lets a client send its own `X-Forwarded-For`, and the client then picks the address the rate limit counts.
+
+## NetworkPolicy
+
+`networkPolicyEnabled` creates one policy for the API and one for the app, with ingress and egress:
+
+| Policy | Ingress | Egress |
+|---|---|---|
+| API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
+| App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
+
+`networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
+
+## Metrics
+
+`serviceMonitorEnabled` creates a ServiceMonitor for each component. It needs the CRDs of the Prometheus Operator. Set `serviceMonitorLabels` to the label that your Prometheus selects on.
+
+## Source Code
+
+* <https://github.com/ostendorf-cloud/burnlink>
+
+## Requirements
+
+Kubernetes: `>=1.30.0-0`
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| api.extraEnv | list | `[]` | More environment variables of the API, in the form of a container `env` list. An entry may use `valueFrom`. |
+| api.hardeningEnabled | bool | `true` | Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
+| api.image.digest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
+| api.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-api"` | Repository of the API image. |
+| api.image.tag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
+| api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
+| api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`). |
+| api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
+| api.rateLimitBurst | string | `""` | Requests one client address may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server. |
+| api.rateLimitPer | string | `""` | Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server. |
+| api.replicas | int | `1` | Number of API pods. The API keeps nothing in memory that a second pod needs, the secrets are in Valkey. |
+| api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |
+| api.secretLifetimeDefault | string | `""` | Lifetime when the sender asks for none, for example `24h` (`SECRET_LIFETIME_DEFAULT`). Empty uses the default of the server. |
+| api.secretLifetimeMax | string | `""` | Longest lifetime a sender may ask for, for example `7d` (`SECRET_LIFETIME_MAX`). Empty uses the default of the server. |
+| api.secretLifetimeMin | string | `""` | Shortest lifetime a sender may ask for, for example `1m` (`SECRET_LIFETIME_MIN`). Empty uses the default of the server. |
+| api.secretMaxBytes | string | `""` | Largest secret in bytes, after decoding (`SECRET_MAX_BYTES`). Empty uses the default of the server. |
+| api.securityContext | object | `{}` | Security context of the API container. Used only with `hardeningEnabled: false`. |
+| api.trustedProxies | list | `[]` | Networks of the proxies in front of the API, as CIDR ranges (`TRUSTED_PROXIES`). Only a request from these peers may name the client address in `X-Forwarded-For`, which the rate limit uses. Set it to the range of the ingress controller or the proxy. A wrong entry lets a client forge its address. Empty trusts no proxy. |
+| app.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| app.extraEnv | list | `[]` | More environment variables of the app, in the form of a container `env` list. An entry may use `valueFrom`. |
+| app.hardeningEnabled | bool | `true` | Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
+| app.image.digest | string | `""` | Digest of the app image, for example `sha256:...`. It replaces the tag. |
+| app.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-app"` | Repository of the app image. |
+| app.image.tag | string | `""` | Tag of the app image. Empty means the `appVersion` of the chart. |
+| app.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the app image. |
+| app.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
+| app.podSecurityContext | object | `{}` | Security context of the app pod. Used only with `hardeningEnabled: false`. |
+| app.replicas | int | `1` | Number of app pods. The app is stateless. |
+| app.resources | object | `{}` | Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
+| app.securityContext | object | `{}` | Security context of the app container. Used only with `hardeningEnabled: false`. |
+| fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
+| host | string | `""` | Host name of the Ingress and the HTTPRoute. The API answers below `/api` and the app on every other path of this host. Required when one of the two is on. |
+| httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute for `host`, with the same two rules. The chart does not create the Gateway. |
+| httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
+| ingressAnnotations | object | `{}` | Annotations of the Ingress. |
+| ingressClassName | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |
+| ingressEnabled | bool | `false` | Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. |
+| ingressTls | string | `""` | Name of the TLS Secret of the host. Empty adds no TLS block. |
+| nameOverride | string | `""` | Replaces the chart name in resource names. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API and one for the app. They limit ingress and egress. The API may reach DNS and Valkey, the app only DNS. |
+| networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP ports (8080 and 3000), in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
+| networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports (9090 and 9091), in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. The pod of `helm test` reaches the metrics port of the API in any case. |
+| networkPolicyValkeyTo | list | `[]` | Peers the API may reach on the port of `valkey.address`, in the form of `NetworkPolicy` `to` entries, for example `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: valkey}}}]`. Required while `networkPolicyEnabled` is on. |
+| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API and one for the app. It needs the CRD of the Prometheus Operator. |
+| serviceMonitorInterval | string | `"30s"` | Scrape interval. |
+| serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
+| serviceType | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP. |
+| testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
+| testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test` for the app, a small image with `curl`. The check of static-server calls only its own loopback address, so the test container requests the Service of the app with `curl`. |
+| testImage.tag | string | `"8.24.0"` | Tag of the test image. |
+| valkey.address | string | `""` | Address of Valkey as `host:port`. Required: the chart ships no Valkey. |
+| valkey.existingSecret | string | `""` | Name of an existing Secret that holds the password of Valkey. The API reads it from a file (`STORE_PASSWORD_FILE`), so it never sits in the environment. Empty means no password. |
+| valkey.existingSecretKey | string | `"password"` | Key of the password in that Secret. |
+| valkey.tls | bool | `false` | Connect to Valkey over TLS (`STORE_TLS`). |
+| valkey.username | string | `""` | ACL user of Valkey (`STORE_USERNAME`). Empty uses the default user. |

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: app deployment
+templates:
+  - templates/deployment-app.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: bl
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: sets the listen addresses as static-server wants them
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_LISTEN_ADDR")].value', value: ":3000" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_METRICS_LISTEN_ADDR")].value', value: "0.0.0.0:9091" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_BEHIND_TLS_PROXY")].value', value: "true" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_LOG_LEVEL")].value', value: "info" }
+
+  - it: has no address of the API, because both share one host
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_API_URL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_PUBLIC_URL")]' }
+
+  - it: probes healthz on the HTTP port
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: http } }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet', value: { path: /healthz, port: http } }
+
+  - it: exposes the HTTP and the metrics port
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].ports[0]', value: { name: http, containerPort: 3000, protocol: TCP } }
+      - equal: { path: 'spec.template.spec.containers[0].ports[1]', value: { name: metrics, containerPort: 9091, protocol: TCP } }
+
+  - it: takes the replicas, the TLS switch, the log level and the extra environment from the values
+    set:
+      app.replicas: 3
+      app.behindTlsProxy: false
+      app.logLevel: debug
+      app.extraEnv:
+        - name: EXAMPLE
+          value: value
+    asserts:
+      - equal: { path: spec.replicas, value: 3 }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_BEHIND_TLS_PROXY")].value', value: "false" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_LOG_LEVEL")].value', value: debug }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="EXAMPLE")].value', value: value }
+
+  - it: does not mount a service account token
+    asserts:
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }

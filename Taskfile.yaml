@@ -18,6 +18,11 @@ tasks:
   check:
     desc: Every check, in parallel
     deps:
+      - check:chart-docs
+      - check:chart-install
+      - check:chart-kubeconform
+      - check:chart-lint
+      - check:chart-unittest
       - check:commit-signatures
       - check:commit-signoff
       - check:commit-subjects
@@ -49,6 +54,44 @@ tasks:
     desc: Lint of the OpenAPI file
     cmds:
       - vacuum lint --no-banner --details --ruleset api/vacuum.yaml api/openapi.yaml
+
+  check:chart-docs:
+    desc: Fails when the README of the chart is not the one helm-docs writes
+    vars:
+      TMP:
+        sh: mktemp -d
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - helm-docs --chart-search-root charts --log-level error --dry-run > "{{.TMP}}/README.md"
+      - git diff --no-index --exit-code -- charts/burnlink/README.md "{{.TMP}}/README.md"
+
+  check:chart-install:
+    desc: Installs the chart into a throwaway k3s cluster that enforces NetworkPolicy, with the images built from this tree and a Valkey behind a policy, creates and reads a secret through the API, then upgrades it and runs helm test. Needs a container engine that may run a privileged container.
+    cmds:
+      - task: image
+      - python scripts/chart_install.py "{{.COMPOSE}}"
+
+  check:chart-kubeconform:
+    desc: The rendered chart is valid Kubernetes, with the minimal values, with every option on and with the hardening off
+    vars:
+      SCHEMAS: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{`{{.Group}}`}}/{{`{{.ResourceKind}}`}}_{{`{{.ResourceAPIVersion}}`}}.json"
+    cmds:
+      - for: [minimal-values.yaml, all-values.yaml]
+        cmd: helm template burnlink charts/burnlink --values charts/burnlink/ci/{{.ITEM}} | kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default -schema-location "{{.SCHEMAS}}" -
+      - cmd: helm template burnlink charts/burnlink --values charts/burnlink/ci/minimal-values.yaml --values charts/burnlink/ci/hardening-off.yaml | kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default -schema-location "{{.SCHEMAS}}" -
+
+  check:chart-lint:
+    desc: Lint of the chart with every values file in ci/ that ends in -values.yaml
+    cmds:
+      - ct lint --charts charts/burnlink --check-version-increment=false --validate-maintainers=false --validate-chart-schema=false --validate-yaml=false
+
+  check:chart-unittest:
+    desc: Unit tests of the chart templates
+    deps: [install:helm-unittest]
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.task/helm-plugins"
+    cmds:
+      - helm unittest charts/burnlink
 
   check:commit-signatures:
     desc: GitHub reports every commit of the pull request as verified. Skipped outside a pull request
@@ -227,6 +270,7 @@ tasks:
     desc: Run every generator
     cmds:
       - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
+      - helm-docs --chart-search-root charts --log-level error
       - task: generate:web-client
 
   build:
@@ -310,7 +354,7 @@ tasks:
       - release-me changelog
 
   release:verify:
-    desc: Check that RELEASE_TAG is on main and matches the version of package.json. Runs only in the release workflow.
+    desc: Check that RELEASE_TAG is on main and matches the version of package.json and of the chart. Runs only in the release workflow.
     cmds:
       - python scripts/release.py verify
 
@@ -327,10 +371,25 @@ tasks:
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
 
+  release:chart:
+    desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    vars:
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
+
   release:publish:
-    desc: Make the draft release public once its images are published. Runs only in the release workflow.
+    desc: Make the draft release public once its images and its chart are published. Runs only in the release workflow.
     cmds:
       - python scripts/release.py publish
+
+  install:helm-unittest:
+    desc: Install the helm-unittest plugin at a pinned version into .task/helm-plugins, after a checksum check
+    run: once
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.task/helm-plugins"
+    cmds:
+      - python scripts/install_helm_plugin.py
 
   generate:web-client:
     desc: Generate the TypeScript API types from api/openapi.yaml

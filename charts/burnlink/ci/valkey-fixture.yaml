@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# A throwaway Valkey with a password for the install check only. The chart never ships it. It lives
+# in its own namespace behind a NetworkPolicy, as a store does in production: only pods of the
+# namespace `burnlink` reach port 6379. The check applies this file with `--namespace
+# burnlink-valkey`, after it created the Secret `valkey-auth` with the key `password`.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: valkey
+  labels:
+    app: valkey
+spec:
+  containers:
+    - name: valkey
+      # The check pulls the pinned image on the host, tags it so and loads it into the cluster.
+      image: localhost/burnlink-ci-valkey:local
+      imagePullPolicy: Never
+      command:
+        - sh
+        - -c
+        - exec valkey-server --save "" --appendonly no --requirepass "$(cat /run/secrets/valkey/password)"
+      ports:
+        - containerPort: 6379
+      volumeMounts:
+        - name: auth
+          mountPath: /run/secrets/valkey
+          readOnly: true
+      readinessProbe:
+        exec:
+          command:
+            - sh
+            - -c
+            - test "$(valkey-cli --no-auth-warning -a "$(cat /run/secrets/valkey/password)" ping)" = PONG
+        periodSeconds: 2
+        failureThreshold: 30
+  volumes:
+    - name: auth
+      secret:
+        secretName: valkey-auth
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+spec:
+  selector:
+    app: valkey
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valkey
+spec:
+  podSelector:
+    matchLabels:
+      app: valkey
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: burnlink
+      ports:
+        - port: 6379
+          protocol: TCP

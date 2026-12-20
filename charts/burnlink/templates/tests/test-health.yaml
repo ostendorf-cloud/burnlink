@@ -1,0 +1,53 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- /*
+The API image has no shell and no curl. Its `healthcheck` command calls /healthz at METRICS_ADDR, so pointed at the
+metrics Service it checks that Service. The check of static-server only ever calls its own loopback address, so the app
+container requests the Service of the app with curl instead. The image of that container is a value of the chart.
+*/}}
+{{- $ctx := dict "root" . "component" "test" }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "burnlink.componentName" $ctx }}
+  labels:
+    {{- include "burnlink.labels" $ctx | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  # A Service takes a moment to route to a new pod, so a failed check runs again. A real failure ends at the timeout of `helm test`.
+  restartPolicy: OnFailure
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with include "burnlink.podSecurityContext" .Values.api }}
+  securityContext:
+    {{- . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: api
+      image: {{ include "burnlink.image" (dict "root" . "image" .Values.api.image) | quote }}
+      imagePullPolicy: {{ .Values.api.imagePullPolicy }}
+      args: ["healthcheck"]
+      {{- with include "burnlink.securityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      env:
+        - name: METRICS_ADDR
+          value: {{ printf "%s:9090" (include "burnlink.componentName" (dict "root" . "component" "api-metrics")) | quote }}
+    - name: app
+      image: {{ include "burnlink.testImage" .Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
+      {{- with include "burnlink.securityContext" .Values.app }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          curl --silent --show-error --fail --max-time 10 --output /dev/null \
+            --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            {{ printf "http://%s:3000/healthz" (include "burnlink.componentName" (dict "root" . "component" "app")) | quote }}

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: service monitors
+templates:
+  - templates/servicemonitor-api.yaml
+  - templates/servicemonitor-app.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: bl
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates none by default
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-api.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-app.yaml
+
+  - it: scrapes the metrics port with the interval and the labels
+    set:
+      serviceMonitorEnabled: true
+      serviceMonitorInterval: 15s
+      serviceMonitorLabels: { release: prometheus }
+    asserts:
+      - equal: { path: 'spec.endpoints', value: [{ port: metrics, path: /metrics, interval: 15s }] }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: 'spec.endpoints', value: [{ port: metrics, path: /metrics, interval: 15s }] }
+        template: templates/servicemonitor-app.yaml
+      - equal: { path: metadata.labels.release, value: prometheus }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: metadata.labels.release, value: prometheus }
+        template: templates/servicemonitor-app.yaml
+
+  - it: selects the metrics Service of its own component
+    set:
+      serviceMonitorEnabled: true
+    asserts:
+      - equal: { path: spec.selector.matchLabels, value: { app.kubernetes.io/name: burnlink, app.kubernetes.io/instance: bl, app.kubernetes.io/component: api, burnlink.de/role: metrics } }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: spec.selector.matchLabels, value: { app.kubernetes.io/name: burnlink, app.kubernetes.io/instance: bl, app.kubernetes.io/component: app, burnlink.de/role: metrics } }
+        template: templates/servicemonitor-app.yaml

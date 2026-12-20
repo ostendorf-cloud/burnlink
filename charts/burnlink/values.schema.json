@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "burnlink chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1, "pattern": "^[^A-Z]*$" },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$" }
+      }
+    },
+    "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] },
+    "logLevel": { "enum": ["debug", "info", "warn", "error"] },
+    "extraEnv": {
+      "type": "array",
+      "items": { "type": "object", "required": ["name"] }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^([0-9]+d|([0-9]+(h|m|s))+)?$"
+    }
+  },
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "global": { "type": "object" },
+    "testImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1 },
+        "digest": { "type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$" }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*)?$"
+    },
+    "valkey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string",
+          "pattern": "^(([^\\s:/@\\[\\]]+|\\[[0-9A-Fa-f:.]+\\]):[0-9]{1,5})?$"
+        },
+        "tls": { "type": "boolean" },
+        "username": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "imagePullPolicy": { "$ref": "#/definitions/pullPolicy" },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "logLevel": { "$ref": "#/definitions/logLevel" },
+        "trustedProxies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*/[0-9]{1,3})$"
+          }
+        },
+        "secretMaxBytes": {
+          "type": ["string", "integer"],
+          "pattern": "^([0-9]+)?$",
+          "minimum": 1
+        },
+        "secretLifetimeMin": { "$ref": "#/definitions/duration" },
+        "secretLifetimeMax": { "$ref": "#/definitions/duration" },
+        "secretLifetimeDefault": { "$ref": "#/definitions/duration" },
+        "rateLimitBurst": {
+          "type": ["string", "integer"],
+          "pattern": "^([0-9]+)?$",
+          "minimum": 1
+        },
+        "rateLimitPer": { "$ref": "#/definitions/duration" },
+        "extraEnv": { "$ref": "#/definitions/extraEnv" },
+        "resources": { "type": "object" },
+        "hardeningEnabled": { "type": "boolean" },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" }
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "imagePullPolicy": { "$ref": "#/definitions/pullPolicy" },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "behindTlsProxy": { "type": "boolean" },
+        "logLevel": { "$ref": "#/definitions/logLevel" },
+        "extraEnv": { "$ref": "#/definitions/extraEnv" },
+        "resources": { "type": "object" },
+        "hardeningEnabled": { "type": "boolean" },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" }
+      }
+    },
+    "serviceType": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+    "ingressEnabled": { "type": "boolean" },
+    "ingressClassName": { "type": "string" },
+    "ingressAnnotations": { "type": "object" },
+    "ingressTls": { "type": "string" },
+    "httpRouteEnabled": { "type": "boolean" },
+    "httpRouteParentRefs": { "type": "array" },
+    "networkPolicyEnabled": { "type": "boolean" },
+    "networkPolicyIngressFrom": { "type": "array" },
+    "networkPolicyMetricsFrom": { "type": "array" },
+    "networkPolicyValkeyTo": { "type": "array" },
+    "serviceMonitorEnabled": { "type": "boolean" },
+    "serviceMonitorInterval": { "type": "string", "pattern": "^[0-9]+(s|m|h)$" },
+    "serviceMonitorLabels": { "type": "object" }
+  }
+}
