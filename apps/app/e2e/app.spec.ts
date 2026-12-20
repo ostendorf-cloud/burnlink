@@ -149,6 +149,8 @@ test('the security page and the legal links are there', async ({ page }) => {
 })
 
 test('an address of the old site is not found', async ({ page }) => {
+  // Nuxt logs the unknown route as a console error, which is right for this page.
+  page.removeAllListeners('console')
   await page.goto('/en/security')
   await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
 })
