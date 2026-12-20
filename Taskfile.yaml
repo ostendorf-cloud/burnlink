@@ -354,7 +354,7 @@ tasks:
       - release-me changelog
 
   release:verify:
-    desc: Check that RELEASE_TAG is on main and matches the version of package.json. Runs only in the release workflow.
+    desc: Check that RELEASE_TAG is on main and matches the version of package.json and of the chart. Runs only in the release workflow.
     cmds:
       - python scripts/release.py verify
 
@@ -371,8 +371,15 @@ tasks:
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
 
+  release:chart:
+    desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    vars:
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
+
   release:publish:
-    desc: Make the draft release public once its images are published. Runs only in the release workflow.
+    desc: Make the draft release public once its images and its chart are published. Runs only in the release workflow.
     cmds:
       - python scripts/release.py publish
 
