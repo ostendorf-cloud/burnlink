@@ -28,7 +28,8 @@ ingressEnabled: true
 ingressClassName: nginx
 ingressTls: burnlink-tls
 api:
-  trustedProxies: ["10.42.0.0/16"]
+  # Replace the example with the range of your ingress controller or proxy.
+  trustedProxies: ["192.0.2.0/24"]
 ```
 
 `helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app through their Services.

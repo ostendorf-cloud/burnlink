@@ -401,6 +401,20 @@ def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str
     ]  # fmt: skip
 
 
+ANSWER_LIMIT = 400
+
+
+def show_answer(output: str) -> None:
+    """Prints the tail of the answer of a step that passed, so the job log shows what it proved.
+    It is never called for the step that reads the kubeconfig, which holds the client key. The
+    steps that use it answer with a probe result, a page, a phase or `round-trip-ok`, and none of
+    them prints a secret or an id."""
+    text = output.strip()
+    if len(text) > ANSWER_LIMIT:
+        text = "..." + text[-ANSWER_LIMIT:]
+    print(f"answer: {text}", flush=True)
+
+
 def run_install(
     engine: str,
     name: str,
@@ -419,6 +433,7 @@ def run_install(
         for step in steps(engine, name, archive_dir, port):
             attempts = step.retries + 1
             ok = False
+            print(f"== {step.label}", flush=True)
             for attempt in range(attempts):
                 if attempt:
                     pause(2)
@@ -433,6 +448,8 @@ def run_install(
                 elif step.contains is not None:
                     code, output = capture(step.command)
                     ok = code == 0 and step.contains in output
+                    if ok:
+                        show_answer(output)
                     if not ok and attempt == attempts - 1:
                         print(
                             f"chart_install: {step.contains!r} is not in the answer",
@@ -444,6 +461,8 @@ def run_install(
                 else:
                     code, output = capture(step.command)
                     ok = code == 0 and output.strip() == step.expect
+                    if ok:
+                        show_answer(output)
                     if not ok and attempt == attempts - 1:
                         print(
                             f"chart_install: expected {step.expect!r}, got {output.strip()!r}",

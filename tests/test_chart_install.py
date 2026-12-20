@@ -297,6 +297,54 @@ class AddressesTest(unittest.TestCase):
         self.assertEqual(run.commands[-1], ["docker", "rm", "--force", "--volumes", "c1"])
 
 
+class LogTest(unittest.TestCase):
+    def logged(self) -> tuple[str, Recorder]:
+        import contextlib
+        import io
+
+        run = Recorder()
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            self.assertEqual(run.go(), 0)
+        return buffer.getvalue(), run
+
+    def test_every_step_prints_its_label(self) -> None:
+        out, _ = self.logged()
+        for step in chart_install.steps("docker", "c1", "/tmp/x", 40000):
+            self.assertIn(f"== {step.label}\n", out)
+
+    def test_a_passing_probe_prints_its_label_and_its_answer(self) -> None:
+        out, _ = self.logged()
+        self.assertIn("== see the policy block a pod of another namespace\n", out)
+        self.assertIn("answer: probe answer: Connection refused (exit 1)\nblocked", out)
+
+    def test_the_round_trip_and_the_test_pods_print_their_answers(self) -> None:
+        out, _ = self.logged()
+        self.assertEqual(out.count("answer: round-trip-ok"), 3)
+        self.assertEqual(out.count("answer: Succeeded"), 3)
+
+    def test_the_kubeconfig_is_never_printed(self) -> None:
+        out, run = self.logged()
+        self.assertIn("== read the kubeconfig\n", out)
+        self.assertNotIn("server: https://127.0.0.1", out)
+        self.assertIn("/tmp/x/kubeconfig", run.written)
+
+    def test_a_long_answer_is_cut_to_its_tail(self) -> None:
+        import contextlib
+        import io
+
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            chart_install.show_answer("a" * 5000 + "end")
+        self.assertLess(len(buffer.getvalue()), chart_install.ANSWER_LIMIT + 50)
+        self.assertIn("end", buffer.getvalue())
+
+    def test_the_script_never_prints_the_id(self) -> None:
+        for line in chart_install.ROUND_TRIP.splitlines():
+            if line.startswith("echo"):
+                self.assertEqual(line, "echo round-trip-ok")
+
+
 class RoundTripTest(unittest.TestCase):
     def test_creates_a_secret_and_reads_it_once_after_the_install_and_each_upgrade(self) -> None:
         run = Recorder()
