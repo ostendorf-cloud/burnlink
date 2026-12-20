@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: gen
+generate:
+  models: true
+  embedded-spec: true
+output-options:
+  # The handlers are written by hand: the answers of the secret endpoints are fixed to the byte
+  # and the generated server would add its own paths and errors.
+  skip-prune: true

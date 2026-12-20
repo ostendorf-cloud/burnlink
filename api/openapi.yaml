@@ -1,0 +1,218 @@
+# SPDX-License-Identifier: Apache-2.0
+openapi: 3.0.3
+info:
+  title: burnlink API
+  version: 1.0.0
+  license:
+    name: Apache License 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  description: |
+    The API of burnlink.de, a one-time secret link. The server stores a ciphertext once and hands
+    it out once. It never sees a key, a passphrase or a plaintext.
+
+    ## Conventions
+
+    - Every answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+    - An error is `application/problem+json` with a stable `code`.
+    - A secret that is unknown, expired, already opened or malformed gets one answer: `404` with
+      a fixed body. So does every other method or path under `/api/v1/secrets/`. The answer has
+      no request id in its body.
+    - A request with a body must send `Content-Type: application/json`.
+    - A request the browser marks as cross site (`Sec-Fetch-Site: cross-site`, or an `Origin`
+      of another site) gets `403`.
+    - The rate limit counts per client address across the three secret endpoints.
+    - A lifetime outside the bounds of `GET /api/v1/config` gets `400` and is never clamped.
+servers:
+  - url: https://burnlink.de
+    description: Production. The API and the web app share one host.
+tags:
+  - name: secrets
+  - name: service
+
+paths:
+  /api/v1/secrets:
+    post:
+      operationId: createSecret
+      tags: [secrets]
+      summary: Store a ciphertext
+      description: |
+        The ciphertext is the payload the browser built, as standard base64 with padding. Its
+        decoded size counts against the limit of `GET /api/v1/config`.
+      requestBody:
+        required: true
+        description: The ciphertext and an optional lifetime.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSecretRequest" }
+      responses:
+        "201":
+          description: The secret is stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateSecretResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/secrets/{id}:
+    head:
+      operationId: checkSecret
+      tags: [secrets]
+      summary: Ask whether a secret is still there
+      description: Never takes the secret and never extends its lifetime.
+      parameters:
+        - $ref: "#/components/parameters/SecretId"
+      responses:
+        "200":
+          description: The secret is there. No body.
+        "404": { $ref: "#/components/responses/NotAvailable" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/secrets/{id}/open:
+    post:
+      operationId: openSecret
+      tags: [secrets]
+      summary: Hand the ciphertext out and delete it
+      description: One atomic step. Of any number of concurrent calls exactly one gets `200`. The body of the request is ignored.
+      parameters:
+        - $ref: "#/components/parameters/SecretId"
+      requestBody:
+        required: false
+        description: Empty. The server ignores it, but a call with a body needs the JSON content type.
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: The ciphertext. The secret is gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenSecretResponse" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/NotAvailable" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/config:
+    get:
+      operationId: getConfig
+      tags: [service]
+      summary: The limits the page enforces
+      responses:
+        "200":
+          description: The limits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+
+  /api/v1/version:
+    get:
+      operationId: getVersion
+      tags: [service]
+      summary: The running build
+      responses:
+        "200":
+          description: The build.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+
+components:
+  parameters:
+    SecretId:
+      name: id
+      in: path
+      required: true
+      description: 22 characters of base64url, the canonical encoding of 16 random bytes.
+      schema: { type: string, example: AAAAAAAAAAAAAAAAAAAAAA }
+
+  responses:
+    Problem:
+      description: An error.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotAvailable:
+      description: |
+        The one answer for a secret that is unknown, expired, already opened or malformed. A fixed
+        body, the same bytes every time.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    CreateSecretRequest:
+      type: object
+      required: [ciphertext]
+      properties:
+        ciphertext:
+          type: string
+          description: Standard base64 with padding. Not empty.
+          example: AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        lifetimeSeconds:
+          type: integer
+          format: int64
+          description: Within the bounds of the config. The default applies without it.
+          example: 3600
+    CreateSecretResponse:
+      type: object
+      required: [id, expiresAt]
+      properties:
+        id: { type: string, example: AAAAAAAAAAAAAAAAAAAAAA }
+        expiresAt: { type: string, format: date-time }
+    OpenSecretResponse:
+      type: object
+      required: [ciphertext]
+      properties:
+        ciphertext:
+          type: string
+          description: Standard base64 with padding.
+    Config:
+      type: object
+      required: [maxCiphertextBytes, lifetime]
+      properties:
+        maxCiphertextBytes:
+          type: integer
+          description: The largest ciphertext the server accepts, decoded.
+          example: 1048576
+        lifetime: { $ref: "#/components/schemas/Lifetime" }
+    Lifetime:
+      type: object
+      required: [minSeconds, maxSeconds, defaultSeconds]
+      properties:
+        minSeconds: { type: integer, format: int64, example: 60 }
+        maxSeconds: { type: integer, format: int64, example: 604800 }
+        defaultSeconds: { type: integer, format: int64, example: 86400 }
+    Version:
+      type: object
+      required: [version, commit, goVersion]
+      properties:
+        version: { type: string, example: 0.1.0 }
+        commit: { type: string, example: 0123456789ab }
+        goVersion: { type: string, example: go1.27.5 }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, example: about:blank }
+        title: { type: string, example: The secret is not available }
+        status: { type: integer, example: 404 }
+        detail: { type: string }
+        code: { $ref: "#/components/schemas/ErrorCode" }
+    ErrorCode:
+      type: string
+      description: Stable and machine readable. The web app maps it to a message.
+      enum:
+        - not_found
+        - validation_failed
+        - origin_not_allowed
+        - unsupported_media_type
+        - payload_too_large
+        - rate_limited
+        - internal
+      example: not_found
