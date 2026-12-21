@@ -138,9 +138,9 @@
       }
     },
     "link": {
-      "title": "Der Link trägt den Schlüssel",
-      "key": "Der Schlüssel besteht aus 32 Zufallsbytes aus dem Zufallsgenerator des Browsers und steht nach dem #.",
-      "fragment": "Ein Browser sendet den Teil nach dem # nie an einen Server. Die Hälfte des Links, die das Geheimnis entschlüsseln kann, erreicht burnlink also nie.",
+      "title": "Der Link trägt die Kennung und den Schlüssel",
+      "key": "Der Link enthält die Kennung des Geheimnisses und den Schlüssel nach dem #, durch einen Punkt getrennt. Der Schlüssel besteht aus 32 Zufallsbytes aus dem Zufallsgenerator des Browsers.",
+      "fragment": "Ein Browser sendet den Teil nach dem # nie an einen Server. Weder die Kennung noch der Schlüssel erreicht beim Laden der Seite einen Server, und der Schlüssel erreicht burnlink nie.",
       "whole": "Wer den ganzen Link hat, kann das Geheimnis lesen. Sende ihn an eine Person."
     },
     "crypto": {
@@ -183,7 +183,7 @@
       "csp": "static-server liefert die Seite mit einer strengen Content Security Policy aus: Skripte und Stile nur per Hash, kein unsafe-inline, kein unsafe-eval und connect-src 'self'. Die Seite ruft keinen anderen Ursprung auf.",
       "assets": "Jedes Skript, jeder Stil, jede Schrift und jedes Bild kommt von dieser Seite. Kein Dritter sieht einen Besuch.",
       "referrer": "Die API sendet Referrer-Policy: no-referrer und static-server sendet same-origin, sodass keine andere Seite je einen Pfad mit einer Kennung erhält.",
-      "logs": "Das Protokoll der API nennt nur das Routenmuster, nie eine Kennung, ein Chiffrat oder einen Pfad mit Kennung.",
+      "logs": "Das Laden der Seite eines Geheimnisses sendet keine Kennung, daher enthält das Protokoll von static-server keine. Danach ruft die Seite die API mit der Kennung im Pfad auf. Das Protokoll der API nennt nur das Routenmuster, nie eine Kennung oder ein Chiffrat. Ein Proxy vor der API könnte diesen Pfad protokollieren.",
       "cache": "Die API sendet bei jeder Antwort no-store. Das HTML der Seite ist für jeden Pfad dieselbe App-Hülle und enthält weder Kennung noch Schlüssel noch Geheimnis, daher darf static-server dafür no-cache senden."
     }
   }

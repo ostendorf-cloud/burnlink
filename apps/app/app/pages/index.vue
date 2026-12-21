@@ -102,7 +102,7 @@ async function send() {
           data: new Uint8Array(await file.value.arrayBuffer()),
         }
       : { type: 'text', text: text.value }
-    // The key is made here and only leaves this function as the fragment of the link shown
+    // The key is made here and only leaves this function in the fragment of the link shown
     // below: it is never sent to the server.
     const linkKey = generateLinkKey()
     const payload = await encryptSecret(content, linkKey, passphrase.value)
@@ -112,9 +112,9 @@ async function send() {
     }
     const seconds = lifetime.value ? Number(lifetime.value) : undefined
     const stored = await storeSecret(await apiClient(), payload, seconds)
-    const path = localePath({ name: 's-id', params: { id: stored.id } })
+    const path = localePath({ name: 's' })
     link.value = {
-      url: secretURL(window.location.origin, path, linkKey),
+      url: secretURL(window.location.origin, path, stored.id, linkKey),
       expiresAt: stored.expiresAt,
       passphrase: passphrase.value.length > 0,
     }

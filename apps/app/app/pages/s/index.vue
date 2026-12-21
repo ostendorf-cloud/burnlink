@@ -3,7 +3,6 @@
 import { ApiError } from '@burnlink/api-client'
 
 const { t } = useI18n()
-const route = useRoute()
 const localePath = useLocalePath()
 
 // A link to a secret is private: no search engine may list it. robots.txt says the same.
@@ -11,8 +10,6 @@ useHead({
   title: () => t('reveal.title'),
   meta: [{ name: 'robots', content: 'noindex, nofollow' }],
 })
-
-const id = computed(() => String(route.params.id ?? ''))
 
 // checking: the key is valid and the server is asked whether the secret is still there. That
 // check takes nothing. ready: the secret is waiting. Opening takes it from the server for good,
@@ -30,6 +27,8 @@ const downloadUrl = ref('')
 const busy = ref(false)
 
 let linkKey: Bytes | null = null
+// The id of the secret, read from the fragment together with the key. Never part of the path.
+let id = ''
 // The payload is held in memory only while a passphrase is still needed: the server no longer
 // has it, so a wrong passphrase must not cost the secret.
 let payload: Bytes | null = null
@@ -75,6 +74,7 @@ function wipe() {
   generation++
   if (linkKey) linkKey.fill(0)
   linkKey = null
+  id = ''
   if (payload) payload.fill(0)
   payload = null
   if (content.value?.type === 'file') content.value.data.fill(0)
@@ -101,20 +101,24 @@ async function start() {
   mode.value = 'checking'
   if (linkKey) linkKey.fill(0)
   linkKey = null
+  id = ''
   try {
-    linkKey = linkKeyFromFragment(window.location.hash.slice(1))
+    const link = linkFromFragment(window.location.hash.slice(1))
+    linkKey = link.key
+    id = link.id
   } catch {
     fail(messageKey('reveal.error.noKey'))
     return
   }
   try {
-    await checkSecret(await apiClient(), id.value)
+    await checkSecret(await apiClient(), id)
   } catch (error) {
     if (current !== generation) return
     if (error instanceof ApiError && error.status === 404) {
       // Nothing left to open, so the key has no use either.
       if (linkKey) linkKey.fill(0)
       linkKey = null
+      id = ''
       fail(messageKey('reveal.error.gone'))
     } else if (error instanceof ApiError && error.status === 429) {
       fail(messageKey('reveal.error.rateLimited'))
@@ -132,13 +136,25 @@ function retry() {
   void start()
 }
 
+// The id and the key sit in the fragment, so opening another link in this tab changes only the
+// fragment: the page is not loaded again. What the page held is dropped and the new link is read.
+// show() clears the fragment with replaceState, which raises no hashchange.
+function onHashChange() {
+  if (!window.location.hash.slice(1)) return
+  wipe()
+  passphraseErrorKey.value = ''
+  void start()
+}
+
 onMounted(() => {
+  window.addEventListener('hashchange', onHashChange)
   window.addEventListener('pagehide', onPageHide)
   window.addEventListener('pageshow', onPageShow)
   void start()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', onHashChange)
   window.removeEventListener('pagehide', onPageHide)
   window.removeEventListener('pageshow', onPageShow)
   wipe()
@@ -151,7 +167,7 @@ async function reveal() {
   mode.value = 'opening'
   let fetched: Bytes
   try {
-    fetched = await openSecret(await apiClient(), id.value)
+    fetched = await openSecret(await apiClient(), id)
   } catch (error) {
     if (current !== generation) return
     fail(
@@ -173,7 +189,10 @@ async function decrypt(pass: string) {
   if (!linkKey || !payload) return
   const current = generation
   try {
-    show(await decryptSecret(payload, linkKey, pass))
+    const result = await decryptSecret(payload, linkKey, pass)
+    // The page was wiped or moved to another link while the key was being derived.
+    if (current !== generation) return
+    show(result)
   } catch (error) {
     if (current !== generation) return
     if (error instanceof DecryptError && error.code === 'passphrase_required') {
@@ -215,7 +234,7 @@ async function submitPassphrase() {
 }
 
 // The key is of no use once the secret is shown, and the link is spent: the address bar and the
-// history entry stop carrying it.
+// history entry stop carrying the id and the key, which both sit in the fragment.
 function show(result: Content) {
   if (payload) payload.fill(0)
   payload = null

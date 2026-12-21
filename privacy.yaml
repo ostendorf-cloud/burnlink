@@ -25,8 +25,10 @@ logs:
   # The API (internal/httpserver/server.go, observeMiddleware) logs: time, request_id, method, route,
   # status, bytes, duration. The route is the pattern, so it holds no id and no client address.
   # The static-server of the app image logs: time, request_id, method, path, status, bytes,
-  # duration_ms. The path of the reveal page /{locale}/s/{id} holds the secret id, never the key:
-  # the key is in the fragment, which the browser does not send.
+  # duration_ms. The path of the reveal page /{locale}/s holds neither the secret id nor the key:
+  # both are in the fragment, which the browser does not send. The calls of the page to
+  # HEAD /api/v1/secrets/{id} and POST /api/v1/secrets/{id}/open carry the id in their path, and the
+  # API logs only the route.
   # The ingress of the cluster writes its own log, outside this repository. Its fields are not listed
   # here.
   fields: [time, request_id, method, path, route, status, bytes, duration]
