@@ -175,6 +175,24 @@ class DocsProblemsTest(unittest.TestCase):
     def test_good_docs_have_no_problems(self) -> None:
         self.assertEqual(image_run.docs_problems(good_docs_fetch), [])
 
+    def test_the_wasm_source_of_the_search_is_not_unsafe_code(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_docs_fetch(path)
+            headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
+            return status, headers, body
+
+        self.assertEqual(image_run.docs_problems(fetch), [])
+
+    def test_unsafe_eval_in_the_policy_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_docs_fetch(path)
+            headers["Content-Security-Policy"] += (
+                "; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'"
+            )
+            return status, headers, body
+
+        self.assertEqual(len(image_run.docs_problems(fetch)), 4)
+
     def test_a_root_that_does_not_lead_to_the_default_language_is_reported(self) -> None:
         def fetch(path: str) -> tuple[int, dict[str, str], str]:
             status, headers, body = good_docs_fetch(path)

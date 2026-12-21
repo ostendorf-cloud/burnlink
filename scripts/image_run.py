@@ -95,9 +95,18 @@ def app_problems(fetch: Fetch) -> list[str]:
             if part not in lowered.get(name.lower(), ""):
                 problems.append(f"{path}: the header {name} lacks {part}")
         csp = lowered.get("content-security-policy", "")
-        if "unsafe-inline" in csp or "unsafe-eval" in csp:
+        if allows_unsafe_code(csp):
             problems.append(f"{path}: the policy allows unsafe code")
     return problems
+
+
+def allows_unsafe_code(csp: str) -> bool:
+    """Tells whether a policy has the source 'unsafe-inline' or 'unsafe-eval'.
+
+    The source 'wasm-unsafe-eval' is another source: it lets the page compile WebAssembly, which
+    the search of the docs needs, and it does not allow eval."""
+    sources = csp.replace(";", " ").split()
+    return "'unsafe-inline'" in sources or "'unsafe-eval'" in sources
 
 
 def docs_problems(fetch: Fetch) -> list[str]:
@@ -123,7 +132,7 @@ def docs_problems(fetch: Fetch) -> list[str]:
             if part not in lowered.get(name.lower(), ""):
                 problems.append(f"{path}: the header {name} lacks {part}")
         csp = lowered.get("content-security-policy", "")
-        if "unsafe-inline" in csp or "unsafe-eval" in csp:
+        if allows_unsafe_code(csp):
             problems.append(f"{path}: the policy allows unsafe code")
         # The root of the site leads to the default language with a meta refresh, not a script.
         if path == "/" and "<script" in body:
