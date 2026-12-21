@@ -4,7 +4,9 @@
 The cluster is k3s in one container. It is k3s and not kind on purpose: k3s enforces NetworkPolicy
 with kube-router, the controller of production, and a new pod waits about two seconds before
 kube-router lets it through a policy. The default network of kind (kindnet) enforces no policy at
-all, so a start-up that fails in that gap passes on kind and fails in production.
+all, so a start-up that fails in that gap passes on kind and fails in production. The check waits
+for what k3s creates after it starts, the node and the default ServiceAccount of each namespace,
+before it uses them, so a slow start does not fail it.
 
 The check loads the images that `task image` built, starts a Valkey pod from a fixture in the
 namespace `burnlink-valkey` behind a NetworkPolicy that allows only the namespace `burnlink`, proves
@@ -189,6 +191,25 @@ def password_file(archive_dir: str) -> str:
     return str(Path(archive_dir) / "valkey-password")
 
 
+def service_account_step(kubectl: list[str], namespace: str) -> Step:
+    """Waits for the default ServiceAccount, which the controller creates shortly after the
+    namespace. A pod created before it exists is rejected."""
+    return Step(
+        f"wait for the service account of {namespace}",
+        [
+            *kubectl,
+            "--namespace",
+            namespace,
+            "get",
+            "serviceaccount",
+            "default",
+            "--output",
+            "name",
+        ],
+        retries=30,
+    )
+
+
 def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
     """The cluster, the images, Valkey behind its policy and the Secrets."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
@@ -206,11 +227,20 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             write_to=kubeconfig,
             replace=("https://127.0.0.1:6443", f"https://127.0.0.1:{port}"),
         ),
+        # While no node exists, `kubectl get nodes` exits 0 with an empty answer, so the output
+        # decides. It fails too while the API server is not up yet.
         Step(
-            "wait for the node",
-            [*kubectl, "wait", "--for=condition=Ready", "node", "--all", "--timeout=10s"],
-            retries=30,
+            "wait for the node to register",
+            [*kubectl, "get", "nodes", "--output", "name"],
+            contains="node/",
+            retries=60,
         ),
+        Step(
+            "wait for the node to be Ready",
+            [*kubectl, "wait", "--for=condition=Ready", "node", "--all", "--timeout=180s"],
+            retries=2,
+        ),
+        service_account_step(kubectl, "default"),
     ]
     sources = (*BUILT_IMAGES, VALKEY_PINNED)
     for source, target in zip(sources, IMAGES, strict=True):
@@ -230,18 +260,8 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
     plan += [
         Step("create the Valkey namespace", [*kubectl, "create", "namespace", VALKEY_NAMESPACE]),
         Step("create the namespace", [*kubectl, "create", "namespace", NAMESPACE]),
-        # A pod is refused until the cluster has made the default service account of its
-        # namespace, which can take a moment after the namespace exists.
-        Step(
-            "wait for the service account of the Valkey namespace",
-            [*valkey, "get", "serviceaccount", "default"],
-            retries=30,
-        ),
-        Step(
-            "wait for the service account of the namespace",
-            [*namespaced, "get", "serviceaccount", "default"],
-            retries=30,
-        ),
+        service_account_step(kubectl, VALKEY_NAMESPACE),
+        service_account_step(kubectl, NAMESPACE),
         # The password goes in from a file, so no command line and no log line holds it.
         Step(
             "create the password Secret of Valkey",
