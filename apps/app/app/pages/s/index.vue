@@ -189,7 +189,10 @@ async function decrypt(pass: string) {
   if (!linkKey || !payload) return
   const current = generation
   try {
-    show(await decryptSecret(payload, linkKey, pass))
+    const result = await decryptSecret(payload, linkKey, pass)
+    // The page was wiped or moved to another link while the key was being derived.
+    if (current !== generation) return
+    show(result)
   } catch (error) {
     if (current !== generation) return
     if (error instanceof DecryptError && error.code === 'passphrase_required') {
