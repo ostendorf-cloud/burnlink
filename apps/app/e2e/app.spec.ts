@@ -194,6 +194,10 @@ test('the security page and the legal links are there', async ({ page }) => {
     'href',
     'https://legal.example/privacy',
   )
+  await expect(footer.getByRole('link', { name: /^Docs/ })).toHaveAttribute(
+    'href',
+    'https://docs.example.com',
+  )
 })
 
 test('an address of the old site is not found', async ({ page }) => {
@@ -213,4 +217,5 @@ test('without addresses the footer leaves out the legal links', async ({ page })
   await expect(footer.getByRole('link', { name: /^Source on GitHub/ })).toBeVisible()
   await expect(footer.getByRole('link', { name: /^Imprint/ })).toHaveCount(0)
   await expect(footer.getByRole('link', { name: /^Privacy/ })).toHaveCount(0)
+  await expect(footer.getByRole('link', { name: /^Docs/ })).toHaveCount(0)
 })

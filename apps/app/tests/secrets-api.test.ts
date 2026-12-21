@@ -84,18 +84,20 @@ describe('loadSettings', () => {
   const answer = (body: string, type = 'application/json', status = 200) =>
     (async () => new Response(body, { status, headers: { 'Content-Type': type } })) as unknown as typeof fetch
 
-  const none = { apiUrl: '', imprintUrl: '', privacyUrl: '' }
+  const none = { apiUrl: '', imprintUrl: '', privacyUrl: '', docsUrl: '' }
 
   it('reads the origin of the API and the legal addresses', async () => {
     const body = {
       api_url: 'https://api.example',
       imprint_url: 'https://legal.example/imprint',
       privacy_url: 'https://legal.example/privacy',
+      docs_url: 'https://docs.example/en-US',
     }
     expect(await loadSettings(answer(JSON.stringify(body)))).toEqual({
       apiUrl: 'https://api.example',
       imprintUrl: 'https://legal.example/imprint',
       privacyUrl: 'https://legal.example/privacy',
+      docsUrl: 'https://docs.example/en-US',
     })
   })
 
@@ -108,9 +110,14 @@ describe('loadSettings', () => {
     ).toEqual(none)
   })
 
-  it('drops a legal address that is not an http or https URL', async () => {
+  it('drops an address of a link that is not an http or https URL', async () => {
     for (const value of [3, 'imprint', 'javascript:alert(1)']) {
-      const body = JSON.stringify({ api_url: 'https://api.example', imprint_url: value, privacy_url: value })
+      const body = JSON.stringify({
+        api_url: 'https://api.example',
+        imprint_url: value,
+        privacy_url: value,
+        docs_url: value,
+      })
       expect(await loadSettings(answer(body))).toEqual({ ...none, apiUrl: 'https://api.example' })
     }
   })
