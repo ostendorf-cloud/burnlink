@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/burnlink/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/burnlink/actions/workflows/check.yaml)
 [![Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/burnlink?label=scorecard&style=flat-square&labelColor=24292f&color=b8401a)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/burnlink)
 
-**[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)** · **[🧭 Decisions](decisions)**
+**[📖 Docs](https://docs.burnlink.de)** · **[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)** · **[🧭 Decisions](decisions)**
 
 </div>
 
@@ -33,7 +33,7 @@ Other one time secret services make the same promise. The difference here is tha
 
 ## 🚧 Status
 
-There is no release yet. burnlink.de still runs the older version. This repository is the rebuild: it brings the base of the repository and the first working slice, which is to create a link, check it and reveal the secret. The payload format is the one of the older version, so a link made by the older version opens here. Not built yet: a notification when a link is opened, request links, a command line client and the first release of the images and the chart.
+There is no release yet. burnlink.de still runs the older version. This repository is the rebuild: it brings the base of the repository and the first working slice, which is to create a link, check it and reveal the secret. The payload format is the one of the older version, so a link made by the older version opens here. The docs exist: the source is `docs/` and `docs/de/`, and the image `burnlink-docs` serves it. Not built yet: a notification when a link is opened, request links, a command line client and the first release of the images and the chart.
 
 ## 📋 What you need
 
@@ -45,10 +45,10 @@ There is no release yet. burnlink.de still runs the older version. This reposito
 ```sh
 git clone https://github.com/ostendorf-cloud/burnlink && cd burnlink
 mise install
-task up      # builds the images and starts Valkey, the API and the app
+task up      # builds the images and starts Valkey, the API, the app and the docs
 ```
 
-Open <http://localhost:3000>. `task down` stops everything. `task dev` runs the API and the web app with reload instead.
+Open <http://localhost:3000>, and the docs on <http://localhost:3100>. `task down` stops everything. `task dev` runs the API, the web app and the docs with reload instead.
 
 ## ☸️ Kubernetes
 
