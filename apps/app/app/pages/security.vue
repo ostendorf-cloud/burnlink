@@ -8,7 +8,7 @@ useHead({ title: () => t('security.title') })
 // claiming the old ones.
 const iterations = n(PBKDF2_ITERATIONS)
 // Technical notation, the same in every language.
-const linkShape = 'https://burnlink.de/en-US/s/<id>#<key>'
+const linkShape = 'https://burnlink.de/en-US/s#<id>.<key>'
 const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphertext + tag (16)'
 </script>
 
