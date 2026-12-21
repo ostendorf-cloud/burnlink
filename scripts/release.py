@@ -15,7 +15,7 @@ registry is only signed if it has no signature.
 Usage:
     python scripts/release.py verify
     python scripts/release.py verify-release
-    python scripts/release.py [--publish] image api|app
+    python scripts/release.py [--publish] image api|app|docs
     python scripts/release.py [--publish] chart
     python scripts/release.py publish
 """
@@ -41,7 +41,7 @@ DIST = ROOT / "dist"
 CHART_FILE = ROOT / "charts" / "burnlink" / "Chart.yaml"
 REGISTRY = "ghcr.io"
 IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
-IMAGES = ("api", "app")
+IMAGES = ("api", "app", "docs")
 
 WORKFLOW = "release"
 # The scanner of the build writes one SBOM attestation per platform into the image index. The

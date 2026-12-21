@@ -13,8 +13,9 @@
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# After the first release the packages burnlink-api, burnlink-app and charts/burnlink must be made
-# public in the settings of GitHub, because the cluster pulls them without a pull secret.
+# After the first release the packages burnlink-api, burnlink-app, burnlink-docs and charts/burnlink
+# must be made public in the settings of GitHub, because the cluster pulls them without a pull
+# secret.
 name: release
 
 on:
@@ -153,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, app]
+        image: [api, app, docs]
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}

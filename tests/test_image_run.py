@@ -161,6 +161,48 @@ class AppProblemsTest(unittest.TestCase):
         self.assertEqual(len(image_run.app_problems(fetch)), 3)
 
 
+def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:
+    bodies = {
+        "/healthz": '{"status":"ok"}',
+        "/en-US/": '<html lang="en-US">',
+        "/de-DE/": '<html lang="de-DE">',
+        "/": '<meta http-equiv="refresh" content="0; url=en-US/getting-started/what-is-burnlink">',
+    }
+    return 200, dict(GOOD_HEADERS), bodies[path]
+
+
+class DocsProblemsTest(unittest.TestCase):
+    def test_good_docs_have_no_problems(self) -> None:
+        self.assertEqual(image_run.docs_problems(good_docs_fetch), [])
+
+    def test_a_root_that_does_not_lead_to_the_default_language_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_docs_fetch(path)
+            return status, headers, ("<html></html>" if path == "/" else body)
+
+        self.assertEqual(image_run.docs_problems(fetch), ["/: the body lacks url=en-US/"])
+
+    def test_a_root_with_a_script_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_docs_fetch(path)
+            return status, headers, (body + "<script>x()</script>" if path == "/" else body)
+
+        self.assertEqual(image_run.docs_problems(fetch), ["/: the page has a script"])
+
+    def test_a_missing_language_page_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_docs_fetch(path)
+            return (404 if path == "/de-DE/" else status), headers, body
+
+        self.assertEqual(image_run.docs_problems(fetch), ["/de-DE/: status 404"])
+
+    def test_a_connection_error_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            raise ConnectionRefusedError("refused")
+
+        self.assertEqual(len(image_run.docs_problems(fetch)), 4)
+
+
 GOOD_API_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
