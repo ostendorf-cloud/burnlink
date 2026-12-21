@@ -65,6 +65,9 @@ services:
       STATIC_SERVER_LISTEN_ADDR: ":3000"
       # The address the browser calls, so it names the published port of the API.
       STATIC_SERVER_VAR_API_URL: http://localhost:${API_PORT:-8080}
+      # The addresses of the imprint and the privacy policy. Empty hides the link in the footer.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:

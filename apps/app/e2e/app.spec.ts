@@ -188,11 +188,11 @@ test('the security page and the legal links are there', async ({ page }) => {
   const footer = page.getByRole('navigation', { name: 'Footer' })
   await expect(footer.getByRole('link', { name: /^Imprint/ })).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/imprint',
+    'https://legal.example/imprint',
   )
   await expect(footer.getByRole('link', { name: /^Privacy/ })).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/privacy',
+    'https://legal.example/privacy',
   )
 })
 
@@ -201,4 +201,16 @@ test('an address of the old site is not found', async ({ page }) => {
   page.removeAllListeners('console')
   await page.goto('/en/security')
   await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
+})
+
+test('without addresses the footer leaves out the legal links', async ({ page }) => {
+  await page.route('**/config.json', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+  )
+  await page.goto('/en-US/security')
+  const footer = page.getByRole('navigation', { name: 'Footer' })
+  await expect(footer.getByRole('link', { name: /^How it works/ })).toBeVisible()
+  await expect(footer.getByRole('link', { name: /^Source on GitHub/ })).toBeVisible()
+  await expect(footer.getByRole('link', { name: /^Imprint/ })).toHaveCount(0)
+  await expect(footer.getByRole('link', { name: /^Privacy/ })).toHaveCount(0)
 })

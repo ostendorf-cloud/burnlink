@@ -47,6 +47,14 @@ spec:
               value: {{ .Values.app.behindTlsProxy | quote }}
             - name: STATIC_SERVER_LOG_LEVEL
               value: {{ .Values.app.logLevel | quote }}
+            {{- with .Values.app.imprintUrl }}
+            - name: STATIC_SERVER_VAR_IMPRINT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.privacyUrl }}
+            - name: STATIC_SERVER_VAR_PRIVACY_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.app.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

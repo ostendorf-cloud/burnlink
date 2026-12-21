@@ -112,6 +112,8 @@
         "replicas": { "type": "integer", "minimum": 1 },
         "behindTlsProxy": { "type": "boolean" },
         "logLevel": { "$ref": "#/definitions/logLevel" },
+        "imprintUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "privacyUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
         "extraEnv": { "$ref": "#/definitions/extraEnv" },
         "resources": { "type": "object" },
         "hardeningEnabled": { "type": "boolean" },

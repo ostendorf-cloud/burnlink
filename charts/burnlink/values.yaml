@@ -85,6 +85,10 @@ app:
   behindTlsProxy: true
   # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
   logLevel: "info"
+  # -- Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty hides the link in the footer.
+  imprintUrl: ""
+  # -- Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer.
+  privacyUrl: ""
   # -- More environment variables of the app, in the form of a container `env` list. An entry may use `valueFrom`.
   extraEnv: []
   # -- Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.

@@ -16,12 +16,30 @@ export interface StoredSecret {
 export interface RuntimeSettings {
   /** The origin of the API, or an empty string for the origin of the page. */
   apiUrl: string
+  /** The address of the imprint, or an empty string for no link. */
+  imprintUrl: string
+  /** The address of the privacy policy, or an empty string for no link. */
+  privacyUrl: string
+}
+
+const none: RuntimeSettings = { apiUrl: '', imprintUrl: '', privacyUrl: '' }
+
+/** A link address counts only as an absolute http or https URL, so no other scheme reaches an href. */
+function linkAddress(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'https:' || protocol === 'http:' ? value : ''
+  } catch {
+    return ''
+  }
 }
 
 /**
- * Reads /config.json, which static-server writes from its settings. The file is optional: without
- * it, in development and in the image without STATIC_SERVER_VAR_API_URL, the page calls its own
- * origin.
+ * Reads /config.json, which static-server writes from its settings STATIC_SERVER_VAR_API_URL,
+ * STATIC_SERVER_VAR_IMPRINT_URL and STATIC_SERVER_VAR_PRIVACY_URL. The file is optional: without
+ * it, in development and in the image without these settings, the page calls its own origin and
+ * shows no imprint and privacy links.
  */
 export async function loadSettings(
   doFetch: typeof fetch = (...args) => fetch(...args),
@@ -29,21 +47,36 @@ export async function loadSettings(
   try {
     const response = await doFetch('/config.json', { cache: 'no-store' })
     if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) {
-      return { apiUrl: '' }
+      return { ...none }
     }
     const body: unknown = await response.json()
-    const url = typeof body === 'object' && body !== null ? (body as { api_url?: unknown }).api_url : ''
-    return { apiUrl: typeof url === 'string' ? url : '' }
+    const fields =
+      typeof body === 'object' && body !== null
+        ? (body as { api_url?: unknown; imprint_url?: unknown; privacy_url?: unknown })
+        : {}
+    return {
+      apiUrl: typeof fields.api_url === 'string' ? fields.api_url : '',
+      imprintUrl: linkAddress(fields.imprint_url),
+      privacyUrl: linkAddress(fields.privacy_url),
+    }
   } catch {
-    return { apiUrl: '' }
+    return { ...none }
   }
+}
+
+let sharedSettings: Promise<RuntimeSettings> | null = null
+
+/** The settings of the page, read once. */
+export function settings(): Promise<RuntimeSettings> {
+  sharedSettings ??= loadSettings()
+  return sharedSettings
 }
 
 let shared: Promise<ApiClient> | null = null
 
 /** The one client of the page. */
 export function apiClient(): Promise<ApiClient> {
-  shared ??= loadSettings().then((settings) => createApiClient(settings.apiUrl))
+  shared ??= settings().then((s) => createApiClient(s.apiUrl))
   return shared
 }
 

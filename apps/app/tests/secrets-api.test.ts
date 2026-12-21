@@ -84,18 +84,34 @@ describe('loadSettings', () => {
   const answer = (body: string, type = 'application/json', status = 200) =>
     (async () => new Response(body, { status, headers: { 'Content-Type': type } })) as unknown as typeof fetch
 
-  it('reads the origin of the API', async () => {
-    expect(await loadSettings(answer('{"api_url":"https://api.example"}'))).toEqual({
+  const none = { apiUrl: '', imprintUrl: '', privacyUrl: '' }
+
+  it('reads the origin of the API and the legal addresses', async () => {
+    const body = {
+      api_url: 'https://api.example',
+      imprint_url: 'https://legal.example/imprint',
+      privacy_url: 'https://legal.example/privacy',
+    }
+    expect(await loadSettings(answer(JSON.stringify(body)))).toEqual({
       apiUrl: 'https://api.example',
+      imprintUrl: 'https://legal.example/imprint',
+      privacyUrl: 'https://legal.example/privacy',
     })
   })
 
-  it('falls back to the origin of the page', async () => {
-    expect(await loadSettings(answer('<html>', 'text/html'))).toEqual({ apiUrl: '' })
-    expect(await loadSettings(answer('{}', 'application/json', 404))).toEqual({ apiUrl: '' })
-    expect(await loadSettings(answer('{"api_url":3}'))).toEqual({ apiUrl: '' })
+  it('falls back to the origin of the page and no links', async () => {
+    expect(await loadSettings(answer('<html>', 'text/html'))).toEqual(none)
+    expect(await loadSettings(answer('{}', 'application/json', 404))).toEqual(none)
+    expect(await loadSettings(answer('{"api_url":3}'))).toEqual(none)
     expect(
       await loadSettings((async () => Promise.reject(new Error('down'))) as unknown as typeof fetch),
-    ).toEqual({ apiUrl: '' })
+    ).toEqual(none)
+  })
+
+  it('drops a legal address that is not an http or https URL', async () => {
+    for (const value of [3, 'imprint', 'javascript:alert(1)']) {
+      const body = JSON.stringify({ api_url: 'https://api.example', imprint_url: value, privacy_url: value })
+      expect(await loadSettings(answer(body))).toEqual({ ...none, apiUrl: 'https://api.example' })
+    }
   })
 })

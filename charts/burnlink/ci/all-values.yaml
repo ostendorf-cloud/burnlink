@@ -61,6 +61,8 @@ app:
     digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
   replicas: 2
   logLevel: "debug"
+  imprintUrl: "https://legal.example/imprint"
+  privacyUrl: "https://legal.example/privacy"
   extraEnv:
     - name: EXAMPLE
       value: "value"
