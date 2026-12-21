@@ -486,6 +486,9 @@ func TestPostNeedsJSON(t *testing.T) {
 		if res := e.do("POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", "{}", headers); res.Status != http.StatusUnsupportedMediaType {
 			t.Errorf("open with %q = %d, want 415", ct, res.Status)
 		}
+		if res := e.do("POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", "", headers); res.Status != http.StatusUnsupportedMediaType {
+			t.Errorf("open without a body with %q = %d, want 415", ct, res.Status)
+		}
 	}
 	for _, ct := range []string{"application/json", "application/json; charset=utf-8", "Application/JSON"} {
 		if res := e.do("POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`, map[string]string{"Content-Type": ct}); res.Status != http.StatusCreated {
