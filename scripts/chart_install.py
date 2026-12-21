@@ -115,7 +115,7 @@ class Step:
 # Both components load through their Services, with the path the ingress would send. The first
 # column is the component, the second the path below the Service, the third text of the answer.
 ADDRESSES = (
-    ("app", "/de/security", "<html"),
+    ("app", "/de-DE/security", "<html"),
     ("api", "/api/v1/version", "version"),
 )
 
@@ -230,6 +230,18 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
     plan += [
         Step("create the Valkey namespace", [*kubectl, "create", "namespace", VALKEY_NAMESPACE]),
         Step("create the namespace", [*kubectl, "create", "namespace", NAMESPACE]),
+        # A pod is refused until the cluster has made the default service account of its
+        # namespace, which can take a moment after the namespace exists.
+        Step(
+            "wait for the service account of the Valkey namespace",
+            [*valkey, "get", "serviceaccount", "default"],
+            retries=30,
+        ),
+        Step(
+            "wait for the service account of the namespace",
+            [*namespaced, "get", "serviceaccount", "default"],
+            retries=30,
+        ),
         # The password goes in from a file, so no command line and no log line holds it.
         Step(
             "create the password Secret of Valkey",
