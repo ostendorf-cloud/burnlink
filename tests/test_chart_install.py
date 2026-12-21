@@ -47,6 +47,8 @@ class Recorder:
             return 0, "server: https://127.0.0.1:6443"
         if "policy-probe" in command:
             return 0, "probe answer: Connection refused (exit 1)\nblocked\n"
+        if "nodes" in command:
+            return 0, "node/c1\n"
         return 0, self.phase
 
     def write(self, path: str, text: str) -> None:
@@ -252,6 +254,75 @@ class RunInstallTest(unittest.TestCase):
         run = Late()
         self.assertEqual(run.go(), 0)
         self.assertEqual(run.pauses[:1], [2])
+
+    def test_waits_for_the_node_to_register_before_it_waits_for_ready(self) -> None:
+        run = Recorder()
+        self.assertEqual(run.go(), 0)
+        flat = run.flat()
+        registered = next(i for i, c in enumerate(flat) if "get nodes --output name" in c)
+        ready = next(i for i, c in enumerate(flat) if "wait --for=condition=Ready node --all" in c)
+        self.assertLess(registered, ready)
+        self.assertIn("--timeout=180s", flat[ready])
+
+    def test_a_node_that_registers_late_is_awaited_with_pauses(self) -> None:
+        class Late(Recorder):
+            def capture(self, command: Sequence[str]) -> tuple[int, str]:
+                if "nodes" in command:
+                    self.commands.append(list(command))
+                    polls = sum("get nodes" in c for c in self.flat())
+                    return (0, "") if polls <= 2 else (0, "node/c1\n")
+                return super().capture(command)
+
+        run = Late()
+        self.assertEqual(run.go(), 0)
+        self.assertEqual(sum("get nodes" in c for c in run.flat()), 3)
+        self.assertGreaterEqual(run.pauses.count(2), 2)
+
+    def test_a_node_that_never_registers_fails_the_check(self) -> None:
+        class Never(Recorder):
+            def capture(self, command: Sequence[str]) -> tuple[int, str]:
+                if "nodes" in command:
+                    self.commands.append(list(command))
+                    return 0, ""
+                return super().capture(command)
+
+        run = Never()
+        self.assertEqual(run.go(), 1)
+        flat = run.flat()
+        self.assertFalse(any(c.startswith("helm install") for c in flat))
+        self.assertEqual(flat[-1], "docker rm --force --volumes c1")
+
+    def test_waits_for_the_service_account_before_a_pod_goes_into_a_namespace(self) -> None:
+        run = Recorder()
+        self.assertEqual(run.go(), 0)
+        flat = run.flat()
+
+        def first(text: str) -> int:
+            return next(i for i, c in enumerate(flat) if text in c)
+
+        def account(namespace: str) -> int:
+            return first(f"--namespace {namespace} get serviceaccount default")
+
+        self.assertLess(account("default"), first("policy-probe"))
+        self.assertLess(first("create namespace burnlink-valkey"), account("burnlink-valkey"))
+        self.assertLess(account("burnlink-valkey"), first("valkey-fixture.yaml"))
+        self.assertLess(first("create namespace burnlink"), account("burnlink"))
+        self.assertLess(account("burnlink"), first("helm install"))
+        self.assertLess(account("burnlink"), first("round-trip"))
+
+    def test_a_service_account_that_is_late_is_awaited(self) -> None:
+        class Late(Recorder):
+            def __call__(self, command: Sequence[str]) -> int:
+                if "serviceaccount" in command and not any(
+                    "serviceaccount" in c for c in self.flat()
+                ):
+                    self.commands.append(list(command))
+                    return 1
+                return super().__call__(command)
+
+        run = Late()
+        self.assertEqual(run.go(), 0)
+        self.assertIn(2, run.pauses)
 
     def test_a_failed_install_prints_the_diagnosis_and_removes_the_cluster(self) -> None:
         run = Recorder(failing="install")
