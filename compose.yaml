@@ -69,7 +69,7 @@ services:
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
       # The address of the docs. Empty hides the link in the footer.
-      STATIC_SERVER_VAR_DOCS_URL: ${DOCS_URL:-http://localhost:3100/en-US}
+      STATIC_SERVER_VAR_DOCS_URL: ${DOCS_URL:-http://localhost:${DOCS_PORT:-3100}/en-US}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:

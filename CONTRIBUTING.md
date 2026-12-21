@@ -80,16 +80,16 @@ and both sides must pass them.
 
 Releases are cut with `release-me`. It keeps one release pull request open with the next version
 and the changelog. Merging that pull request tags the commit and creates the release as a draft.
-The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api` and
-`ghcr.io/<owner>/burnlink-app` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
-with an SBOM per platform in the image index. `latest` moves only on a stable release. When both are
-there, the workflow makes the release public. `task release:next` shows the next version.
+The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api`,
+`ghcr.io/<owner>/burnlink-app` and `ghcr.io/<owner>/burnlink-docs` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
+with an SBOM per platform in the image index. `latest` moves only on a stable release. When all
+three are there, the workflow makes the release public. `task release:next` shows the next version.
 
 The version is the `version` of `package.json`. The workflow needs the variable
 `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write
 access to contents, pull requests and issues. Until they exist, the release job is skipped.
 
-After the first release the owner makes the packages `burnlink-api` and `burnlink-app` public in the
+After the first release the owner makes the packages `burnlink-api`, `burnlink-app` and `burnlink-docs` public in the
 package settings, because the cluster pulls them without a pull secret.
 
 To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag.
