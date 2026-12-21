@@ -82,7 +82,7 @@ paths:
         - $ref: "#/components/parameters/SecretId"
       requestBody:
         required: false
-        description: Empty. The server ignores it, but a call with a body needs the JSON content type.
+        description: "Empty. The server ignores it. The call needs `Content-Type: application/json` even without a body, else it gets `415`."
         content:
           application/json:
             schema: { type: object, additionalProperties: false }

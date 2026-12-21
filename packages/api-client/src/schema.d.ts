@@ -271,7 +271,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Empty. The server ignores it, but a call with a body needs the JSON content type. */
+        /** @description Empty. The server ignores it. The call needs `Content-Type: application/json` even without a body, else it gets `415`. */
         requestBody?: {
             content: {
                 "application/json": Record<string, never>;
