@@ -20,9 +20,11 @@ export interface RuntimeSettings {
   imprintUrl: string
   /** The address of the privacy policy, or an empty string for no link. */
   privacyUrl: string
+  /** The address of the documentation, or an empty string for no link. */
+  docsUrl: string
 }
 
-const none: RuntimeSettings = { apiUrl: '', imprintUrl: '', privacyUrl: '' }
+const none: RuntimeSettings = { apiUrl: '', imprintUrl: '', privacyUrl: '', docsUrl: '' }
 
 /** A link address counts only as an absolute http or https URL, so no other scheme reaches an href. */
 function linkAddress(value: unknown): string {
@@ -37,9 +39,9 @@ function linkAddress(value: unknown): string {
 
 /**
  * Reads /config.json, which static-server writes from its settings STATIC_SERVER_VAR_API_URL,
- * STATIC_SERVER_VAR_IMPRINT_URL and STATIC_SERVER_VAR_PRIVACY_URL. The file is optional: without
- * it, in development and in the image without these settings, the page calls its own origin and
- * shows no imprint and privacy links.
+ * STATIC_SERVER_VAR_IMPRINT_URL, STATIC_SERVER_VAR_PRIVACY_URL and STATIC_SERVER_VAR_DOCS_URL. The
+ * file is optional: without it, in development and in the image without these settings, the page
+ * calls its own origin and shows no imprint, privacy and docs links.
  */
 export async function loadSettings(
   doFetch: typeof fetch = (...args) => fetch(...args),
@@ -52,12 +54,18 @@ export async function loadSettings(
     const body: unknown = await response.json()
     const fields =
       typeof body === 'object' && body !== null
-        ? (body as { api_url?: unknown; imprint_url?: unknown; privacy_url?: unknown })
+        ? (body as {
+            api_url?: unknown
+            imprint_url?: unknown
+            privacy_url?: unknown
+            docs_url?: unknown
+          })
         : {}
     return {
       apiUrl: typeof fields.api_url === 'string' ? fields.api_url : '',
       imprintUrl: linkAddress(fields.imprint_url),
       privacyUrl: linkAddress(fields.privacy_url),
+      docsUrl: linkAddress(fields.docs_url),
     }
   } catch {
     return { ...none }

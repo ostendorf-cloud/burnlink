@@ -114,7 +114,37 @@
         "logLevel": { "$ref": "#/definitions/logLevel" },
         "imprintUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
         "privacyUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "docsUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
         "extraEnv": { "$ref": "#/definitions/extraEnv" },
+        "resources": { "type": "object" },
+        "hardeningEnabled": { "type": "boolean" },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "host": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*)?$"
+        },
+        "ingressTls": { "type": "string" },
+        "ingressAnnotations": { "type": "object" },
+        "image": { "$ref": "#/definitions/image" },
+        "imagePullPolicy": { "$ref": "#/definitions/pullPolicy" },
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "behindTlsProxy": { "type": "boolean" },
+        "logLevel": { "$ref": "#/definitions/logLevel" },
+        "imprintUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "privacyUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "extraEnv": { "$ref": "#/definitions/extraEnv" },
+        "extraVolumes": { "type": "array" },
+        "extraVolumeMounts": { "type": "array" },
+        "preStopSleepSeconds": { "$ref": "#/definitions/count" },
+        "serviceAccountAnnotations": { "type": "object" },
         "resources": { "type": "object" },
         "hardeningEnabled": { "type": "boolean" },
         "podSecurityContext": { "type": "object" },

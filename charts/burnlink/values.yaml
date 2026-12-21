@@ -89,6 +89,8 @@ app:
   imprintUrl: ""
   # -- Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer.
   privacyUrl: ""
+  # -- Address of the docs (`STATIC_SERVER_VAR_DOCS_URL`), for the link in the footer. Empty means `https://<docs.host>` while `docs.enabled` is on and `docs.host` is set, and no link otherwise.
+  docsUrl: ""
   # -- More environment variables of the app, in the form of a container `env` list. An entry may use `valueFrom`.
   extraEnv: []
   # -- Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
@@ -100,10 +102,57 @@ app:
   # -- Security context of the app container. Used only with `hardeningEnabled: false`.
   securityContext: {}
 
-# -- Service type of the two Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP.
+docs:
+  # -- Deploy the docs, an image on static-server with its own host. The footer of the app links to them, see `app.docsUrl`.
+  enabled: false
+  # -- Host name of the docs Ingress and HTTPRoute, for example `docs.example.com`. The docs are served on a host of their own, at its root. Required when the Ingress or the HTTPRoute is on and `docs.enabled` is on.
+  host: ""
+  # -- Name of the TLS Secret of the docs host. Empty adds no TLS block.
+  ingressTls: ""
+  # -- More annotations of the docs Ingress, added to `ingressAnnotations`. A key here wins.
+  ingressAnnotations: {}
+  image:
+    # -- Repository of the docs image.
+    repository: "ghcr.io/ostendorf-cloud/burnlink-docs"
+    # -- Tag of the docs image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the docs image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+  # -- Pull policy of the docs image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of docs pods. The docs are stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+  # -- Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means `app.imprintUrl`.
+  imprintUrl: ""
+  # -- Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means `app.privacyUrl`.
+  privacyUrl: ""
+  # -- More environment variables of the docs, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- More volumes of the docs pod.
+  extraVolumes: []
+  # -- More volume mounts of the docs container.
+  extraVolumeMounts: []
+  # -- Seconds the pod waits in `preStop` before the server gets `SIGTERM`. The server stops accepting at once, so this gives the Service time to drop the pod from its endpoints and a rolling update does not produce 502 answers. Needs Kubernetes 1.30.
+  preStopSleepSeconds: 5
+  # -- Annotations of the ServiceAccount of the docs.
+  serviceAccountAnnotations: {}
+  # -- Resources of the docs container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- Harden the docs pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the docs pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the docs container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+# -- Service type of the Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP.
 serviceType: "ClusterIP"
 
-# -- Create an Ingress for `host`. It sends `/api` to the API and every other path to the app.
+# -- Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `docs.enabled` it creates one for `docs.host` too.
 ingressEnabled: false
 # -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
 ingressClassName: ""
@@ -112,12 +161,12 @@ ingressAnnotations: {}
 # -- Name of the TLS Secret of the host. Empty adds no TLS block.
 ingressTls: ""
 
-# -- Create a Gateway API HTTPRoute for `host`, with the same two rules. The chart does not create the Gateway.
+# -- Create a Gateway API HTTPRoute for `host`, with the same two rules, and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway.
 httpRouteEnabled: false
 # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
 httpRouteParentRefs: []
 
-# -- Create a NetworkPolicy for the API and one for the app. They limit ingress and egress. The API may reach DNS and Valkey, the app only DNS.
+# -- Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, the app and the docs only DNS.
 networkPolicyEnabled: false
 # -- Peers that may reach the HTTP ports (8080 and 3000), in the form of `NetworkPolicy` `from` entries. Empty allows every source.
 networkPolicyIngressFrom: []
@@ -126,7 +175,7 @@ networkPolicyMetricsFrom: []
 # -- Peers the API may reach on the port of `valkey.address`, in the form of `NetworkPolicy` `to` entries, for example `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: valkey}}}]`. Required while `networkPolicyEnabled` is on.
 networkPolicyValkeyTo: []
 
-# -- Create a ServiceMonitor for the API and one for the app. It needs the CRD of the Prometheus Operator.
+# -- Create a ServiceMonitor for the API, one for the app and one for the docs. It needs the CRD of the Prometheus Operator.
 serviceMonitorEnabled: false
 # -- Scrape interval.
 serviceMonitorInterval: "30s"

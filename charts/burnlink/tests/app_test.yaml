@@ -35,6 +35,16 @@ tests:
       - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")].value', value: "https://legal.example/imprint" }
       - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")].value', value: "https://legal.example/privacy" }
 
+  - it: passes the address of the docs
+    set:
+      app.docsUrl: https://docs.example.com/en-US
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")].value', value: "https://docs.example.com/en-US" }
+
+  - it: has no address of the docs without values
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")]' }
+
   - it: probes healthz on the HTTP port
     asserts:
       - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: http } }

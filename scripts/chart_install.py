@@ -11,12 +11,13 @@ before it uses them, so a slow start does not fail it.
 The check loads the images that `task image` built, starts a Valkey pod from a fixture in the
 namespace `burnlink-valkey` behind a NetworkPolicy that allows only the namespace `burnlink`, proves
 that the policy blocks a pod of another namespace, creates the password Secret the chart reads, and
-installs the chart with the NetworkPolicy and the Ingress on. The password is generated for the run
-and travels in files, so no command line and no log line holds it. The install runs with `--wait`,
-`--wait-for-jobs` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4). The check
-then runs `helm test`, loads both components through their Services, creates a secret through the
-API, reads it once and sees the second read fail, and upgrades twice, with a changed log level and
-with the container hardening switched off (`ci/hardening-off.yaml`). `helm test` runs after each
+installs the chart with the NetworkPolicy and the Ingress on, and the docs on a host of their own.
+The password is generated for the run and travels in files, so no command line and no log line
+holds it. The install runs with `--wait`, `--wait-for-jobs` and `--rollback-on-failure` (the new
+name of `--atomic` in Helm 4). The check then runs `helm test`, loads the three components through
+their Services, creates a secret through the API, reads it once and sees the second read fail, and
+upgrades twice, with a changed log level and with the container hardening switched off
+(`ci/hardening-off.yaml`). `helm test` runs after each
 upgrade. A test that did not run, or did not pass, fails the check. The cluster is deleted at the
 end, also after a failure. A failure prints the pods, the events and the logs of the API and of
 Valkey.
@@ -51,8 +52,10 @@ RELEASE = "burnlink"
 # `password`.
 PASSWORD_SECRET = "burnlink-valkey"
 FIXTURE_SECRET = "valkey-auth"
-# The host of the Ingress. The cluster has no ingress controller, so the check calls the Services.
+# The hosts of the Ingresses. The cluster has no ingress controller, so the check calls the
+# Services.
 HOST = "example.test"
+DOCS_HOST = "docs.example.test"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@sha256:"
@@ -63,6 +66,7 @@ K3S_IMAGE = (
 BUILT_IMAGES = (
     "burnlink-api:local",
     "burnlink-app:local",
+    "burnlink-docs:local",
 )
 VALKEY_IMAGE = "burnlink-ci-valkey:local"
 IMAGES = tuple(f"localhost/{name}" for name in (*BUILT_IMAGES, VALKEY_IMAGE))
@@ -114,11 +118,12 @@ class Step:
     replace: tuple[str, str] | None = None
 
 
-# Both components load through their Services, with the path the ingress would send. The first
+# The components load through their Services, with the path the ingress would send. The first
 # column is the component, the second the path below the Service, the third text of the answer.
 ADDRESSES = (
     ("app", "/de-DE/security", "<html"),
     ("api", "/api/v1/version", "version"),
+    ("docs", "/en-US/", "en-US"),
 )
 
 
@@ -159,6 +164,11 @@ def install_arguments() -> list[str]:
         "app.image.repository": "localhost/burnlink-app",
         "app.image.tag": "local",
         "app.imagePullPolicy": "Never",
+        "docs.enabled": "true",
+        "docs.host": DOCS_HOST,
+        "docs.image.repository": "localhost/burnlink-docs",
+        "docs.image.tag": "local",
+        "docs.imagePullPolicy": "Never",
         "valkey.address": f"valkey.{VALKEY_NAMESPACE}:6379",
         "valkey.existingSecret": PASSWORD_SECRET,
         "networkPolicyEnabled": "true",
@@ -413,7 +423,7 @@ def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
     """What a person needs after a failure: the pods, the events, the description of the pods, and
-    the logs of the API, the app and Valkey."""
+    the logs of the API, the app, the docs and Valkey."""
     kubectl = ["kubectl", "--kubeconfig", str(Path(archive_dir) / "kubeconfig")]
     mine = [*kubectl, "--namespace", NAMESPACE]
     valkey = [*kubectl, "--namespace", VALKEY_NAMESPACE]
@@ -424,6 +434,8 @@ def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str
         [*mine, "logs", "--selector", "app.kubernetes.io/component=api", "--prefix",
          "--all-containers", "--ignore-errors", "--tail=50"],
         [*mine, "logs", "--selector", "app.kubernetes.io/component=app", "--prefix",
+         "--all-containers", "--ignore-errors", "--tail=50"],
+        [*mine, "logs", "--selector", "app.kubernetes.io/component=docs", "--prefix",
          "--all-containers", "--ignore-errors", "--tail=50"],
         [*valkey, "logs", "pod/valkey", "--tail=30"],
         [*mine, "describe", "pods"],

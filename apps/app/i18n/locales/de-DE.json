@@ -17,6 +17,7 @@
   "footer": {
     "label": "Fußzeile",
     "security": "So funktioniert es",
+    "docs": "Doku",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
     "source": "Quellcode auf GitHub",

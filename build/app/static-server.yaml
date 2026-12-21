@@ -9,10 +9,12 @@ variables:
   imprint_url: {type: url}
   # The address of the privacy policy on the central legal site. Empty hides the link in the footer.
   privacy_url: {type: url}
+  # The address of the documentation site. Empty hides the link in the footer.
+  docs_url: {type: url}
 
 runtime_config:
   path: /config.json
-  variables: [api_url, imprint_url, privacy_url]
+  variables: [api_url, imprint_url, privacy_url, docs_url]
 
 csp:
   # The calls of the page. 'self' is always allowed, so the page may call its own origin.

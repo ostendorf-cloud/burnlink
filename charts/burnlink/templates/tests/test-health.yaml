@@ -51,3 +51,18 @@ spec:
           curl --silent --show-error --fail --max-time 10 --output /dev/null \
             --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
             {{ printf "http://%s:3000/healthz" (include "burnlink.componentName" (dict "root" . "component" "app")) | quote }}
+{{- if .Values.docs.enabled }}
+    - name: docs
+      image: {{ include "burnlink.testImage" .Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
+      {{- with include "burnlink.securityContext" .Values.docs }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          curl --silent --show-error --fail --max-time 10 --output /dev/null \
+            --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            {{ printf "http://%s:3000/healthz" (include "burnlink.componentName" (dict "root" . "component" "docs")) | quote }}
+{{- end }}

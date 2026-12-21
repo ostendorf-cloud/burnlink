@@ -1,0 +1,22 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if and .Values.docs.enabled .Values.serviceMonitorEnabled }}
+{{- $ctx := dict "root" . "component" "docs" }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "burnlink.componentName" $ctx }}
+  labels:
+    {{- include "burnlink.labels" $ctx | nindent 4 }}
+    {{- with .Values.serviceMonitorLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "burnlink.selectorLabels" $ctx | nindent 6 }}
+      burnlink.de/role: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.serviceMonitorInterval }}
+{{- end }}

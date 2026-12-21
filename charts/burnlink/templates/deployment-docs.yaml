@@ -1,0 +1,99 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if .Values.docs.enabled }}
+{{- $ctx := dict "root" . "component" "docs" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "burnlink.componentName" $ctx }}
+  labels:
+    {{- include "burnlink.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.docs.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "burnlink.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "burnlink.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "burnlink.serviceAccountName" $ctx }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add 30 (int .Values.docs.preStopSleepSeconds) }}
+      {{- with include "burnlink.podSecurityContext" .Values.docs }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: docs
+          image: {{ include "burnlink.image" (dict "root" . "image" .Values.docs.image) | quote }}
+          imagePullPolicy: {{ .Values.docs.imagePullPolicy }}
+          {{- with include "burnlink.securityContext" .Values.docs }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
+          env:
+            {{- include "burnlink.staticListenEnv" . | nindent 12 }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.docs.behindTlsProxy | quote }}
+            - name: STATIC_SERVER_LOG_LEVEL
+              value: {{ .Values.docs.logLevel | quote }}
+            {{- /* The public address of the site: canonical links, hreflang and the sitemap carry it. */}}
+            {{- with .Values.docs.host }}
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ printf "https://%s" . | quote }}
+            {{- end }}
+            {{- /* The legal links of the docs are those of the app unless the docs name their own. */}}
+            {{- with default .Values.app.imprintUrl .Values.docs.imprintUrl }}
+            - name: STATIC_SERVER_VAR_IMPRINT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with default .Values.app.privacyUrl .Values.docs.privacyUrl }}
+            - name: STATIC_SERVER_VAR_PRIVACY_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.docs.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.docs.preStopSleepSeconds }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.docs.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.docs.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.docs.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

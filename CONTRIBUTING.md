@@ -15,15 +15,24 @@ You need a container engine with Compose for Valkey. Set `COMPOSE="docker compos
 Docker. The default is `podman compose`.
 
 ```sh
-task dev     # Valkey through Compose, the API with reload, the web app with reload
-task up      # build the images and run Valkey, the API and the app
+task dev     # Valkey through Compose, the API, the web app and the docs, all with reload
+task up      # build the images and run Valkey, the API, the app and the docs
 task down    # stop
 ```
 
-`task dev` serves the app on <http://localhost:3000>, the API on `http://localhost:8080` and the
-metrics on `http://localhost:9090`. The dev server of the app forwards `/api` to the API, so the
+`task dev` serves the app on <http://localhost:3000>, the docs on <http://localhost:3100>, the API on
+`http://localhost:8080` and the metrics on `http://localhost:9090`. The root of the docs leads to
+`/en-US`. The dev server of the app forwards `/api` to the API, so the
 page and the API share one origin, as in production. `task up` serves the built images on the same
 ports. There the app calls the API on its port and the API names the app in `ALLOWED_ORIGINS`.
+
+## Documentation
+
+The docs are `docs/` in English and `docs/de/` in German, built by `apps/docs` and published as the
+image `burnlink-docs`. Write every page in both languages, with the same file name, the same
+sections and the same links. Every page has `title`, `description` and `icon` and no `#` heading.
+Use `example.com` for hosts in examples. A change a user can see changes the pages in the same
+pull request.
 
 ## Checks
 
@@ -36,6 +45,9 @@ Each job is a required status of `main`.
 
 - `check:go-test` starts Valkey through Compose and runs the tests of the store against it
   (`STORE_TEST_ADDR`). Without that variable those tests are skipped.
+- `check:docs-i18n` fails when a page has no twin in the other language or a translation loses a
+  heading, a code block or a link. `check:docs-build` and `check:docs-links` build the site and fail
+  on a broken link or a link without `/en-US` or `/de-DE`.
 - `check:web-e2e` serves the static build with `static-server`, the server of the app image, and runs
   Chromium against a mock API. `check:image-run` does the same against the built images.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region.
@@ -68,16 +80,16 @@ and both sides must pass them.
 
 Releases are cut with `release-me`. It keeps one release pull request open with the next version
 and the changelog. Merging that pull request tags the commit and creates the release as a draft.
-The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api` and
-`ghcr.io/<owner>/burnlink-app` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
-with an SBOM per platform in the image index. `latest` moves only on a stable release. When both are
-there, the workflow makes the release public. `task release:next` shows the next version.
+The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api`,
+`ghcr.io/<owner>/burnlink-app` and `ghcr.io/<owner>/burnlink-docs` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
+with an SBOM per platform in the image index. `latest` moves only on a stable release. When all
+three are there, the workflow makes the release public. `task release:next` shows the next version.
 
 The version is the `version` of `package.json`. The workflow needs the variable
 `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write
 access to contents, pull requests and issues. Until they exist, the release job is skipped.
 
-After the first release the owner makes the packages `burnlink-api` and `burnlink-app` public in the
+After the first release the owner makes the packages `burnlink-api`, `burnlink-app` and `burnlink-docs` public in the
 package settings, because the cluster pulls them without a pull secret.
 
 To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag.

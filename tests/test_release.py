@@ -134,7 +134,7 @@ class BuildCommandTest(unittest.TestCase):
         self.assertEqual(command[-1], ".")
 
     def test_every_image_has_a_containerfile(self) -> None:
-        self.assertEqual(release.IMAGES, ("api", "app"))
+        self.assertEqual(release.IMAGES, ("api", "app", "docs"))
         for name in release.IMAGES:
             self.assertTrue((release.ROOT / "build" / name / "Containerfile").is_file(), name)
 

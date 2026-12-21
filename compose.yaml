@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The local environment. Ports are bound to 127.0.0.1: Valkey 6379, API 8080, metrics 9090, app
-# 3000. `task dev` starts only Valkey from this file and runs the API and the app on the host.
-# `task up` starts the three built images (the profile `app`). Open the app at
+# 3000, docs 3100. `task dev` starts only Valkey from this file and runs the API, the app and the
+# docs on the host. `task up` starts the four built images (the profile `app`). Open the app at
 # http://localhost:3000. Use localhost for the app and the API, so the browser treats both as one
 # site.
 #
@@ -68,6 +68,8 @@ services:
       # The addresses of the imprint and the privacy policy. Empty hides the link in the footer.
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      # The address of the docs. Empty hides the link in the footer.
+      STATIC_SERVER_VAR_DOCS_URL: ${DOCS_URL:-http://localhost:${DOCS_PORT:-3100}/en-US}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:
@@ -80,3 +82,27 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  docs:
+    profiles: [app]
+    image: burnlink-docs:local
+    build:
+      context: .
+      dockerfile: build/docs/Containerfile
+      args: *build-args
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":3000"
+      # The public address of the site. The default of the image is the address of production.
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${DOCS_PORT:-3100}
+      # The addresses of the imprint and the privacy policy. Empty hides the link in the footer.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      STATIC_SERVER_LOG_LEVEL: info
+    read_only: true
+    ports:
+      - "127.0.0.1:${DOCS_PORT:-3100}:3000"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

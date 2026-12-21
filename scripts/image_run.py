@@ -2,11 +2,13 @@
 """Starts the built image the way it ships and waits until it is healthy.
 
 Runs the Compose profile `app` in a project of its own on free ports, waits
-until the health checks of the api and app images succeed inside their containers, until
-`/readyz` answers on the host, until the API gives its one 404 with `no-store` and until the app
-answers `/healthz`, `/en-US/` and `/de-DE/security` with its security headers. Then Chromium loads
-the share page without a policy violation. At the end it stops everything and removes the
-volumes. It runs next to `task dev` and `task up`.
+until the health checks of the api, app and docs images succeed inside their containers, until
+`/readyz` answers on the host, until the API gives its one 404 with `no-store`, until the app
+answers `/healthz`, `/en-US/` and `/de-DE/security` with its security headers and until the docs
+answer `/healthz`, `/en-US/` and `/de-DE/` with the same headers and `/` with a page that leads to
+`/en-US` without a script. Then Chromium loads the share page and the docs in both languages
+without a policy violation, a failed request or a request to another origin. At the end it stops
+everything and removes the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -93,8 +95,48 @@ def app_problems(fetch: Fetch) -> list[str]:
             if part not in lowered.get(name.lower(), ""):
                 problems.append(f"{path}: the header {name} lacks {part}")
         csp = lowered.get("content-security-policy", "")
-        if "unsafe-inline" in csp or "unsafe-eval" in csp:
+        if allows_unsafe_code(csp):
             problems.append(f"{path}: the policy allows unsafe code")
+    return problems
+
+
+def allows_unsafe_code(csp: str) -> bool:
+    """Tells whether a policy has the source 'unsafe-inline' or 'unsafe-eval'.
+
+    The source 'wasm-unsafe-eval' is another source: it lets the page compile WebAssembly, which
+    the search of the docs needs, and it does not allow eval."""
+    sources = csp.replace(";", " ").split()
+    return "'unsafe-inline'" in sources or "'unsafe-eval'" in sources
+
+
+def docs_problems(fetch: Fetch) -> list[str]:
+    """Calls the docs and returns what is wrong with its answers, empty when all is well."""
+    problems: list[str] = []
+    for path, body_part in (
+        ("/healthz", '"ok"'),
+        ("/en-US/", "en-US"),
+        ("/de-DE/", "de-DE"),
+        ("/", "url=en-US/"),
+    ):
+        try:
+            status, headers, body = fetch(path)
+        except OSError as error:
+            problems.append(f"{path}: {error}")
+            continue
+        lowered = {key.lower(): value for key, value in headers.items()}
+        if status != 200:
+            problems.append(f"{path}: status {status}")
+        if body_part not in body:
+            problems.append(f"{path}: the body lacks {body_part}")
+        for name, part in APP_HEADERS:
+            if part not in lowered.get(name.lower(), ""):
+                problems.append(f"{path}: the header {name} lacks {part}")
+        csp = lowered.get("content-security-policy", "")
+        if allows_unsafe_code(csp):
+            problems.append(f"{path}: the policy allows unsafe code")
+        # The root of the site leads to the default language with a meta refresh, not a script.
+        if path == "/" and "<script" in body:
+            problems.append("/: the page has a script")
     return problems
 
 
@@ -168,11 +210,13 @@ def real_steps(compose: str) -> Steps:
     api_port = free_port()
     metrics_port = free_port()
     app_port = free_port()
+    docs_port = free_port()
     env = {
         **os.environ,
         "API_PORT": str(api_port),
         "METRICS_PORT": str(metrics_port),
         "APP_PORT": str(app_port),
+        "DOCS_PORT": str(docs_port),
         "VALKEY_PORT": str(free_port()),
     }
     ready_url = f"http://127.0.0.1:{metrics_port}/readyz"
@@ -195,6 +239,9 @@ def real_steps(compose: str) -> Steps:
     def fetch_api(path: str) -> tuple[int, dict[str, str], str]:
         return fetch_url(f"http://127.0.0.1:{api_port}{path}")
 
+    def fetch_docs(path: str) -> tuple[int, dict[str, str], str]:
+        return fetch_url(f"http://127.0.0.1:{docs_port}{path}")
+
     def host_ready() -> bool:
         try:
             with urllib.request.urlopen(ready_url, timeout=3) as response:  # noqa: S310
@@ -202,7 +249,11 @@ def real_steps(compose: str) -> Steps:
                     return False
         except OSError:
             return False
-        problems = [*api_problems(fetch_api), *app_problems(fetch_app)]
+        problems = [
+            *api_problems(fetch_api),
+            *app_problems(fetch_app),
+            *docs_problems(fetch_docs),
+        ]
         for problem in problems:
             print(f"image_run: {problem}", file=sys.stderr)
         return not problems
@@ -212,6 +263,13 @@ def real_steps(compose: str) -> Steps:
         command = [
             "pnpm", "--filter", "@burnlink/app", "exec",
             "node", "e2e/image-csp.ts", f"http://localhost:{app_port}",
+        ]  # fmt: skip
+        if subprocess.run(command, check=False, env=env).returncode != 0:
+            return False
+        # The docs load in both languages, search and show the footer links of the settings.
+        command = [
+            "pnpm", "--filter", "@burnlink/docs", "exec",
+            "node", "scripts/image-csp.ts", f"http://localhost:{docs_port}",
         ]  # fmt: skip
         return subprocess.run(command, check=False, env=env).returncode == 0
 
@@ -223,6 +281,7 @@ def real_steps(compose: str) -> Steps:
         healthy=lambda: (
             run(["exec", "-T", "api", "/server", "healthcheck"]).returncode == 0
             and run(["exec", "-T", "app", "/static-server", "healthcheck"]).returncode == 0
+            and run(["exec", "-T", "docs", "/static-server", "healthcheck"]).returncode == 0
         ),
         ready=host_ready,
         browser=browser,
