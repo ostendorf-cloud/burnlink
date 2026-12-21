@@ -71,6 +71,34 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   expect((await state(again)).calls.open).toBe(1)
 })
 
+test('a second link opened in the same tab replaces the first', async ({ page, context }) => {
+  const first = await share(page, 'first secret')
+  const second = await share(page, 'second secret')
+
+  const reader = await context.newPage()
+  await reader.goto('/en-US/s')
+  await expect(reader.getByText('This link has no usable key.')).toBeVisible()
+  const before = (await state(reader)).calls
+
+  // Only the fragment changes, so the page is not loaded again.
+  await reader.evaluate((url) => {
+    window.location.href = url
+  }, second)
+  await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
+  expect((await state(reader)).calls.check).toBe(before.check + 1)
+
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('second secret')
+
+  // After a reveal, another link in the same tab shows its own secret.
+  await reader.evaluate((url) => {
+    window.location.href = url
+  }, first)
+  await expect(reader.getByRole('button', { name: 'Reveal the secret' })).toBeVisible()
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('first secret')
+})
+
 test('a link preview does not burn the secret', async ({ page, request }) => {
   const link = await share(page, 'preview me')
   // A chat program fetches the page, without running its script.
@@ -109,7 +137,9 @@ test('a link without a key never reaches the server', async ({ page }) => {
   await page.goto('/en-US/s')
   await expect(page.getByText('This link has no usable key.')).toBeVisible()
   expect((await state(page)).calls).toEqual(before)
-  // An id alone is no link either.
+  // An id alone is no link either. A fresh load: a change of the fragment alone would not load
+  // the page again.
+  await page.goto('/en-US/security')
   await page.goto('/en-US/s#AAAAAAAAAAAAAAAAAAAAAA')
   await expect(page.getByText('This link has no usable key.')).toBeVisible()
   expect((await state(page)).calls).toEqual(before)
@@ -121,9 +151,9 @@ test('the page of a secret asks search engines to stay away', async ({ page }) =
   const robots = await (await page.request.get('/robots.txt')).text()
   expect(robots).toContain('Disallow: /de-DE/s$')
   expect(robots).toContain('Disallow: /en-US/s$')
-  // A plain prefix would also block the security page.
-  expect(robots).not.toMatch(/^Disallow: \/de\/s$/m)
+  // A plain prefix rule would also block the security page.
   expect(robots).not.toContain('/de-DE/security')
+  expect(robots.split('\n')).not.toContain('Disallow: /de-DE/s')
 })
 
 test('the policy has no inline allowance and no third party', async ({ page }) => {
@@ -169,6 +199,6 @@ test('the security page and the legal links are there', async ({ page }) => {
 test('an address of the old site is not found', async ({ page }) => {
   // Nuxt logs the unknown route as a console error, which is right for this page.
   page.removeAllListeners('console')
-  await page.goto('/en-US/security')
+  await page.goto('/en/security')
   await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
 })

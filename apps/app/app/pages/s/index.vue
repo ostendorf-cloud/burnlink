@@ -136,13 +136,25 @@ function retry() {
   void start()
 }
 
+// The id and the key sit in the fragment, so opening another link in this tab changes only the
+// fragment: the page is not loaded again. What the page held is dropped and the new link is read.
+// show() clears the fragment with replaceState, which raises no hashchange.
+function onHashChange() {
+  if (!window.location.hash.slice(1)) return
+  wipe()
+  passphraseErrorKey.value = ''
+  void start()
+}
+
 onMounted(() => {
+  window.addEventListener('hashchange', onHashChange)
   window.addEventListener('pagehide', onPageHide)
   window.addEventListener('pageshow', onPageShow)
   void start()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', onHashChange)
   window.removeEventListener('pagehide', onPageHide)
   window.removeEventListener('pageshow', onPageShow)
   wipe()
