@@ -5,9 +5,15 @@ import { Flame } from '@lucide/vue'
 const { t } = useI18n()
 const localePath = useLocalePath()
 
-// The imprint and the privacy policy are hosted by the operator elsewhere.
-const imprintUrl = 'https://simon-ostendorf.de/imprint'
-const privacyUrl = 'https://simon-ostendorf.de/privacy'
+// The imprint and the privacy policy are hosted by the operator elsewhere. Their addresses are
+// run-time settings: without one, the link is left out.
+const imprintUrl = ref('')
+const privacyUrl = ref('')
+onMounted(async () => {
+  const loaded = await settings()
+  imprintUrl.value = loaded.imprintUrl
+  privacyUrl.value = loaded.privacyUrl
+})
 const sourceUrl = 'https://github.com/ostendorf-cloud/burnlink'
 </script>
 
@@ -43,6 +49,7 @@ const sourceUrl = 'https://github.com/ostendorf-cloud/burnlink'
           t('footer.security')
         }}</NuxtLink>
         <a
+          v-if="imprintUrl"
           :href="imprintUrl"
           target="_blank"
           rel="noopener noreferrer"
@@ -50,6 +57,7 @@ const sourceUrl = 'https://github.com/ostendorf-cloud/burnlink'
           >{{ t('footer.imprint') }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
         >
         <a
+          v-if="privacyUrl"
           :href="privacyUrl"
           target="_blank"
           rel="noopener noreferrer"

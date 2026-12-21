@@ -31,7 +31,7 @@ export default defineConfig({
       env: { E2E_API_PORT: apiPort, E2E_APP_ORIGIN: appOrigin },
     },
     {
-      command: `static-server serve --manifest ../../build/app/static-server.yaml --listen 127.0.0.1:${appPort} --var api_url=${apiOrigin} .output/public`,
+      command: `static-server serve --manifest ../../build/app/static-server.yaml --listen 127.0.0.1:${appPort} --var api_url=${apiOrigin} --var imprint_url=https://legal.example/imprint --var privacy_url=https://legal.example/privacy .output/public`,
       url: `${appOrigin}/healthz`,
       reuseExistingServer: false,
     },

@@ -111,8 +111,10 @@ Kubernetes: `>=1.30.0-0`
 | app.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-app"` | Repository of the app image. |
 | app.image.tag | string | `""` | Tag of the app image. Empty means the `appVersion` of the chart. |
 | app.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the app image. |
+| app.imprintUrl | string | `""` | Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty hides the link in the footer. |
 | app.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
 | app.podSecurityContext | object | `{}` | Security context of the app pod. Used only with `hardeningEnabled: false`. |
+| app.privacyUrl | string | `""` | Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer. |
 | app.replicas | int | `1` | Number of app pods. The app is stateless. |
 | app.resources | object | `{}` | Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
 | app.securityContext | object | `{}` | Security context of the app container. Used only with `hardeningEnabled: false`. |

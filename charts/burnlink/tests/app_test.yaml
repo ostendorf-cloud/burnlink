@@ -22,6 +22,19 @@ tests:
       - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_API_URL")]' }
       - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_PUBLIC_URL")]' }
 
+  - it: has no legal link address without values
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")]' }
+
+  - it: passes the addresses of the imprint and the privacy policy
+    set:
+      app.imprintUrl: https://legal.example/imprint
+      app.privacyUrl: https://legal.example/privacy
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")].value', value: "https://legal.example/imprint" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")].value', value: "https://legal.example/privacy" }
+
   - it: probes healthz on the HTTP port
     asserts:
       - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: http } }
