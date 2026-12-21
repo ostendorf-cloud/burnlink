@@ -119,8 +119,8 @@ GOOD_HEADERS = {
 def good_fetch(path: str) -> tuple[int, dict[str, str], str]:
     bodies = {
         "/healthz": '{"status":"ok"}',
-        "/en/": '<div id="__nuxt"></div>',
-        "/de/security": '<div id="__nuxt"></div>',
+        "/en-US/": '<div id="__nuxt"></div>',
+        "/de-DE/security": '<div id="__nuxt"></div>',
     }
     return 200, dict(GOOD_HEADERS), bodies[path]
 
@@ -132,9 +132,9 @@ class AppProblemsTest(unittest.TestCase):
     def test_a_wrong_status_is_reported(self) -> None:
         def fetch(path: str) -> tuple[int, dict[str, str], str]:
             status, headers, body = good_fetch(path)
-            return (404 if path == "/en/" else status), headers, body
+            return (404 if path == "/en-US/" else status), headers, body
 
-        self.assertEqual(image_run.app_problems(fetch), ["/en/: status 404"])
+        self.assertEqual(image_run.app_problems(fetch), ["/en-US/: status 404"])
 
     def test_a_missing_header_is_reported(self) -> None:
         def fetch(path: str) -> tuple[int, dict[str, str], str]:

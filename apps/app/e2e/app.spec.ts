@@ -24,14 +24,14 @@ test.beforeEach(({ page }) => {
 })
 
 async function share(page: Page, text: string, passphrase = ''): Promise<string> {
-  await page.goto('/en/')
+  await page.goto('/en-US/')
   await page.getByLabel('Secret text').fill(text)
   if (passphrase) await page.getByLabel('Passphrase (optional)').fill(passphrase)
   await page.getByRole('button', { name: 'Create link' }).click()
   const field = page.getByLabel('Secret link')
   await expect(field).toBeVisible()
   const link = await field.inputValue()
-  expect(link).toMatch(/\/en\/s\/[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/)
+  expect(link).toMatch(/\/en-US\/s\/[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/)
   return link
 }
 
@@ -49,7 +49,7 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   expect((await state(reader)).calls.open).toBe(1)
   // The key is gone from the address bar.
   expect(reader.url()).not.toContain('#')
-  expect(new URL(reader.url()).pathname).toMatch(/^\/en\/s\//)
+  expect(new URL(reader.url()).pathname).toMatch(/^\/en-US\/s\//)
 
   // A reload has no key any more, and the whole link finds nothing on the server.
   await reader.reload()
@@ -95,21 +95,21 @@ test('a passphrase is asked after the fetch, and a wrong one costs nothing', asy
 
 test('a link without a key never reaches the server', async ({ page }) => {
   const before = (await state(page)).calls
-  await page.goto('/en/s/AAAAAAAAAAAAAAAAAAAAAA')
+  await page.goto('/en-US/s/AAAAAAAAAAAAAAAAAAAAAA')
   await expect(page.getByText('This link has no usable key.')).toBeVisible()
   expect((await state(page)).calls).toEqual(before)
 })
 
 test('the page of a secret asks search engines to stay away', async ({ page }) => {
-  await page.goto('/en/s/AAAAAAAAAAAAAAAAAAAAAA#x')
+  await page.goto('/en-US/s/AAAAAAAAAAAAAAAAAAAAAA#x')
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
   const robots = await (await page.request.get('/robots.txt')).text()
-  expect(robots).toContain('Disallow: /de/s/')
-  expect(robots).toContain('Disallow: /en/s/')
+  expect(robots).toContain('Disallow: /de-DE/s/')
+  expect(robots).toContain('Disallow: /en-US/s/')
 })
 
 test('the policy has no inline allowance and no third party', async ({ page }) => {
-  const response = await page.goto('/en/')
+  const response = await page.goto('/en-US/')
   const csp = response?.headers()['content-security-policy'] ?? ''
   expect(csp).not.toContain('unsafe-inline')
   expect(csp).not.toContain('unsafe-eval')
@@ -120,12 +120,12 @@ test('the policy has no inline allowance and no third party', async ({ page }) =
 })
 
 test('the language and the color mode can be switched', async ({ page }) => {
-  await page.goto('/en/')
+  await page.goto('/en-US/')
   await page.getByRole('button', { name: /^Language:/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/\/de\/?$/)
+  await expect(page).toHaveURL(/\/de-DE\/?$/)
   await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
 
   const mode = page.getByRole('button', { name: /^Farbmodus:/ })
   await mode.click()
@@ -134,7 +134,7 @@ test('the language and the color mode can be switched', async ({ page }) => {
 })
 
 test('the security page and the legal links are there', async ({ page }) => {
-  await page.goto('/en/security')
+  await page.goto('/en-US/security')
   await expect(page.getByRole('heading', { name: 'How a secret stays secret' })).toBeVisible()
   await expect(page.getByText('600,000 iterations')).toBeVisible()
   const footer = page.getByRole('navigation', { name: 'Footer' })
@@ -146,4 +146,11 @@ test('the security page and the legal links are there', async ({ page }) => {
     'href',
     'https://simon-ostendorf.de/privacy',
   )
+})
+
+test('an address of the old site is not found', async ({ page }) => {
+  // Nuxt logs the unknown route as a console error, which is right for this page.
+  page.removeAllListeners('console')
+  await page.goto('/en/security')
+  await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
 })

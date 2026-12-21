@@ -10,8 +10,8 @@ const key = Uint8Array.from({ length: 32 }, (_, i) => i)
 
 describe('secretURL', () => {
   it('puts the key after the #', () => {
-    const url = secretURL('https://burnlink.de', '/en/s/AAAAAAAAAAAAAAAAAAAAAA', key)
-    expect(url).toBe(`https://burnlink.de/en/s/AAAAAAAAAAAAAAAAAAAAAA#${encodeBase64url(key)}`)
+    const url = secretURL('https://burnlink.de', '/en-US/s/AAAAAAAAAAAAAAAAAAAAAA', key)
+    expect(url).toBe(`https://burnlink.de/en-US/s/AAAAAAAAAAAAAAAAAAAAAA#${encodeBase64url(key)}`)
     expect(new URL(url).search).toBe('')
   })
 })

@@ -300,13 +300,18 @@ class RunInstallTest(unittest.TestCase):
         def first(text: str) -> int:
             return next(i for i, c in enumerate(flat) if text in c)
 
+        def created(namespace: str) -> int:
+            return flat.index(
+                f"kubectl --kubeconfig /tmp/x/kubeconfig create namespace {namespace}"
+            )
+
         def account(namespace: str) -> int:
             return first(f"--namespace {namespace} get serviceaccount default")
 
         self.assertLess(account("default"), first("policy-probe"))
-        self.assertLess(first("create namespace burnlink-valkey"), account("burnlink-valkey"))
+        self.assertLess(created("burnlink-valkey"), account("burnlink-valkey"))
         self.assertLess(account("burnlink-valkey"), first("valkey-fixture.yaml"))
-        self.assertLess(first("create namespace burnlink"), account("burnlink"))
+        self.assertLess(created("burnlink"), account("burnlink"))
         self.assertLess(account("burnlink"), first("helm install"))
         self.assertLess(account("burnlink"), first("round-trip"))
 
