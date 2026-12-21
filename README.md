@@ -65,7 +65,7 @@ Set `api.trustedProxies` to the range of your ingress controller, or the rate li
 
 ## 🔐 What the server can and cannot see
 
-The page encrypts in the browser with WebCrypto: a 32 byte link key goes through HKDF-SHA-256 (info `burnlink.de v1 aes-256-gcm`) into an AES-256-GCM key. With a passphrase, PBKDF2-SHA-256 with 600000 iterations and a 16 byte salt adds its output to the key material. The plaintext is padded to blocks of 256 bytes. The link is `/<language>/s/<id>#<key>`, where `<language>` is `en-US` or `de-DE`.
+The page encrypts in the browser with WebCrypto: a 32 byte link key goes through HKDF-SHA-256 (info `burnlink.de v1 aes-256-gcm`) into an AES-256-GCM key. With a passphrase, PBKDF2-SHA-256 with 600000 iterations and a 16 byte salt adds its output to the key material. The plaintext is padded to blocks of 256 bytes. The link is `/<language>/s#<id>.<key>`, where `<language>` is `en-US` or `de-DE`.
 
 | The server sees | The server never receives |
 |---|---|

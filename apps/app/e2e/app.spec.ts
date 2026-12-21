@@ -31,14 +31,23 @@ async function share(page: Page, text: string, passphrase = ''): Promise<string>
   const field = page.getByLabel('Secret link')
   await expect(field).toBeVisible()
   const link = await field.inputValue()
-  expect(link).toMatch(/\/en-US\/s\/[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/)
+  expect(link).toMatch(/\/en-US\/s#[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/)
   return link
 }
 
 test('a secret is created, revealed once and then gone', async ({ page, context }) => {
   const link = await share(page, 'the launch code is 1234')
 
+  const id = link.split('#')[1]!.split('.')[0]!
   const reader = await context.newPage()
+  // Every request to the app itself, outside /api/, must have a path without the id.
+  const appPaths: string[] = []
+  reader.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.origin === new URL(link).origin && !url.pathname.startsWith('/api/')) {
+      appPaths.push(url.pathname + url.search)
+    }
+  })
   await reader.goto(link)
   await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
   // Loading the page only checked the secret.
@@ -49,7 +58,9 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   expect((await state(reader)).calls.open).toBe(1)
   // The key is gone from the address bar.
   expect(reader.url()).not.toContain('#')
-  expect(new URL(reader.url()).pathname).toMatch(/^\/en-US\/s\//)
+  expect(new URL(reader.url()).pathname).toBe('/en-US/s')
+  expect(appPaths.length).toBeGreaterThan(0)
+  for (const path of appPaths) expect(path).not.toContain(id)
 
   // A reload has no key any more, and the whole link finds nothing on the server.
   await reader.reload()
@@ -95,17 +106,24 @@ test('a passphrase is asked after the fetch, and a wrong one costs nothing', asy
 
 test('a link without a key never reaches the server', async ({ page }) => {
   const before = (await state(page)).calls
-  await page.goto('/en-US/s/AAAAAAAAAAAAAAAAAAAAAA')
+  await page.goto('/en-US/s')
+  await expect(page.getByText('This link has no usable key.')).toBeVisible()
+  expect((await state(page)).calls).toEqual(before)
+  // An id alone is no link either.
+  await page.goto('/en-US/s#AAAAAAAAAAAAAAAAAAAAAA')
   await expect(page.getByText('This link has no usable key.')).toBeVisible()
   expect((await state(page)).calls).toEqual(before)
 })
 
 test('the page of a secret asks search engines to stay away', async ({ page }) => {
-  await page.goto('/en-US/s/AAAAAAAAAAAAAAAAAAAAAA#x')
+  await page.goto('/en-US/s#x')
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
   const robots = await (await page.request.get('/robots.txt')).text()
-  expect(robots).toContain('Disallow: /de-DE/s/')
-  expect(robots).toContain('Disallow: /en-US/s/')
+  expect(robots).toContain('Disallow: /de-DE/s$')
+  expect(robots).toContain('Disallow: /en-US/s$')
+  // A plain prefix would also block the security page.
+  expect(robots).not.toMatch(/^Disallow: \/de\/s$/m)
+  expect(robots).not.toContain('/de-DE/security')
 })
 
 test('the policy has no inline allowance and no third party', async ({ page }) => {
@@ -151,6 +169,6 @@ test('the security page and the legal links are there', async ({ page }) => {
 test('an address of the old site is not found', async ({ page }) => {
   // Nuxt logs the unknown route as a console error, which is right for this page.
   page.removeAllListeners('console')
-  await page.goto('/en/security')
+  await page.goto('/en-US/security')
   await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
 })

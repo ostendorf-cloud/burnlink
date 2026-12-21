@@ -138,9 +138,9 @@
       }
     },
     "link": {
-      "title": "The link carries the key",
-      "key": "The key is 32 random bytes from the random generator of the browser, written after the #.",
-      "fragment": "A browser never sends the part after the # to a server. The half of the link that can decrypt the secret never travels to burnlink.",
+      "title": "The link carries the id and the key",
+      "key": "The link holds the id of the secret and the key after the #, split by a dot. The key is 32 random bytes from the random generator of the browser.",
+      "fragment": "A browser never sends the part after the # to a server. Neither the id nor the key reaches a server when the page loads, and the key never travels to burnlink.",
       "whole": "Whoever has the whole link can read the secret. Send it to one person."
     },
     "crypto": {
@@ -183,7 +183,7 @@
       "csp": "The page is served by static-server with a strict content security policy: scripts and styles only by hash, no unsafe-inline, no unsafe-eval, and connect-src 'self'. The page calls no other origin.",
       "assets": "Every script, style, font and image comes from this site. No third party sees a visit.",
       "referrer": "The API sends Referrer-Policy: no-referrer and static-server sends same-origin, so no other site ever receives a path with an id.",
-      "logs": "The log of the API names the route pattern only, never an id, a ciphertext or a path with an id.",
+      "logs": "Loading the page of a secret sends no id, so the log of static-server has none. The page then calls the API with the id in the path. The log of the API names the route pattern only, never an id or a ciphertext. A proxy in front of the API could log that path.",
       "cache": "The API sends no-store on every answer. The HTML of the page is the same app shell for every path and holds no id, key or secret, so static-server may send no-cache for it."
     }
   }
