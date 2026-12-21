@@ -12,13 +12,16 @@ once, a Nuxt page in `apps/app` is the interface.
 - `internal/payload` and `apps/app/app/utils/crypto.ts` are the two sides of one format. The
   constants are in `internal/payload/format.json`, the vectors in `testdata/format`. Read
   `decisions/` before changing either.
-- `build/<image>/Containerfile` builds the images. `compose.yaml` is the local environment.
+- `apps/docs` is the docs site on the duxt layer, built from `docs/` (English) and `docs/de/` (German)
+  and from `api/openapi.yaml`. Both languages carry a prefix: `/en-US` and `/de-DE`. Write a page in
+  both languages.
+- `build/<image>/Containerfile` builds the images (`api`, `app`, `docs`). `compose.yaml` is the local environment.
 - `scripts/` holds the Python of the checks and the release, `tests/` its tests.
 
 ## Work
 
-- `task dev` runs Valkey from Compose, the API with reload and the web app with reload.
-- `task up` runs the three built images. `task check` runs every check, `task fmt` formats.
+- `task dev` runs Valkey from Compose, the API, the web app and the docs, all with reload.
+- `task up` runs the four built images. `task check` runs every check, `task fmt` formats.
 - Tools come from `mise.toml`. Run Python scripts and tests through `mise exec`.
 
 ## Rules

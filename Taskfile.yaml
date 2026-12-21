@@ -26,6 +26,12 @@ tasks:
       - check:commit-signatures
       - check:commit-signoff
       - check:commit-subjects
+      - check:docs-build
+      - check:docs-i18n
+      - check:docs-lint
+      - check:docs-links
+      - check:docs-test
+      - check:docs-typecheck
       - check:scripts-lint
       - check:scripts-test
       - check:spelling
@@ -200,6 +206,42 @@ tasks:
     cmds:
       - python scripts/check_wording.py
 
+  check:docs-build:
+    desc: The documentation site builds as static files and the report of duxt has no error and no warning
+    cmds:
+      - task: build:docs
+      - pnpm --filter @burnlink/docs exec node scripts/check-report.ts
+
+  check:docs-i18n:
+    desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @burnlink/docs exec node scripts/check-i18n.ts
+
+  check:docs-lint:
+    desc: ESLint of the documentation app
+    deps: [prepare:docs]
+    cmds:
+      - pnpm --filter @burnlink/docs exec eslint .
+
+  check:docs-links:
+    desc: No broken internal link or anchor, and every internal link of the built pages carries the language. Builds the site first
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @burnlink/docs exec node scripts/check-links.ts
+
+  check:docs-test:
+    desc: Tests of the checks of the documentation app
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @burnlink/docs exec node --test tests/*.test.ts
+
+  check:docs-typecheck:
+    desc: Type check of the scripts of the documentation app
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @burnlink/docs exec tsc -p .
+
   check:web-build:
     desc: The web app builds as static files
     cmds:
@@ -276,6 +318,7 @@ tasks:
   build:
     desc: Build every component
     deps:
+      - build:docs
       - build:server
       - build:web
 
@@ -289,6 +332,7 @@ tasks:
     deps:
       - image:api
       - image:app
+      - image:docs
 
   image:api:
     desc: Build the image of the API
@@ -300,10 +344,16 @@ tasks:
     cmds:
       - "{{.COMPOSE}} --profile app build app"
 
+  image:docs:
+    desc: Build the image of the documentation site on static-server
+    cmds:
+      - "{{.COMPOSE}} --profile app build docs"
+
   dev:
-    desc: Valkey through Compose, the API on the host with reload and the web app with reload
+    desc: Valkey through Compose, the API on the host with reload, the web app with reload and the documentation site with reload
     deps:
       - dev:api
+      - dev:docs
       - dev:web
 
   dev:api:
@@ -327,6 +377,14 @@ tasks:
     cmds:
       - pnpm --filter @burnlink/app exec nuxt dev --host 127.0.0.1 --port {{.WEB_PORT}}
 
+  dev:docs:
+    desc: Start the documentation site with reload on 127.0.0.1
+    deps: [prepare:docs]
+    vars:
+      DOCS_PORT: '{{.DOCS_PORT | default "3100"}}'
+    cmds:
+      - pnpm --filter @burnlink/docs exec nuxt dev --host 127.0.0.1 --port {{.DOCS_PORT}}
+
   up:
     desc: Build the images and run the whole application through Compose
     cmds:
@@ -345,7 +403,7 @@ tasks:
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf bin tmp .tmp apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report
+      - rm -rf bin tmp .tmp apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report apps/docs/.output apps/docs/.nuxt apps/docs/.data
 
   release:next:
     desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing.
@@ -416,6 +474,20 @@ tasks:
     deps: [install:web]
     cmds:
       - pnpm --filter @burnlink/app exec playwright install {{if .CI}}--with-deps {{end}}chromium
+
+  prepare:docs:
+    desc: Generate the types and the ESLint config of the documentation site
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @burnlink/docs exec nuxt prepare
+
+  build:docs:
+    desc: Build the documentation site as static files in apps/docs/.output/public
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @burnlink/docs exec nuxt generate
 
   build:web:
     desc: Build the web app as static files in apps/app/.output/public
