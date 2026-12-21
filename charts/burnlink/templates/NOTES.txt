@@ -12,10 +12,22 @@ The chart created no Ingress and no HTTPRoute. Route the host to the Services yo
 {{- end }}
 
 Wait for the deployments:
-  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "burnlink.componentName" (dict "root" . "component" "api") }} deployment/{{ include "burnlink.componentName" (dict "root" . "component" "app") }}
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "burnlink.componentName" (dict "root" . "component" "api") }} deployment/{{ include "burnlink.componentName" (dict "root" . "component" "app") }}{{ if .Values.docs.enabled }} deployment/{{ include "burnlink.componentName" (dict "root" . "component" "docs") }}{{ end }}
 
 Check the Services from inside the cluster:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- if .Values.docs.enabled }}
+
+The docs are on: Service {{ include "burnlink.componentName" (dict "root" . "component" "docs") }} (port 3000).
+{{- if and (or .Values.ingressEnabled .Values.httpRouteEnabled) .Values.docs.host }}
+Docs address: https://{{ .Values.docs.host }}
+{{- else }}
+Route the docs host to that Service yourself, or set docs.host and turn on ingressEnabled or httpRouteEnabled.
+{{- end }}
+{{- with include "burnlink.docsUrl" . }}
+The footer of the app links to {{ . }}.
+{{- end }}
+{{- end }}
 {{- if not .Values.api.trustedProxies }}
 
 api.trustedProxies is empty, so the API takes the address of the connection as the address of the client. Behind a proxy or an ingress controller every client then shares one rate limit. Set api.trustedProxies to the range of the proxy.

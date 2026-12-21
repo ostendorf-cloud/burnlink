@@ -63,9 +63,40 @@ app:
   logLevel: "debug"
   imprintUrl: "https://legal.example/imprint"
   privacyUrl: "https://legal.example/privacy"
+  docsUrl: "https://docs.example.com/en-US"
   extraEnv:
     - name: EXAMPLE
       value: "value"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+docs:
+  enabled: true
+  host: "docs.example.com"
+  ingressTls: "burnlink-docs-tls"
+  ingressAnnotations:
+    example.com/docs-annotation: "value"
+  image:
+    digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  replicaCount: 2
+  logLevel: "debug"
+  imprintUrl: "https://legal.example/docs-imprint"
+  privacyUrl: "https://legal.example/docs-privacy"
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  preStopSleepSeconds: 3
+  serviceAccountAnnotations:
+    example.com/annotation: "value"
   resources:
     requests:
       cpu: 20m

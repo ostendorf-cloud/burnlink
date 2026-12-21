@@ -32,7 +32,7 @@ api:
   trustedProxies: ["192.0.2.0/24"]
 ```
 
-`helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app through their Services.
+`helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app, and of the docs when they are on, through their Services.
 
 ## The Valkey password
 
@@ -53,7 +53,22 @@ The API and the app share one host (decision 0002 of the repository). The page c
 - `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
 - With both off, you route the Services yourself.
 
-Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`, `-docs-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+
+## The docs
+
+`docs.enabled` deploys the docs, the image `burnlink-docs` on static-server, on a host of their own. They need `docs.host`: the docs are served at the root of that host and call no API, so they have no path on the host of the app. `ingressEnabled` and `httpRouteEnabled` create an Ingress and an HTTPRoute for `docs.host`, next to the ones for `host`. They reuse `ingressClassName`, `ingressAnnotations` and `httpRouteParentRefs`, and `docs.ingressTls` names the TLS Secret of the docs host.
+
+The footer of the app links to the docs. `app.docsUrl` sets the address. Without it the address is `https://<docs.host>` while `docs.enabled` is on and `docs.host` is set. The docs take the legal links of the app, `app.imprintUrl` and `app.privacyUrl`, unless `docs.imprintUrl` and `docs.privacyUrl` name their own.
+
+```yaml
+docs:
+  enabled: true
+  host: docs.example.com
+  ingressTls: burnlink-docs-tls
+```
+
+The DNS record of the docs host and the visibility of the package `burnlink-docs` are not part of the chart.
 
 ## Trusted proxies
 
@@ -63,18 +78,19 @@ Set the list to the range of the ingress controller or the proxy and to nothing 
 
 ## NetworkPolicy
 
-`networkPolicyEnabled` creates one policy for the API and one for the app, with ingress and egress:
+`networkPolicyEnabled` creates one policy for the API and one for the app, and one for the docs when they are on, with ingress and egress:
 
 | Policy | Ingress | Egress |
 |---|---|---|
 | API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
 | App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
+| Docs | The same as the app. | DNS in `kube-system`. |
 
 `networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
 
 ## Metrics
 
-`serviceMonitorEnabled` creates a ServiceMonitor for each component. It needs the CRDs of the Prometheus Operator. Set `serviceMonitorLabels` to the label that your Prometheus selects on.
+`serviceMonitorEnabled` creates a ServiceMonitor for each component, the docs included when they are on. It needs the CRDs of the Prometheus Operator. Set `serviceMonitorLabels` to the label that your Prometheus selects on.
 
 {{ template "chart.sourcesSection" . }}
 

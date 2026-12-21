@@ -80,6 +80,23 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- required "set host for the Ingress or the HTTPRoute" .Values.host -}}
 {{- end }}
 
+{{/* The host of the docs Ingress and HTTPRoute. Fails when it is not set. */}}
+{{- define "burnlink.docsHost" -}}
+{{- required "set docs.host for the docs Ingress or HTTPRoute" .Values.docs.host -}}
+{{- end }}
+
+{{/*
+The address of the docs, for the link in the footer of the app. A value of `app.docsUrl` wins. Without it the address is
+`https://<docs.host>` while the docs are on and have a host. The result is empty otherwise, and the app shows no link.
+*/}}
+{{- define "burnlink.docsUrl" -}}
+{{- if .Values.app.docsUrl -}}
+{{- .Values.app.docsUrl -}}
+{{- else if and .Values.docs.enabled .Values.docs.host -}}
+{{- printf "https://%s" .Values.docs.host -}}
+{{- end -}}
+{{- end }}
+
 {{/*
 The listen addresses of static-server. The metrics endpoint binds all addresses of the pod, because its Service
 reaches it through the pod address. It has its own Service and the chart never puts it on the HTTP Service.

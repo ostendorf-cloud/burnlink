@@ -55,6 +55,10 @@ spec:
             - name: STATIC_SERVER_VAR_PRIVACY_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- with include "burnlink.docsUrl" . }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.app.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

@@ -1,0 +1,314 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: docs
+templates:
+  - templates/deployment-docs.yaml
+  - templates/service-docs.yaml
+  - templates/service-docs-metrics.yaml
+  - templates/serviceaccount-docs.yaml
+  - templates/servicemonitor-docs.yaml
+  - templates/networkpolicy-docs.yaml
+  - templates/ingress.yaml
+  - templates/ingress-docs.yaml
+  - templates/httproute-docs.yaml
+  - templates/deployment-app.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: bl
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates nothing for the docs by default
+    set:
+      ingressEnabled: true
+      httpRouteEnabled: true
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ podSelector: {} }]
+      serviceMonitorEnabled: true
+      host: burnlink.example.com
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/deployment-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/service-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/service-docs-metrics.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/serviceaccount-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/ingress-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/httproute-docs.yaml
+
+  - it: runs the docs image with the version of the chart
+    set:
+      docs.enabled: true
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/burnlink-docs:9.9.9" }
+      - equal: { path: 'spec.template.spec.containers[0].name', value: docs }
+      - equal: { path: metadata.name, value: bl-burnlink-docs }
+      - equal: { path: spec.replicas, value: 1 }
+
+  - it: pins the docs image by its digest
+    set:
+      docs.enabled: true
+      docs.image.digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/burnlink-docs@sha256:2222222222222222222222222222222222222222222222222222222222222222" }
+
+  - it: sets the listen addresses, and no address of an API
+    set:
+      docs.enabled: true
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_LISTEN_ADDR")].value', value: ":3000" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_METRICS_LISTEN_ADDR")].value', value: "0.0.0.0:9091" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_BEHIND_TLS_PROXY")].value', value: "true" }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_API_URL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_PUBLIC_URL")]' }
+
+  - it: names the public address of the docs from the host
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_PUBLIC_URL")].value', value: "https://docs.example.com" }
+
+  - it: has no legal links without values
+    set:
+      docs.enabled: true
+    template: templates/deployment-docs.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")]' }
+
+  - it: takes the legal links of the app when the docs name none
+    set:
+      docs.enabled: true
+      app.imprintUrl: https://legal.example/imprint
+      app.privacyUrl: https://legal.example/privacy
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")].value', value: "https://legal.example/imprint" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")].value', value: "https://legal.example/privacy" }
+
+  - it: prefers the legal links of the docs
+    set:
+      docs.enabled: true
+      app.imprintUrl: https://legal.example/imprint
+      docs.imprintUrl: https://legal.example/docs-imprint
+      docs.privacyUrl: https://legal.example/docs-privacy
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")].value', value: "https://legal.example/docs-imprint" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")].value', value: "https://legal.example/docs-privacy" }
+
+  - it: takes the replicas, the log level, the extra environment and the volumes from the values
+    set:
+      docs.enabled: true
+      docs.replicaCount: 3
+      docs.behindTlsProxy: false
+      docs.logLevel: debug
+      docs.extraEnv: [{ name: EXAMPLE, value: value }]
+      docs.extraVolumes: [{ name: scratch, emptyDir: {} }]
+      docs.extraVolumeMounts: [{ name: scratch, mountPath: /scratch }]
+      docs.preStopSleepSeconds: 7
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: spec.replicas, value: 3 }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_BEHIND_TLS_PROXY")].value', value: "false" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_LOG_LEVEL")].value', value: debug }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="EXAMPLE")].value', value: value }
+      - equal: { path: 'spec.template.spec.volumes[0].name', value: scratch }
+      - equal: { path: 'spec.template.spec.containers[0].volumeMounts[0].mountPath', value: /scratch }
+      - equal: { path: 'spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds', value: 7 }
+      - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 37 }
+
+  - it: hardens the pod and the container like the app
+    set:
+      docs.enabled: true
+    template: templates/deployment-docs.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+      - equal: { path: 'spec.template.spec.securityContext.runAsUser', value: 65532 }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: serves the HTTP port and the metrics port from two Services
+    set:
+      docs.enabled: true
+    asserts:
+      - equal: { path: metadata.name, value: bl-burnlink-docs }
+        template: templates/service-docs.yaml
+      - equal: { path: 'spec.ports[0].port', value: 3000 }
+        template: templates/service-docs.yaml
+      - equal: { path: metadata.name, value: bl-burnlink-docs-metrics }
+        template: templates/service-docs-metrics.yaml
+      - equal: { path: spec.type, value: ClusterIP }
+        template: templates/service-docs-metrics.yaml
+      - equal: { path: 'spec.ports[0].port', value: 9091 }
+        template: templates/service-docs-metrics.yaml
+
+  - it: gives the docs a ServiceAccount without a token
+    set:
+      docs.enabled: true
+    template: templates/serviceaccount-docs.yaml
+    asserts:
+      - equal: { path: metadata.name, value: bl-burnlink-docs }
+      - equal: { path: automountServiceAccountToken, value: false }
+
+  - it: creates no Ingress and no HTTPRoute for the docs without the switches
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/ingress-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/httproute-docs.yaml
+
+  - it: sends every path of the docs host to the docs
+    set:
+      host: burnlink.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+      ingressEnabled: true
+    template: templates/ingress-docs.yaml
+    asserts:
+      - equal: { path: metadata.name, value: bl-burnlink-docs }
+      - equal: { path: 'spec.rules[0].host', value: docs.example.com }
+      - lengthEqual: { path: 'spec.rules[0].http.paths', count: 1 }
+      - equal: { path: 'spec.rules[0].http.paths[0]', value: { path: /, pathType: Prefix, backend: { service: { name: bl-burnlink-docs, port: { name: http } } } } }
+      - notExists: { path: spec.tls }
+      - notExists: { path: spec.ingressClassName }
+      - notExists: { path: metadata.annotations }
+
+  - it: takes the class and the annotations of the Ingress, and the TLS Secret of the docs
+    set:
+      host: burnlink.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+      docs.ingressTls: docs-tls
+      docs.ingressAnnotations: { example.com/docs: docs, example.com/both: docs }
+      ingressEnabled: true
+      ingressClassName: nginx
+      ingressAnnotations: { example.com/annotation: value, example.com/both: shared }
+      ingressTls: burnlink-tls
+    template: templates/ingress-docs.yaml
+    asserts:
+      - equal: { path: spec.ingressClassName, value: nginx }
+      - equal: { path: 'metadata.annotations["example.com/annotation"]', value: value }
+      - equal: { path: 'metadata.annotations["example.com/docs"]', value: docs }
+      - equal: { path: 'metadata.annotations["example.com/both"]', value: docs }
+      - equal: { path: spec.tls, value: [{ hosts: [docs.example.com], secretName: docs-tls }] }
+
+  - it: keeps the one host Ingress of the app and the API as it is
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+      ingressEnabled: true
+      host: burnlink.example.com
+    template: templates/ingress.yaml
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: burnlink.example.com }
+      - lengthEqual: { path: 'spec.rules', count: 1 }
+
+  - it: fails the docs Ingress without a docs host
+    set:
+      host: burnlink.example.com
+      docs.enabled: true
+      ingressEnabled: true
+    template: templates/ingress-docs.yaml
+    asserts:
+      - failedTemplate: { errorMessage: "set docs.host for the docs Ingress or HTTPRoute" }
+
+  - it: routes the docs host to the docs in an HTTPRoute
+    set:
+      host: burnlink.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+      httpRouteEnabled: true
+      httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+    template: templates/httproute-docs.yaml
+    asserts:
+      - equal: { path: spec.hostnames, value: [docs.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway, namespace: infra }] }
+      - lengthEqual: { path: spec.rules, count: 1 }
+      - equal: { path: 'spec.rules[0].matches[0].path', value: { type: PathPrefix, value: / } }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: bl-burnlink-docs, port: 3000 } }
+
+  - it: fails the docs HTTPRoute without a docs host
+    set:
+      host: burnlink.example.com
+      docs.enabled: true
+      httpRouteEnabled: true
+    template: templates/httproute-docs.yaml
+    asserts:
+      - failedTemplate: { errorMessage: "set docs.host for the docs Ingress or HTTPRoute" }
+
+  - it: limits the docs to DNS, like the app
+    set:
+      docs.enabled: true
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ podSelector: {} }]
+    template: templates/networkpolicy-docs.yaml
+    asserts:
+      - equal: { path: metadata.name, value: bl-burnlink-docs }
+      - equal: { path: 'spec.podSelector.matchLabels["app.kubernetes.io/component"]', value: docs }
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - lengthEqual: { path: spec.egress, count: 1 }
+
+  - it: scrapes the docs with a ServiceMonitor
+    set:
+      docs.enabled: true
+      serviceMonitorEnabled: true
+      serviceMonitorLabels: { release: prometheus }
+    template: templates/servicemonitor-docs.yaml
+    asserts:
+      - equal: { path: metadata.name, value: bl-burnlink-docs }
+      - equal: { path: 'metadata.labels.release', value: prometheus }
+      - equal: { path: 'spec.selector.matchLabels["burnlink.de/role"]', value: metrics }
+      - equal: { path: 'spec.selector.matchLabels["app.kubernetes.io/component"]', value: docs }
+
+  - it: gives the app no docs link by default
+    template: templates/deployment-app.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")]' }
+
+  - it: gives the app no docs link while the docs are on without a host
+    set:
+      docs.enabled: true
+    template: templates/deployment-app.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")]' }
+
+  - it: gives the app no docs link for a host while the docs are off
+    set:
+      docs.host: docs.example.com
+    template: templates/deployment-app.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")]' }
+
+  - it: links the app to the docs host
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+    template: templates/deployment-app.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")].value', value: "https://docs.example.com" }
+
+  - it: prefers the docs address of the app
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+      app.docsUrl: https://example.com/en-US/docs
+    template: templates/deployment-app.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")].value', value: "https://example.com/en-US/docs" }

@@ -122,7 +122,14 @@ class InstallArgumentsTest(unittest.TestCase):
         joined = " ".join(chart_install.install_arguments())
         self.assertIn("api.image.repository=localhost/burnlink-api", joined)
         self.assertIn("app.image.repository=localhost/burnlink-app", joined)
-        self.assertEqual(joined.count("imagePullPolicy=Never"), 2)
+        self.assertIn("docs.image.repository=localhost/burnlink-docs", joined)
+        self.assertEqual(joined.count("imagePullPolicy=Never"), 3)
+
+    def test_turns_on_the_docs_on_a_host_of_their_own(self) -> None:
+        joined = " ".join(chart_install.install_arguments())
+        self.assertIn("docs.enabled=true", joined)
+        self.assertIn("docs.host=docs.example.test", joined)
+        self.assertNotEqual(chart_install.DOCS_HOST, chart_install.HOST)
 
     def test_switches_on_what_production_has(self) -> None:
         joined = " ".join(chart_install.install_arguments())
@@ -154,7 +161,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 3)
+        self.assertEqual(len(imports), 4)
         self.assertTrue(all(i < install for i in imports))
 
     def test_installs_with_the_flags_that_make_the_hook_count(self) -> None:
@@ -352,12 +359,12 @@ class AddressesTest(unittest.TestCase):
         self.assertNotIn("publicUrl", joined)
         self.assertNotIn("ALLOWED_ORIGINS", joined)
 
-    def test_loads_both_components_through_their_services(self) -> None:
+    def test_loads_the_three_components_through_their_services(self) -> None:
         run = Recorder()
         run.go()
         loads = [c for c in run.flat() if "get --raw" in c]
         self.assertEqual(len(loads), len(chart_install.ADDRESSES))
-        for component in ("app", "api"):
+        for component in ("app", "api", "docs"):
             self.assertTrue(any(f"services/burnlink-{component}:http/proxy" in c for c in loads))
 
     def test_a_page_without_the_text_fails_the_check(self) -> None:

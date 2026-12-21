@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v2
 name: burnlink
-description: The burnlink API and web app. Valkey is not part of the chart.
+description: The burnlink API, web app and docs. Valkey is not part of the chart.
 type: application
 # The release sets version and appVersion to the release version.
 version: 0.1.0

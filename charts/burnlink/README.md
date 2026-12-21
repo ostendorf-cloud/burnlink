@@ -1,6 +1,6 @@
 # burnlink
 
-The burnlink API and web app. Valkey is not part of the chart.
+The burnlink API, web app and docs. Valkey is not part of the chart.
 
 **Homepage:** <https://github.com/ostendorf-cloud/burnlink>
 
@@ -30,7 +30,7 @@ api:
   trustedProxies: ["192.0.2.0/24"]
 ```
 
-`helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app through their Services.
+`helm test burnlink --namespace burnlink` calls `/healthz` of the API and of the app, and of the docs when they are on, through their Services.
 
 ## The Valkey password
 
@@ -51,7 +51,22 @@ The API and the app share one host (decision 0002 of the repository). The page c
 - `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
 - With both off, you route the Services yourself.
 
-Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`, `-docs-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+
+## The docs
+
+`docs.enabled` deploys the docs, the image `burnlink-docs` on static-server, on a host of their own. They need `docs.host`: the docs are served at the root of that host and call no API, so they have no path on the host of the app. `ingressEnabled` and `httpRouteEnabled` create an Ingress and an HTTPRoute for `docs.host`, next to the ones for `host`. They reuse `ingressClassName`, `ingressAnnotations` and `httpRouteParentRefs`, and `docs.ingressTls` names the TLS Secret of the docs host.
+
+The footer of the app links to the docs. `app.docsUrl` sets the address. Without it the address is `https://<docs.host>` while `docs.enabled` is on and `docs.host` is set. The docs take the legal links of the app, `app.imprintUrl` and `app.privacyUrl`, unless `docs.imprintUrl` and `docs.privacyUrl` name their own.
+
+```yaml
+docs:
+  enabled: true
+  host: docs.example.com
+  ingressTls: burnlink-docs-tls
+```
+
+The DNS record of the docs host and the visibility of the package `burnlink-docs` are not part of the chart.
 
 ## Trusted proxies
 
@@ -61,18 +76,19 @@ Set the list to the range of the ingress controller or the proxy and to nothing 
 
 ## NetworkPolicy
 
-`networkPolicyEnabled` creates one policy for the API and one for the app, with ingress and egress:
+`networkPolicyEnabled` creates one policy for the API and one for the app, and one for the docs when they are on, with ingress and egress:
 
 | Policy | Ingress | Egress |
 |---|---|---|
 | API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
 | App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
+| Docs | The same as the app. | DNS in `kube-system`. |
 
 `networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
 
 ## Metrics
 
-`serviceMonitorEnabled` creates a ServiceMonitor for each component. It needs the CRDs of the Prometheus Operator. Set `serviceMonitorLabels` to the label that your Prometheus selects on.
+`serviceMonitorEnabled` creates a ServiceMonitor for each component, the docs included when they are on. It needs the CRDs of the Prometheus Operator. Set `serviceMonitorLabels` to the label that your Prometheus selects on.
 
 ## Source Code
 
@@ -105,6 +121,7 @@ Kubernetes: `>=1.30.0-0`
 | api.securityContext | object | `{}` | Security context of the API container. Used only with `hardeningEnabled: false`. |
 | api.trustedProxies | list | `[]` | Networks of the proxies in front of the API, as CIDR ranges (`TRUSTED_PROXIES`). Only a request from these peers may name the client address in `X-Forwarded-For`, which the rate limit uses. Set it to the range of the ingress controller or the proxy. A wrong entry lets a client forge its address. Empty trusts no proxy. |
 | app.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| app.docsUrl | string | `""` | Address of the docs (`STATIC_SERVER_VAR_DOCS_URL`), for the link in the footer. Empty means `https://<docs.host>` while `docs.enabled` is on and `docs.host` is set, and no link otherwise. |
 | app.extraEnv | list | `[]` | More environment variables of the app, in the form of a container `env` list. An entry may use `valueFrom`. |
 | app.hardeningEnabled | bool | `true` | Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
 | app.image.digest | string | `""` | Digest of the app image, for example `sha256:...`. It replaces the tag. |
@@ -118,24 +135,46 @@ Kubernetes: `>=1.30.0-0`
 | app.replicas | int | `1` | Number of app pods. The app is stateless. |
 | app.resources | object | `{}` | Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
 | app.securityContext | object | `{}` | Security context of the app container. Used only with `hardeningEnabled: false`. |
+| docs.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| docs.enabled | bool | `false` | Deploy the docs, an image on static-server with its own host. The footer of the app links to them, see `app.docsUrl`. |
+| docs.extraEnv | list | `[]` | More environment variables of the docs, in the form of a container `env` list. An entry may use `valueFrom`. |
+| docs.extraVolumeMounts | list | `[]` | More volume mounts of the docs container. |
+| docs.extraVolumes | list | `[]` | More volumes of the docs pod. |
+| docs.hardeningEnabled | bool | `true` | Harden the docs pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
+| docs.host | string | `""` | Host name of the docs Ingress and HTTPRoute, for example `docs.example.com`. The docs are served on a host of their own, at its root. Required when the Ingress or the HTTPRoute is on and `docs.enabled` is on. |
+| docs.image.digest | string | `""` | Digest of the docs image, for example `sha256:...`. It replaces the tag. |
+| docs.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-docs"` | Repository of the docs image. |
+| docs.image.tag | string | `""` | Tag of the docs image. Empty means the `appVersion` of the chart. |
+| docs.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the docs image. |
+| docs.imprintUrl | string | `""` | Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means `app.imprintUrl`. |
+| docs.ingressAnnotations | object | `{}` | More annotations of the docs Ingress, added to `ingressAnnotations`. A key here wins. |
+| docs.ingressTls | string | `""` | Name of the TLS Secret of the docs host. Empty adds no TLS block. |
+| docs.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
+| docs.podSecurityContext | object | `{}` | Security context of the docs pod. Used only with `hardeningEnabled: false`. |
+| docs.preStopSleepSeconds | int | `5` | Seconds the pod waits in `preStop` before the server gets `SIGTERM`. The server stops accepting at once, so this gives the Service time to drop the pod from its endpoints and a rolling update does not produce 502 answers. Needs Kubernetes 1.30. |
+| docs.privacyUrl | string | `""` | Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means `app.privacyUrl`. |
+| docs.replicaCount | int | `1` | Number of docs pods. The docs are stateless. |
+| docs.resources | object | `{}` | Resources of the docs container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
+| docs.securityContext | object | `{}` | Security context of the docs container. Used only with `hardeningEnabled: false`. |
+| docs.serviceAccountAnnotations | object | `{}` | Annotations of the ServiceAccount of the docs. |
 | fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
 | host | string | `""` | Host name of the Ingress and the HTTPRoute. The API answers below `/api` and the app on every other path of this host. Required when one of the two is on. |
-| httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute for `host`, with the same two rules. The chart does not create the Gateway. |
+| httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute for `host`, with the same two rules, and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway. |
 | httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
 | ingressAnnotations | object | `{}` | Annotations of the Ingress. |
 | ingressClassName | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |
-| ingressEnabled | bool | `false` | Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. |
+| ingressEnabled | bool | `false` | Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `docs.enabled` it creates one for `docs.host` too. |
 | ingressTls | string | `""` | Name of the TLS Secret of the host. Empty adds no TLS block. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
-| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API and one for the app. They limit ingress and egress. The API may reach DNS and Valkey, the app only DNS. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, the app and the docs only DNS. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP ports (8080 and 3000), in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports (9090 and 9091), in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. The pod of `helm test` reaches the metrics port of the API in any case. |
 | networkPolicyValkeyTo | list | `[]` | Peers the API may reach on the port of `valkey.address`, in the form of `NetworkPolicy` `to` entries, for example `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: valkey}}}]`. Required while `networkPolicyEnabled` is on. |
-| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API and one for the app. It needs the CRD of the Prometheus Operator. |
+| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, one for the app and one for the docs. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
 | serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
-| serviceType | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP. |
+| serviceType | string | `"ClusterIP"` | Service type of the Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP. |
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
 | testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test` for the app, a small image with `curl`. The check of static-server calls only its own loopback address, so the test container requests the Service of the app with `curl`. |
 | testImage.tag | string | `"8.24.0"` | Tag of the test image. |
