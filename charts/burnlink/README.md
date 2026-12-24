@@ -43,6 +43,17 @@ kubectl --namespace burnlink create secret generic burnlink-valkey \
 
 The same value is the `requirepass` of Valkey. The API reads it from the file `/run/secrets/valkey/password` (`STORE_PASSWORD_FILE`), so it is not in the environment of the pod. A Valkey without a password needs no Secret: leave `valkey.existingSecret` empty.
 
+## The memory of Valkey
+
+Set these two settings on your Valkey:
+
+```
+maxmemory 128mb
+maxmemory-policy noeviction
+```
+
+Every secret stays in memory until somebody opens it or it expires, so `maxmemory` bounds what the creates can fill. Choose the size for your load. A full Valkey with `noeviction` refuses new secrets, and the API answers a create with `500`. With an `allkeys-*` or `volatile-*` policy it can drop secrets nobody has read.
+
 ## One host, two paths
 
 The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so the API has no CORS list and the app has no address of the API. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
@@ -70,7 +81,7 @@ The DNS record of the docs host and the visibility of the package `burnlink-docs
 
 ## Trusted proxies
 
-The rate limit counts requests per client address. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
+The rate limit counts requests per client address, an IPv6 address by its /64 prefix. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
 
 Set the list to the range of the ingress controller or the proxy and to nothing wider. An entry that covers addresses outside your proxies lets a client send its own `X-Forwarded-For`, and the client then picks the address the rate limit counts.
 
@@ -110,7 +121,7 @@ Kubernetes: `>=1.30.0-0`
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`). |
 | api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
-| api.rateLimitBurst | string | `""` | Requests one client address may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server. |
+| api.rateLimitBurst | string | `""` | Requests one IPv4 address or one IPv6 /64 may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server. |
 | api.rateLimitPer | string | `""` | Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server. |
 | api.replicas | int | `1` | Number of API pods. The API keeps nothing in memory that a second pod needs, the secrets are in Valkey. |
 | api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |

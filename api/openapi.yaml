@@ -20,7 +20,8 @@ info:
     - A request with a body must send `Content-Type: application/json`.
     - A request the browser marks as cross site (`Sec-Fetch-Site: cross-site`, or an `Origin`
       of another site) gets `403`.
-    - The rate limit counts per client address across the three secret endpoints.
+    - The rate limit counts per client address, an IPv6 address by its /64 prefix, across the three
+      secret endpoints.
     - A lifetime outside the bounds of `GET /api/v1/config` gets `400` and is never clamped.
 servers:
   - url: https://burnlink.de

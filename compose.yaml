@@ -7,7 +7,8 @@
 # site.
 #
 # Valkey has no password, no volume and a port on the loopback address only. A restart drops
-# every secret, which is what the store of a one time secret should do anyway.
+# every secret, which is what the store of a one time secret should do anyway. It holds at most
+# 128 MB. A full Valkey refuses new secrets and evicts none.
 
 x-build-args: &build-args
   VERSION: ${VERSION:-dev}
@@ -17,7 +18,7 @@ services:
   valkey:
     # Renovate keeps the digest current.
     image: docker.io/valkey/valkey:9@sha256:1b0f8bddc9e92cfb06880738844dcfab84133c7b6a4825f5379cfcd7b8d53c70
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     ports:
       - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
     healthcheck:
