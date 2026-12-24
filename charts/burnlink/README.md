@@ -70,7 +70,7 @@ The DNS record of the docs host and the visibility of the package `burnlink-docs
 
 ## Trusted proxies
 
-The rate limit counts requests per client address. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
+The rate limit counts requests per client address, an IPv6 address by its /64 prefix. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
 
 Set the list to the range of the ingress controller or the proxy and to nothing wider. An entry that covers addresses outside your proxies lets a client send its own `X-Forwarded-For`, and the client then picks the address the rate limit counts.
 
@@ -110,7 +110,7 @@ Kubernetes: `>=1.30.0-0`
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`). |
 | api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
-| api.rateLimitBurst | string | `""` | Requests one client address may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server. |
+| api.rateLimitBurst | string | `""` | Requests one IPv4 address or one IPv6 /64 may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server. |
 | api.rateLimitPer | string | `""` | Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server. |
 | api.replicas | int | `1` | Number of API pods. The API keeps nothing in memory that a second pod needs, the secrets are in Valkey. |
 | api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |

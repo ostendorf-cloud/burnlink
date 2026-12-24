@@ -120,10 +120,17 @@ func TestResolver(t *testing.T) {
 		{"only proxies falls back to the peer", trusted, request("10.1.2.3:1000", "10.4.4.4"), "10.1.2.3"},
 		{"no header falls back to the peer", trusted, request("10.1.2.3:1000"), "10.1.2.3"},
 		{"garbage falls back to the peer", trusted, request("10.1.2.3:1000", "not-an-address"), "10.1.2.3"},
-		{"ipv6", trusted, request("[fd00::1]:1000", "2001:db8::7"), "2001:db8::7"},
+		{"ipv6", trusted, request("[fd00::1]:1000", "2001:db8::7"), "2001:db8::/64"},
 		{"mapped addresses are unwrapped", trusted, request("[::ffff:10.1.2.3]:1000", "203.0.113.9"), "203.0.113.9"},
 		{"a peer without a port", nil, request("192.0.2.1"), "192.0.2.1"},
 		{"a peer that is no address", nil, request("pipe"), "pipe"},
+		{"an ipv6 peer counts by its /64", nil, request("[2001:db8:0:1:aaaa::1]:1000"), "2001:db8:0:1::/64"},
+		{"the last address of a /64 has the same key", nil, request("[2001:db8:0:1:ffff:ffff:ffff:ffff]:1000"), "2001:db8:0:1::/64"},
+		{"the next /64 has its own key", nil, request("[2001:db8:0:2::1]:1000"), "2001:db8:0:2::/64"},
+		{"a mapped peer counts as ipv4", nil, request("[::ffff:192.0.2.1]:1000"), "192.0.2.1"},
+		{"a mapped entry counts as ipv4", trusted, request("[fd00::1]:1000", "::ffff:192.0.2.1"), "192.0.2.1"},
+		{"garbage falls back to the /64 of the peer", trusted, request("[fd00::1]:1000", "not-an-address"), "fd00::/64"},
+		{"a neighbor of a proxy in its /64 is not trusted", []netip.Prefix{netip.MustParsePrefix("2001:db8::1/128")}, request("[2001:db8::2]:1000", "203.0.113.9"), "2001:db8::/64"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

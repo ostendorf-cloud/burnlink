@@ -54,7 +54,7 @@ api:
   secretLifetimeMax: ""
   # -- Lifetime when the sender asks for none, for example `24h` (`SECRET_LIFETIME_DEFAULT`). Empty uses the default of the server.
   secretLifetimeDefault: ""
-  # -- Requests one client address may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server.
+  # -- Requests one IPv4 address or one IPv6 /64 may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server.
   rateLimitBurst: ""
   # -- Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server.
   rateLimitPer: ""

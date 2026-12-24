@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package ratelimit holds the per client address budget of the secret endpoints and the
-// resolution of the client address behind a trusted proxy.
+// Package ratelimit holds the per client budget of the secret endpoints and the resolution of
+// the client address behind a trusted proxy. A client is an IPv4 address or an IPv6 /64.
 package ratelimit
 
 import (
@@ -16,11 +16,11 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// MaxAddresses is how many client addresses a Limiter remembers. When it is full the address
-// that has not been seen for the longest time is forgotten.
+// MaxAddresses is how many clients, IPv4 addresses or IPv6 /64 prefixes, a Limiter remembers.
+// When it is full the one that has not been seen for the longest time is forgotten.
 const MaxAddresses = 100_000
 
-// Limiter is a token bucket per client address. A bucket holds burst tokens and is refilled
+// Limiter is a token bucket per client, which the caller names by a key. A bucket holds burst tokens and is refilled
 // completely every per. It keeps at most MaxAddresses buckets in memory.
 type Limiter struct {
 	limit rate.Limit
@@ -30,7 +30,7 @@ type Limiter struct {
 
 	mu      sync.Mutex
 	buckets map[string]*list.Element
-	order   *list.List // front is the most recently seen address
+	order   *list.List // front is the most recently seen client
 }
 
 type bucket struct {
@@ -77,14 +77,14 @@ func (l *Limiter) Allow(key string) bool {
 	return b.limiter.AllowN(l.now(), 1)
 }
 
-// Len is the number of addresses the limiter remembers.
+// Len is the number of clients the limiter remembers.
 func (l *Limiter) Len() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.order.Len()
 }
 
-// Resolver names the client address of a request. It reads X-Forwarded-For only when the TCP
+// Resolver names the client of a request, an IPv4 address or an IPv6 /64. It reads X-Forwarded-For only when the TCP
 // peer is one of the trusted proxies.
 type Resolver struct {
 	trusted []netip.Prefix
@@ -104,7 +104,17 @@ func (r *Resolver) isTrusted(addr netip.Addr) bool {
 	return false
 }
 
-// ClientIP returns the address the rate limit counts for the request. It is never empty.
+// clientKey is the key of an unmapped address: an IPv4 address as it is, an IPv6 address as its
+// /64, because one client holds all addresses of its prefix.
+func clientKey(addr netip.Addr) string {
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
+}
+
+// ClientIP returns the key the rate limit counts for the request: the IPv4 address of the client
+// or the /64 of its IPv6 address. It is never empty.
 //
 // The entries of X-Forwarded-For are read from the right. The first one that no trusted proxy
 // wrote is the client. When every entry is a trusted proxy, or one is not an address, the TCP
@@ -120,7 +130,7 @@ func (r *Resolver) ClientIP(req *http.Request) string {
 	}
 	peer = peer.Unmap()
 	if !r.isTrusted(peer) {
-		return peer.String()
+		return clientKey(peer)
 	}
 	var entries []string
 	for _, line := range req.Header.Values("X-Forwarded-For") {
@@ -129,12 +139,12 @@ func (r *Resolver) ClientIP(req *http.Request) string {
 	for i := len(entries) - 1; i >= 0; i-- {
 		addr, err := netip.ParseAddr(strings.TrimSpace(entries[i]))
 		if err != nil {
-			return peer.String()
+			return clientKey(peer)
 		}
 		addr = addr.Unmap()
 		if !r.isTrusted(addr) {
-			return addr.String()
+			return clientKey(addr)
 		}
 	}
-	return peer.String()
+	return clientKey(peer)
 }

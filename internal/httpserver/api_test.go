@@ -600,6 +600,28 @@ func TestEachClientAddressHasItsOwnBudget(t *testing.T) {
 	}
 }
 
+func TestAnIPv6PrefixOf64BitsHasOneBudget(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{burst: 1})
+
+	do := func(remote string) int {
+		req := httptest.NewRequestWithContext(context.Background(), "HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
+		req.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		e.handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := do("[2001:db8:0:1::1]:1"); got != http.StatusNotFound {
+		t.Errorf("first address = %d, want 404", got)
+	}
+	if got := do("[2001:db8:0:1:ffff::2]:1"); got != http.StatusTooManyRequests {
+		t.Errorf("second address of the same /64 = %d, want 429", got)
+	}
+	if got := do("[2001:db8:0:2::1]:1"); got != http.StatusNotFound {
+		t.Errorf("address of another /64 = %d, want 404", got)
+	}
+}
+
 func TestTheForwardedAddressCountsOnlyBehindATrustedProxy(t *testing.T) {
 	t.Parallel()
 	proxy := netip.MustParsePrefix("10.0.0.0/8")
