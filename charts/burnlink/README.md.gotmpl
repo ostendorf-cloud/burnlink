@@ -45,6 +45,17 @@ kubectl --namespace burnlink create secret generic burnlink-valkey \
 
 The same value is the `requirepass` of Valkey. The API reads it from the file `/run/secrets/valkey/password` (`STORE_PASSWORD_FILE`), so it is not in the environment of the pod. A Valkey without a password needs no Secret: leave `valkey.existingSecret` empty.
 
+## The memory of Valkey
+
+Set these two settings on your Valkey:
+
+```
+maxmemory 128mb
+maxmemory-policy noeviction
+```
+
+Every secret stays in memory until somebody opens it or it expires, so `maxmemory` bounds what the creates can fill. Choose the size for your load. A full Valkey with `noeviction` refuses new secrets, and the API answers a create with `500`. With an `allkeys-*` or `volatile-*` policy it can drop secrets nobody has read.
+
 ## One host, two paths
 
 The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so the API has no CORS list and the app has no address of the API. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
