@@ -4,6 +4,10 @@ import { ApiError } from '@burnlink/api-client'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
+const router = useRouter()
+
+// Both languages share one page instance, so a language switch keeps the state in memory.
+definePageMeta({ key: 'secret' })
 
 // A link to a secret is private: no search engine may list it. robots.txt says the same.
 useHead({
@@ -272,6 +276,9 @@ function show(result: Content) {
     // Not fatal: the secret is shown either way.
   }
   mode.value = 'revealed'
+  // The router keeps its own copy of the fragment: without this a language switch would write the
+  // spent id and key back into the address and the history.
+  void router.replace({ hash: '' })
 }
 </script>
 

@@ -8,6 +8,10 @@ useHead({ title: () => t('share.title') })
 
 const PRESETS = [300, 3600, 86400, 604800]
 
+// Both languages share one page instance, so a language switch keeps what was typed, the chosen file
+// and the created link.
+definePageMeta({ key: 'share' })
+
 const supported = hasWebCrypto()
 
 const config = ref<SecretConfig | null>(null)

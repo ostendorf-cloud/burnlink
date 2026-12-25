@@ -227,6 +227,14 @@ async function open(page: Page, link: string): Promise<Page> {
   return reader
 }
 
+async function toGerman(page: Page) {
+  await page.getByRole('button', { name: /^Language:/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  // The old page speaks German before the navigation ends: wait for the address as well.
+  await expect(page).toHaveURL(/\/de-DE(\/|$)/)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
+}
+
 test('the skip link moves the focus and keeps the secret', async ({ page }) => {
   const reader = await open(page, await share(page, 'kept after a skip', 'correct horse'))
   const skip = async () => {
@@ -344,4 +352,80 @@ test('an emptied fragment resets the page', async ({ page }) => {
   })
   await expect(reader.getByText('This link has no usable key.')).toBeVisible()
   await expect(reader.getByRole('button', { name: 'Reveal the secret' })).toHaveCount(0)
+})
+
+test('a language switch keeps a revealed secret and no fragment', async ({ page }) => {
+  const reader = await open(page, await share(page, 'kept in German'))
+  const before = (await state(reader)).calls.open
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('kept in German')
+
+  await toGerman(reader)
+  await expect(reader.getByRole('heading', { name: 'Dein Geheimnis' })).toBeVisible()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('kept in German')
+  expect(reader.url()).not.toContain('#')
+  await reader.goBack()
+  await expect(reader.locator('html')).toHaveAttribute('lang', 'en-US')
+  await expect(reader.getByTestId('revealed-text')).toHaveText('kept in German')
+  expect(reader.url()).not.toContain('#')
+  expect((await state(reader)).calls.open).toBe(before + 1)
+})
+
+test('a language switch keeps a secret that waits for its passphrase', async ({ page }) => {
+  const reader = await open(page, await share(page, 'still waiting', 'correct horse'))
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByRole('heading', { name: 'Passphrase needed' })).toBeVisible()
+
+  await toGerman(reader)
+  await expect(reader.getByRole('heading', { name: 'Passphrase nötig' })).toBeVisible()
+  await reader.getByLabel('Passphrase', { exact: true }).fill('correct horse')
+  await reader.getByRole('button', { name: 'Öffnen' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('still waiting')
+})
+
+test('a language switch before the reveal keeps the link usable', async ({ page }) => {
+  const reader = await open(page, await share(page, 'revealed in German'))
+  await toGerman(reader)
+  await reader.getByRole('button', { name: 'Geheimnis aufdecken' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('revealed in German')
+
+  await reader.getByRole('link', { name: 'burnlink' }).click()
+  await expect(reader.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+  await reader.goBack()
+  await expect(reader).toHaveURL(/\/de-DE\/s\/?$/)
+})
+
+test('a language switch keeps what was typed and chosen', async ({ page }) => {
+  await page.goto('/en-US/')
+  await page.getByLabel('Secret text').fill('typed before the switch')
+  await page.getByLabel('Passphrase (optional)').fill('correct horse')
+  await page.getByLabel('Expires after').selectOption('3600')
+  await toGerman(page)
+  await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+  await expect(page.getByLabel('Geheimer Text')).toHaveValue('typed before the switch')
+  await expect(page.getByLabel('Passphrase (optional)')).toHaveValue('correct horse')
+  await expect(page.getByLabel('Läuft ab nach')).toHaveValue('3600')
+})
+
+test('a language switch keeps the chosen file', async ({ page }) => {
+  await page.goto('/en-US/')
+  await page.getByLabel('Or attach a file instead').setInputFiles({
+    name: 'note.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('from a file'),
+  })
+  await toGerman(page)
+  await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+  await page.getByRole('button', { name: 'Link erstellen' }).click()
+  const reader = await page.context().newPage()
+  await reader.goto(await page.getByLabel('Link zum Geheimnis').inputValue())
+  await reader.getByRole('button', { name: 'Geheimnis aufdecken' }).click()
+  await expect(reader.getByTestId('revealed-file')).toContainText('note.txt')
+})
+
+test('a language switch keeps the created link', async ({ page }) => {
+  const link = await share(page, 'the link stays')
+  await toGerman(page)
+  await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+  await expect(page.getByLabel('Link zum Geheimnis')).toHaveValue(link)
 })
