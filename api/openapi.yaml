@@ -21,7 +21,7 @@ info:
     - A request the browser marks as cross site (`Sec-Fetch-Site: cross-site`, or an `Origin`
       of another site) gets `403`.
     - The rate limit counts per client address, an IPv6 address by its /64 prefix, across the three
-      secret endpoints.
+      secret endpoints. Each API process counts on its own.
     - A lifetime outside the bounds of `GET /api/v1/config` gets `400` and is never clamped.
 servers:
   - url: https://burnlink.de
@@ -78,7 +78,7 @@ paths:
       operationId: openSecret
       tags: [secrets]
       summary: Hand the ciphertext out and delete it
-      description: One atomic step. Of any number of concurrent calls exactly one gets `200`. The body of the request is ignored.
+      description: One atomic step. Of any number of calls at most one gets `200`, as long as the store is not put back to an older state. When the reply is lost, the secret is gone and nobody may have received it. The body of the request is ignored.
       parameters:
         - $ref: "#/components/parameters/SecretId"
       requestBody:
@@ -149,6 +149,7 @@ components:
   schemas:
     CreateSecretRequest:
       type: object
+      additionalProperties: false
       required: [ciphertext]
       properties:
         ciphertext:

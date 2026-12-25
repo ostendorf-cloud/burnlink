@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"log/slog"
 	"net"
 	"strings"
@@ -176,6 +177,36 @@ func TestSetNXSendsPXAndNXForEveryTTL(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestExistsSendsExists proves the check asks with EXISTS, which transfers no value.
+func TestExistsSendsExists(t *testing.T) {
+	t.Parallel()
+
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen() error = %v", err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+
+	c, err := New(Options{Addr: addr})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	rec := &recorder{}
+	c.rdb.AddHook(rec)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, _ = c.Exists(ctx, "k")
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if got, want := fmt.Sprint(rec.cmds), "[[exists k]]"; got != want {
+		t.Errorf("commands = %s, want %s", got, want)
 	}
 }
 

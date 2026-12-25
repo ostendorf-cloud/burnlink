@@ -129,7 +129,7 @@
       },
       "sees": {
         "term": "Er sieht",
-        "text": "Die Größe der Nutzlast in Blöcken von 256 Bytes sowie Adresse und Browser jeder Anfrage, solange sie läuft. Das Protokoll des Servers enthält weder Kennung noch Adresse."
+        "text": "Die Größe der Nutzlast in Blöcken von 256 Bytes sowie Adresse und Browser jeder Anfrage, solange sie läuft. Die Begrenzung der Anfragen hält die Adresse im Arbeitsspeicher, eine IPv6-Adresse als ihr /64-Präfix, bis einige Zeit nach der letzten Anfrage: eine Minute, sofern der Betreiber das nicht geändert hat. Das Protokoll des Servers enthält weder Kennung noch Adresse."
       },
       "never": {
         "term": "Er erhält nie",
@@ -165,7 +165,7 @@
     },
     "once": {
       "title": "Ein Link, einmal lesen",
-      "atomic": "Das Aufdecken nimmt die Nutzlast und löscht sie in einem Schritt des Speichers. Öffnen zwei Personen den Link im selben Moment, erhält genau eine sie.",
+      "atomic": "Das Aufdecken nimmt die Nutzlast und löscht sie in einem Schritt des Speichers. Öffnen zwei Personen den Link im selben Moment, erhält höchstens eine sie. Geht die Antwort unterwegs verloren, ist das Geheimnis weg, und womöglich hat es niemand erhalten.",
       "check": "Die Seite hinter einem Link fragt zuerst den Server, ob das Geheimnis noch da ist. Diese Prüfung nimmt nichts.",
       "click": "Die Seite öffnet das Geheimnis erst, wenn du die Schaltfläche drückst. Ein Chatprogramm oder ein Vorschaudienst, der die Seite nur lädt, verbraucht den Link nicht.",
       "retry": "Eine falsche Passphrase lässt sich nur erneut versuchen, solange die Seite offen bleibt, weil sie das verschlüsselte Geheimnis bis dahin hält. Schließt oder lädst du sie neu, ist das Geheimnis weg.",

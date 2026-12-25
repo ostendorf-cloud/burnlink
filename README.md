@@ -71,11 +71,11 @@ The page encrypts in the browser with WebCrypto: a 32 byte link key goes through
 |---|---|
 | The ciphertext and its size in blocks of 256 bytes | The plaintext |
 | The id and the expiry | The link key and the passphrase |
-| The address and the browser of a request, while it runs | The name and the type of a file |
+| The browser of a request while it runs, and the address until `RATE_LIMIT_PER` after the last request | The name and the type of a file |
 
 What the server guarantees:
 
-- Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls at the same moment, exactly one gets it.
+- Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls, at most one gets it. When the reply is lost on the way, nobody may have received it. An old copy of the store that is restored can bring an opened link back, so do not back up the store.
 - A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer.
 - Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. A request needs the JSON content type, and a request from another site gets `403`.
@@ -100,7 +100,7 @@ The API reads its settings from the environment. Only `STORE_ADDR` is required. 
 | `METRICS_ADDR` | `:9090` | Where `/healthz`, `/readyz` and `/metrics` listen. It must differ from `ADDR`. Keep it off the public network. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON. |
 | `STORE_ADDR` | none | `host:port` of Valkey or Redis. Required. |
-| `STORE_USERNAME` | none | The ACL user of the store. Reads `STORE_USERNAME_FILE` too. |
+| `STORE_USERNAME` | none | The ACL user of the store. Reads `STORE_USERNAME_FILE` too. It needs `SET`, `GETDEL`, `EXISTS` and `PING` on the keys `secret:*`. |
 | `STORE_PASSWORD` | none | The password of the store. Reads `STORE_PASSWORD_FILE` too. |
 | `STORE_TLS` | `false` | Connect to the store over TLS. |
 | `TRUSTED_PROXIES` | none | Addresses or networks of the proxies in front of the API, such as `10.0.0.0/8`. The rate limit reads `X-Forwarded-For` only from them. Without it the limit counts the address of the connection. |
@@ -109,7 +109,7 @@ The API reads its settings from the environment. Only `STORE_ADDR` is required. 
 | `SECRET_LIFETIME_MIN` | `1m` | The shortest lifetime. Units `s`, `m`, `h`, `d`. |
 | `SECRET_LIFETIME_MAX` | `7d` | The longest lifetime. At most `30d`. |
 | `SECRET_LIFETIME_DEFAULT` | `24h` | The lifetime when the request names none. |
-| `RATE_LIMIT_BURST` | `10` | Requests of one IPv4 address or one IPv6 /64 that go through at once. |
+| `RATE_LIMIT_BURST` | `10` | Requests of one IPv4 address or one IPv6 /64 that go through at once, counted by each API process on its own. |
 | `RATE_LIMIT_PER` | `1m` | The time in which the whole burst is refilled. With the defaults that is one request every 6 seconds. |
 
 The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page. Without it the page calls its own origin, where a proxy routes `/api` to the API. `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` are the addresses of the imprint and the privacy policy on the central legal site. Without one, the footer leaves the link out. In the chart they are `app.imprintUrl` and `app.privacyUrl`.

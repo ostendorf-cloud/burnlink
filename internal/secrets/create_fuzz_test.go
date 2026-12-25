@@ -43,6 +43,9 @@ func FuzzCreateBody(f *testing.F) {
 		`{"ciphertext":"AAAA"}{"ciphertext":"AAAA"}`,
 		`{"ciphertext":"AAAA","notifyUrl":"x"}`,
 		`[]`, `null`, `{`, ``, `{"ciphertext":null}`, `{"ciphertext":1}`,
+		`{"ciphertext":"AAAA","lifetimeSeconds":null}`,
+		`{"Ciphertext":"AAAA"}`,
+		`{"ciphertext":"AAAA"`, `{"ciphertext":"AAAA"]`, `{"ciphertext":"AAAA",}`,
 	} {
 		f.Add([]byte(seed))
 	}

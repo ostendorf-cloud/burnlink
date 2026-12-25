@@ -33,11 +33,11 @@ type Backend interface {
 	Ping(ctx context.Context) error
 }
 
-// Secrets stores a ciphertext once and hands it out exactly once.
+// Secrets stores a ciphertext once and hands it out at most once.
 //
 // It speaks the two primitives the concept names: SET NX PX through
-// Store.SetNX, and GETDEL through Store.GetDel. Exists adds a third, a plain
-// GET through Store.Get, for the non destructive check. GET neither deletes
+// Store.SetNX, and GETDEL through Store.GetDel. Exists adds a third, EXISTS
+// through Store.Exists, for the non destructive check. EXISTS neither deletes
 // nor touches the key's TTL in Valkey, so asking never extends a lifetime.
 // A secret expires through the store's own lifetime on the key; this
 // service runs no sweeper.
@@ -101,13 +101,11 @@ func (s *Secrets) Take(ctx context.Context, id string) ([]byte, error) {
 	return value, nil
 }
 
-// Exists reports whether a secret is stored under id, without taking it. It
-// reads through Store.Get, the only non destructive read the contract has,
-// so it transfers the value from the store and drops it; the check is cheap
-// for a secret of the configured size limit and never consumes anything.
-// Like Take, it cannot tell expired, taken and unknown apart.
+// Exists reports whether a secret is stored under id, without taking it and
+// without transferring the ciphertext. Like Take, it cannot tell expired,
+// taken and unknown apart.
 func (s *Secrets) Exists(ctx context.Context, id string) (bool, error) {
-	_, ok, err := s.backend.Get(ctx, SecretKeyPrefix+id)
+	ok, err := s.backend.Exists(ctx, SecretKeyPrefix+id)
 	if err != nil {
 		return false, fmt.Errorf("store: exists: %w", err)
 	}

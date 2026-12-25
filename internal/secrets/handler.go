@@ -21,6 +21,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -153,8 +154,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("HEAD "+PathSecrets+"/{id}", h.limited(http.HandlerFunc(h.check)))
 	// Without its own pattern the bare collection path would be redirected by the mux to the
 	// subtree below.
-	mux.Handle(PathSecrets, h.limited(http.HandlerFunc(h.refuse)))
-	mux.Handle(PathSecrets+"/", h.limited(http.HandlerFunc(h.refuse)))
+	mux.Handle(PathSecrets, h.Refusal())
+	mux.Handle(PathSecrets+"/", h.Refusal())
 	mux.Handle("GET "+PathConfig, http.HandlerFunc(h.config))
 	mux.Handle("GET "+PathVersion, http.HandlerFunc(h.version))
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -222,6 +223,28 @@ func (h *Handler) refuse(w http.ResponseWriter, _ *http.Request) {
 	problem.Write(w, problem.ErrNotAvailable)
 }
 
+// Refusal is the refusal behind the rate limit, for a request the router stops before the mux.
+func (h *Handler) Refusal() http.Handler { return h.limited(http.HandlerFunc(h.refuse)) }
+
+// UncleanPath reports whether the mux would redirect the request to a cleaned path, and the path
+// is that of the secrets as it was sent or as it would be cleaned. The mux cleans the escaped
+// path, so an encoded dot or slash is not unclean.
+func UncleanPath(r *http.Request) bool {
+	sent := r.URL.EscapedPath()
+	return cleanPath(sent) != sent && (ofSecrets(r.URL.Path) || ofSecrets(cleanPath(r.URL.Path)))
+}
+
+func ofSecrets(p string) bool { return p == PathSecrets || strings.HasPrefix(p, PathSecrets+"/") }
+
+// cleanPath cleans a path as http.ServeMux does: a trailing slash stays.
+func cleanPath(p string) string {
+	c := path.Clean("/" + p)
+	if strings.HasSuffix(p, "/") && c != "/" {
+		c += "/"
+	}
+	return c
+}
+
 // fail logs a failure inside and answers with the internal error. The log line holds the
 // operation and the error of the store, never an id.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, operation string, err error) {
@@ -249,8 +272,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	envelope := int64((h.cfg.MaxBytes+2)/3)*4 + jsonOverhead
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(h.cfg.Now().Add(bodyTimeout)) // Not every writer supports it.
-	var req gen.CreateSecretRequest
-	if e := decode(w, r, envelope, &req); e != nil {
+	req, e := decodeCreate(w, r, envelope)
+	if e != nil {
 		problem.Write(w, e)
 		return
 	}
@@ -293,29 +316,68 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, gen.CreateSecretResponse{Id: id, ExpiresAt: h.cfg.Now().Add(lifetime).UTC()})
 }
 
-// decode reads one JSON object of at most limit bytes. It refuses a field the contract does not
-// name and anything after the object.
-func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) *problem.Error {
+// decodeCreate reads one JSON object of at most limit bytes. It refuses a field the contract does
+// not name, null as a value and anything after the object. The fields are read one by one because
+// encoding/json ignores the case of a name and reads null as an absent field. The first refused
+// field ends the reading: the limit counts bytes, and a map of many small fields would take many
+// times that in memory.
+func decodeCreate(w http.ResponseWriter, r *http.Request, limit int64) (gen.CreateSecretRequest, *problem.Error) {
+	var req gen.CreateSecretRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return decodeError(err)
+	start, err := dec.Token()
+	if err != nil {
+		return req, decodeError(err)
+	}
+	if start != json.Delim('{') {
+		return req, errBody
+	}
+	for dec.More() {
+		name, err := dec.Token()
+		if err != nil {
+			return req, decodeError(err)
+		}
+		var target any
+		switch name {
+		case "ciphertext":
+			target = &req.Ciphertext
+		case "lifetimeSeconds":
+			target = &req.LifetimeSeconds
+		default:
+			return req, errBody
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return req, decodeError(err)
+		}
+		if string(raw) == "null" {
+			return req, errBody
+		}
+		if err := json.Unmarshal(raw, target); err != nil {
+			return req, errBody
+		}
+	}
+	// The closing brace of the object.
+	if _, err := dec.Token(); err != nil {
+		return req, decodeError(err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return decodeError(err)
+			return req, decodeError(err)
 		}
-		return problem.ErrValidation.With("the body must hold one JSON object")
+		return req, problem.ErrValidation.With("the body must hold one JSON object")
 	}
-	return nil
+	return req, nil
 }
+
+// errBody is the answer for a body that is not the object of the contract.
+var errBody = problem.ErrValidation.With("the body must be a JSON object the contract describes")
 
 func decodeError(err error) *problem.Error {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		return problem.ErrTooLarge.With("the request body is too large")
 	}
-	return problem.ErrValidation.With("the body must be a JSON object the contract describes")
+	return errBody
 }
 
 // check answers whether the secret is still there. It never takes it, and every refusal is the
@@ -335,7 +397,7 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 }
 
 // open hands the ciphertext out and deletes it in one store operation, so of any number of
-// concurrent readers exactly one is served.
+// concurrent readers at most one is served.
 func (h *Handler) open(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ciphertext, err := h.cfg.Vault.Take(r.Context(), lookupID(id))

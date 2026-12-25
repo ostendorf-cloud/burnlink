@@ -24,9 +24,9 @@ func TestSetNXWritesOnlyWhenTheKeyIsAbsent(t *testing.T) {
 		t.Fatalf("second SetNX = (%v, %v), want (false, nil)", ok, err)
 	}
 
-	value, found, err := s.Get(ctx, "k")
+	value, found, err := s.GetDel(ctx, "k")
 	if err != nil || !found || string(value) != "a" {
-		t.Fatalf("Get = (%q, %v, %v), want (\"a\", true, nil): the second write must not have won", value, found, err)
+		t.Fatalf("GetDel = (%q, %v, %v), want (\"a\", true, nil): the second write must not have won", value, found, err)
 	}
 }
 
@@ -61,23 +61,23 @@ func TestSetNXCanWriteAgainOnceTheOldValueHasExpired(t *testing.T) {
 		t.Fatalf("SetNX after expiry = (%v, %v), want (true, nil)", ok, err)
 	}
 
-	value, found, err := s.Get(ctx, "k")
+	value, found, err := s.GetDel(ctx, "k")
 	if err != nil || !found || string(value) != "b" {
-		t.Fatalf("Get = (%q, %v, %v), want (\"b\", true, nil)", value, found, err)
+		t.Fatalf("GetDel = (%q, %v, %v), want (\"b\", true, nil)", value, found, err)
 	}
 }
 
-func TestGetReportsFalseForAnUnknownKey(t *testing.T) {
+func TestExistsReportsFalseForAnUnknownKey(t *testing.T) {
 	t.Parallel()
 
 	s := New()
-	value, found, err := s.Get(context.Background(), "missing")
-	if err != nil || found || value != nil {
-		t.Fatalf("Get(missing) = (%v, %v, %v), want (nil, false, nil)", value, found, err)
+	found, err := s.Exists(context.Background(), "missing")
+	if err != nil || found {
+		t.Fatalf("Exists(missing) = (%v, %v), want (false, nil)", found, err)
 	}
 }
 
-func TestGetReportsFalseOnceTheValueHasExpired(t *testing.T) {
+func TestExistsReportsFalseOnceTheValueHasExpired(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(0, 0)
@@ -90,13 +90,13 @@ func TestGetReportsFalseOnceTheValueHasExpired(t *testing.T) {
 	}
 
 	now = now.Add(time.Minute)
-	value, found, err := s.Get(ctx, "k")
-	if err != nil || found || value != nil {
-		t.Fatalf("Get after expiry = (%v, %v, %v), want (nil, false, nil)", value, found, err)
+	found, err := s.Exists(ctx, "k")
+	if err != nil || found {
+		t.Fatalf("Exists after expiry = (%v, %v), want (false, nil)", found, err)
 	}
 }
 
-func TestGetDoesNotRemoveTheValue(t *testing.T) {
+func TestExistsDoesNotRemoveTheValue(t *testing.T) {
 	t.Parallel()
 
 	s := New()
@@ -105,11 +105,15 @@ func TestGetDoesNotRemoveTheValue(t *testing.T) {
 		t.Fatalf("SetNX = (%v, %v), want (true, nil)", ok, err)
 	}
 
-	for i := 0; i < 3; i++ {
-		value, found, err := s.Get(ctx, "k")
-		if err != nil || !found || string(value) != "a" {
-			t.Fatalf("Get call %d = (%q, %v, %v), want (\"a\", true, nil)", i, value, found, err)
+	for i := range 3 {
+		found, err := s.Exists(ctx, "k")
+		if err != nil || !found {
+			t.Fatalf("Exists call %d = (%v, %v), want (true, nil)", i, found, err)
 		}
+	}
+	value, found, err := s.GetDel(ctx, "k")
+	if err != nil || !found || string(value) != "a" {
+		t.Fatalf("GetDel = (%q, %v, %v), want (\"a\", true, nil)", value, found, err)
 	}
 }
 
@@ -150,8 +154,8 @@ func TestGetDelReportsFalseForAnExpiredValueAndStillRemovesIt(t *testing.T) {
 		t.Fatalf("GetDel after expiry = (%v, %v, %v), want (nil, false, nil)", value, found, err)
 	}
 
-	if _, found, _ := s.Get(ctx, "k"); found {
-		t.Fatalf("Get after GetDel = found, want the expired entry gone")
+	if found, _ := s.Exists(ctx, "k"); found {
+		t.Fatalf("Exists after GetDel = found, want the expired entry gone")
 	}
 }
 
@@ -166,8 +170,8 @@ func TestStoredValuesAreIndependentOfTheCallersSlice(t *testing.T) {
 	}
 	original[0] = 'z'
 
-	value, _, err := s.Get(ctx, "k")
+	value, _, err := s.GetDel(ctx, "k")
 	if err != nil || string(value) != "a" {
-		t.Fatalf("Get = (%q, %v), want (\"a\", nil): mutating the caller's slice must not reach the store", value, err)
+		t.Fatalf("GetDel = (%q, %v), want (\"a\", nil): mutating the caller's slice must not reach the store", value, err)
 	}
 }

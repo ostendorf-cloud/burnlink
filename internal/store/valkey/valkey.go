@@ -11,11 +11,11 @@
 //   - SET key value PX ms NX, always PX, whatever the ttl
 //   - GETDEL key
 //   - PING
-//   - a plain GET for store.Store's non consuming Get, which the check
-//     (Secrets.Exists) needs. GET does not touch the key's TTL.
+//   - EXISTS key, for the check (store.Secrets.Exists). EXISTS transfers no
+//     value and does not touch the key's TTL.
 //
 // The one time secret path (store.Secrets) writes with SET NX PX, hands out
-// with GETDEL, and checks with the plain GET.
+// with GETDEL, and checks with EXISTS.
 // A wrong password makes the server answer WRONGPASS, an error that does not
 // contain the credential. Expiry is the server's own: this package starts no
 // goroutine and runs no sweeper.
@@ -159,17 +159,13 @@ func setNXArgs(key string, value []byte, ttl time.Duration) []any {
 	return []any{"set", key, value, "px", ttl.Milliseconds(), "nx"}
 }
 
-// Get returns the value without removing it. It is the one read that does
-// not consume, for a value consulted more than once before it is taken.
-func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	value, err := c.rdb.Get(ctx, key).Bytes()
-	if errors.Is(err, redis.Nil) {
-		return nil, false, nil
-	}
+// Exists runs EXISTS: it reports whether key holds a value and transfers none.
+func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
+	n, err := c.rdb.Exists(ctx, key).Result()
 	if err != nil {
-		return nil, false, wrap("get", err)
+		return false, wrap("exists", err)
 	}
-	return value, true, nil
+	return n == 1, nil
 }
 
 // GetDel runs GETDEL: it returns and removes the value in one server side

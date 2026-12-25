@@ -57,11 +57,11 @@ func (c *countingStore) SetNX(ctx context.Context, key string, value []byte, ttl
 	return c.Store.SetNX(ctx, key, value, ttl)
 }
 
-func (c *countingStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
+func (c *countingStore) Exists(ctx context.Context, key string) (bool, error) {
 	if err := c.count(); err != nil {
-		return nil, false, err
+		return false, err
 	}
-	return c.Store.Get(ctx, key)
+	return c.Store.Exists(ctx, key)
 }
 
 func (c *countingStore) GetDel(ctx context.Context, key string) ([]byte, bool, error) {
@@ -327,6 +327,17 @@ func TestEveryUnavailableSecretGetsTheSameAnswer(t *testing.T) {
 		{"trailing slash", "POST", "/api/v1/secrets/", jsonHeaders},
 		{"get of the collection", "GET", "/api/v1/secrets", nil},
 		{"delete of the collection", "DELETE", "/api/v1/secrets", nil},
+		{"empty segment before the id, get", "GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"empty segment before the id, check", "HEAD", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"empty segment before open", "POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB//open", jsonHeaders},
+		{"dot segment below", "GET", "/api/v1/secrets/./x", nil},
+		{"dot as the id", "GET", "/api/v1/secrets/.", nil},
+		{"dot segments out of the secrets", "GET", "/api/v1/secrets/../config", nil},
+		{"dot segments into the secrets", "GET", "/api/v1/config/../secrets/x", nil},
+		{"double slash in front", "GET", "//api/v1/secrets/x", nil},
+		{"double slash before the version", "POST", "/api//v1/secrets", jsonHeaders},
+		{"encoded letter and empty segment", "GET", "/api/v1/%73ecrets//x", nil},
+		{"encoded dot segment", "GET", "/api/v1/secrets/%2e%2e/config", nil},
 	}
 	var want string
 	for i, tc := range cases {
@@ -413,6 +424,34 @@ func TestABodyBeyondTheEnvelopeIsStoppedWhileItIsRead(t *testing.T) {
 	}
 }
 
+// The size limit counts bytes, not what they are decoded into. So the first field the contract
+// does not name ends the request, before the rest of the body is read or kept.
+func TestABodyOfManyUnknownFieldsIsRefusedWithoutBeingReadToTheEnd(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	var body strings.Builder
+	body.WriteString(`{"0":0`)
+	// Stops short of the limit of the body, which would answer 413.
+	for i := 1; body.Len() < base64.StdEncoding.EncodedLen(maxBytes); i++ {
+		fmt.Fprintf(&body, `,"%d":0`, i)
+	}
+	body.WriteString(`}`)
+	reader := strings.NewReader(body.String())
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/secrets", reader)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400: %s", rec.Code, rec.Body)
+	}
+	if read := body.Len() - reader.Len(); read > body.Len()/2 {
+		t.Errorf("read %d of %d bytes of the body", read, body.Len())
+	}
+}
+
 func TestInvalidRequestsGet400(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
@@ -437,6 +476,12 @@ func TestInvalidRequestsGet400(t *testing.T) {
 		{"not json", `ciphertext`},
 		{"two objects", `{"ciphertext":"AAAA"}{"ciphertext":"AAAA"}`},
 		{"trailing garbage", `{"ciphertext":"AAAA"} x`},
+		{"lifetime null", `{"ciphertext":"AAAA","lifetimeSeconds":null}`},
+		{"lifetime null with spaces", `{"ciphertext":"AAAA","lifetimeSeconds": null }`},
+		{"ciphertext null", `{"ciphertext":null}`},
+		{"ciphertext with a capital", `{"Ciphertext":"AAAA"}`},
+		{"lifetime without its capital", `{"ciphertext":"AAAA","lifetimeseconds":3600}`},
+		{"body null", `null`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -450,6 +495,46 @@ func TestInvalidRequestsGet400(t *testing.T) {
 				t.Errorf("Content-Type = %q", res.Header.Get("Content-Type"))
 			}
 			_ = before
+		})
+	}
+}
+
+func TestTheSchemaOfCreateRefusesWhatTheServerRefuses(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	spec, err := gen.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := spec.Components.Schemas["CreateSecretRequest"].Value
+
+	tests := []struct {
+		name, body string
+		valid      bool
+	}{
+		{"with a lifetime", `{"ciphertext":"AAAA","lifetimeSeconds":3600}`, true},
+		{"without a lifetime", `{"ciphertext":"AAAA"}`, true},
+		{"a null lifetime", `{"ciphertext":"AAAA","lifetimeSeconds":null}`, false},
+		{"another capital", `{"ciphertext":"AAAA","LifetimeSeconds":3600}`, false},
+		{"an unknown field", `{"ciphertext":"AAAA","notifyUrl":"x"}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var value any
+			if err := json.Unmarshal([]byte(tt.body), &value); err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.VisitJSON(value); (err == nil) != tt.valid {
+				t.Errorf("schema: %v, want valid %v", err, tt.valid)
+			}
+			want := http.StatusBadRequest
+			if tt.valid {
+				want = http.StatusCreated
+			}
+			if res := e.do("POST", "/api/v1/secrets", tt.body, jsonHeaders); res.Status != want {
+				t.Errorf("server = %d, want %d: %s", res.Status, want, res.Body)
+			}
 		})
 	}
 }
@@ -667,7 +752,8 @@ func TestEveryAnswerHasTheHeaders(t *testing.T) {
 		{"GET", "/api/v1/secrets/x", ""},
 		{"GET", "/", ""},
 		{"GET", "/anything", ""},
-		// The mux answers these by itself with a redirect.
+		// Unclean paths: the mux redirects the two outside the secrets, the two below them get the
+		// refusal.
 		{"GET", "/api//v1/config", ""},
 		{"GET", "/api/v1/../v1/config", ""},
 		{"GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", ""},
@@ -752,6 +838,21 @@ func TestTheAccessLogHoldsNoID(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("the log lacks %s:\n%s", want, out)
 		}
+	}
+}
+
+func TestAnUncleanPathOfTheSecretsCountsAndHasTheRouteOfTheRefusal(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{burst: 1})
+
+	for _, want := range []int{http.StatusNotFound, http.StatusTooManyRequests} {
+		if res := e.do("GET", "/api/v1/secrets//x", "", nil); res.Status != want {
+			t.Errorf("status = %d, want %d", res.Status, want)
+		}
+	}
+	out := e.log.String()
+	if got := strings.Count(out, `"route":"/api/v1/secrets/"`); got != 2 {
+		t.Errorf("%d log lines have the route of the refusal, want 2:\n%s", got, out)
 	}
 }
 
@@ -909,23 +1010,56 @@ func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
 
+	// What only the handler of the operation answers.
+	want := map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /api/v1/secrets":           {http.StatusCreated, `"expiresAt"`},
+		"HEAD /api/v1/secrets/{id}":      {http.StatusOK, ""},
+		"POST /api/v1/secrets/{id}/open": {http.StatusOK, `"ciphertext"`},
+		"GET /api/v1/config":             {http.StatusOK, `"maxCiphertextBytes"`},
+		"GET /api/v1/version":            {http.StatusOK, `"goVersion"`},
+	}
 	spec, err := gen.GetSpec()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for path, item := range spec.Paths.Map() {
 		for method := range item.Operations() {
-			target := strings.ReplaceAll(path, "{id}", "BBBBBBBBBBBBBBBBBBBBBB")
-			res := e.do(method, target, "{}", jsonHeaders)
-			// A route of the contract is never the catch-all 404 problem of /api/.
-			if res.Status == http.StatusNotFound && strings.Contains(res.Body, "The resource does not exist") {
-				t.Errorf("%s %s is in the contract but not in the router", method, path)
+			operation := method + " " + path
+			w, ok := want[operation]
+			if !ok {
+				t.Errorf("%s is in the contract but not in this test", operation)
+				continue
 			}
-			if res.Status == http.StatusMethodNotAllowed || res.Status == http.StatusNotImplemented {
-				t.Errorf("%s %s answered %d", method, path, res.Status)
+			delete(want, operation)
+			id := uniqueID(t)
+			if err := e.vault.Put(t.Context(), id, []byte{7}, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			body := ""
+			if method == http.MethodPost {
+				body = `{"ciphertext":"AAAA"}`
+			}
+			res := e.do(method, strings.ReplaceAll(path, "{id}", id), body, jsonHeaders)
+			if res.Status != w.status || !strings.Contains(res.Body, w.body) {
+				t.Errorf("%s = %d %q, want %d with %s", operation, res.Status, res.Body, w.status, w.body)
 			}
 		}
 	}
+	for operation := range want {
+		t.Errorf("%s is not in the contract", operation)
+	}
+}
+
+func uniqueID(t *testing.T) string {
+	t.Helper()
+	id, err := secrets.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func TestOperationsServer(t *testing.T) {
