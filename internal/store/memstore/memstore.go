@@ -61,16 +61,13 @@ func (s *Store) SetNX(_ context.Context, key string, value []byte, ttl time.Dura
 	return true, nil
 }
 
-// Get implements store.Store.
-func (s *Store) Get(_ context.Context, key string) ([]byte, bool, error) {
+// Exists implements store.Store.
+func (s *Store) Exists(_ context.Context, key string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	e, ok := s.entries[key]
-	if !ok || !s.clock().Before(e.expiresAt) {
-		return nil, false, nil
-	}
-	return cloneBytes(e.value), true, nil
+	return ok && s.clock().Before(e.expiresAt), nil
 }
 
 // GetDel implements store.Store.

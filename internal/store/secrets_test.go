@@ -22,10 +22,10 @@ var errBoom = errors.New("backend down")
 // fake is memstore plus the failure switches the error paths need.
 type fake struct {
 	*memstore.Store
-	failWith error
-	pingErr  error
-	getErr   error
-	setCalls int
+	failWith  error
+	pingErr   error
+	existsErr error
+	setCalls  int
 }
 
 func (f *fake) SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
@@ -36,11 +36,11 @@ func (f *fake) SetNX(ctx context.Context, key string, value []byte, ttl time.Dur
 	return f.Store.SetNX(ctx, key, value, ttl)
 }
 
-func (f *fake) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	if f.getErr != nil {
-		return nil, false, f.getErr
+func (f *fake) Exists(ctx context.Context, key string) (bool, error) {
+	if f.existsErr != nil {
+		return false, f.existsErr
 	}
-	return f.Store.Get(ctx, key)
+	return f.Store.Exists(ctx, key)
 }
 
 func (f *fake) GetDel(ctx context.Context, key string) ([]byte, bool, error) {
@@ -191,10 +191,10 @@ func TestAKeyIsPrefixed(t *testing.T) {
 	f, _ := newFake()
 	s := store.NewSecrets(f)
 	mustNil(t, s.Put(ctx, "abc", []byte("secret"), time.Minute))
-	if _, ok, _ := f.Get(ctx, "abc"); ok {
+	if ok, _ := f.Exists(ctx, "abc"); ok {
 		t.Error("raw key abc exists, want the secret under its prefix only")
 	}
-	if _, ok, _ := f.Get(ctx, store.SecretKeyPrefix+"abc"); !ok {
+	if ok, _ := f.Exists(ctx, store.SecretKeyPrefix+"abc"); !ok {
 		t.Errorf("key %q missing", store.SecretKeyPrefix+"abc")
 	}
 }
@@ -241,7 +241,7 @@ func TestExists(t *testing.T) {
 		t.Error("Exists(expired) = true, want false")
 	}
 
-	f.getErr = errBoom
+	f.existsErr = errBoom
 	_, err = s.Exists(ctx, "live")
 	wantBackendError(t, err)
 }

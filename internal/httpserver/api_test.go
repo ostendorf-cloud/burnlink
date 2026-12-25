@@ -57,11 +57,11 @@ func (c *countingStore) SetNX(ctx context.Context, key string, value []byte, ttl
 	return c.Store.SetNX(ctx, key, value, ttl)
 }
 
-func (c *countingStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
+func (c *countingStore) Exists(ctx context.Context, key string) (bool, error) {
 	if err := c.count(); err != nil {
-		return nil, false, err
+		return false, err
 	}
-	return c.Store.Get(ctx, key)
+	return c.Store.Exists(ctx, key)
 }
 
 func (c *countingStore) GetDel(ctx context.Context, key string) ([]byte, bool, error) {

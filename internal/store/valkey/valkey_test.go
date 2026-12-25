@@ -242,24 +242,27 @@ func TestRealServerSecretExpiresOnItsOwn(t *testing.T) {
 	}
 }
 
-// TestRealServerGetDoesNotConsume covers store.Store's plain Get.
-func TestRealServerGetDoesNotConsume(t *testing.T) {
+// TestRealServerExistsDoesNotConsume covers store.Store's Exists.
+func TestRealServerExistsDoesNotConsume(t *testing.T) {
 	t.Parallel()
 	c, s, _ := realServer(t)
 	ctx := t.Context()
 	id := uniqueID(t)
 
 	key := store.SecretKeyPrefix + id
-	if _, ok, err := c.Get(ctx, key); ok || err != nil {
-		t.Fatalf("Get() of a missing key = %v, %v, want false, nil", ok, err)
+	if ok, err := c.Exists(ctx, key); ok || err != nil {
+		t.Fatalf("Exists() of a missing key = %v, %v, want false, nil", ok, err)
 	}
 	if err := s.Put(ctx, id, []byte("v"), time.Minute); err != nil {
 		t.Fatalf("Put() error = %v", err)
 	}
 	for range 2 {
-		if got, ok, err := c.Get(ctx, key); !ok || err != nil || string(got) != "v" {
-			t.Fatalf("Get() = %q, %v, %v, want v, true, nil", got, ok, err)
+		if ok, err := c.Exists(ctx, key); !ok || err != nil {
+			t.Fatalf("Exists() = %v, %v, want true, nil", ok, err)
 		}
+	}
+	if got, err := s.Take(ctx, id); err != nil || string(got) != "v" {
+		t.Fatalf("Take() = %q, %v, want v, nil", got, err)
 	}
 }
 
@@ -305,6 +308,10 @@ func TestUnreachableStore(t *testing.T) {
 		"ping": s.Ping,
 		"put":  func(ctx context.Context) error { return s.Put(ctx, "id", []byte("v"), time.Minute) },
 		"take": func(ctx context.Context) error { _, err := s.Take(ctx, "id"); return err },
+		"exists": func(ctx context.Context) error {
+			_, err := s.Exists(ctx, "id")
+			return err
+		},
 	}
 	for name, op := range ops {
 		t.Run(name, func(t *testing.T) {
