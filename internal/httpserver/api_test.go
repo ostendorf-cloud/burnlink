@@ -982,23 +982,56 @@ func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
 
+	// What only the handler of the operation answers.
+	want := map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /api/v1/secrets":           {http.StatusCreated, `"expiresAt"`},
+		"HEAD /api/v1/secrets/{id}":      {http.StatusOK, ""},
+		"POST /api/v1/secrets/{id}/open": {http.StatusOK, `"ciphertext"`},
+		"GET /api/v1/config":             {http.StatusOK, `"maxCiphertextBytes"`},
+		"GET /api/v1/version":            {http.StatusOK, `"goVersion"`},
+	}
 	spec, err := gen.GetSpec()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for path, item := range spec.Paths.Map() {
 		for method := range item.Operations() {
-			target := strings.ReplaceAll(path, "{id}", "BBBBBBBBBBBBBBBBBBBBBB")
-			res := e.do(method, target, "{}", jsonHeaders)
-			// A route of the contract is never the catch-all 404 problem of /api/.
-			if res.Status == http.StatusNotFound && strings.Contains(res.Body, "The resource does not exist") {
-				t.Errorf("%s %s is in the contract but not in the router", method, path)
+			operation := method + " " + path
+			w, ok := want[operation]
+			if !ok {
+				t.Errorf("%s is in the contract but not in this test", operation)
+				continue
 			}
-			if res.Status == http.StatusMethodNotAllowed || res.Status == http.StatusNotImplemented {
-				t.Errorf("%s %s answered %d", method, path, res.Status)
+			delete(want, operation)
+			id := uniqueID(t)
+			if err := e.vault.Put(t.Context(), id, []byte{7}, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			body := ""
+			if method == http.MethodPost {
+				body = `{"ciphertext":"AAAA"}`
+			}
+			res := e.do(method, strings.ReplaceAll(path, "{id}", id), body, jsonHeaders)
+			if res.Status != w.status || !strings.Contains(res.Body, w.body) {
+				t.Errorf("%s = %d %q, want %d with %s", operation, res.Status, res.Body, w.status, w.body)
 			}
 		}
 	}
+	for operation := range want {
+		t.Errorf("%s is not in the contract", operation)
+	}
+}
+
+func uniqueID(t *testing.T) string {
+	t.Helper()
+	id, err := secrets.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func TestOperationsServer(t *testing.T) {
