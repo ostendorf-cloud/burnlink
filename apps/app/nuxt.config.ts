@@ -31,6 +31,10 @@ export default defineNuxtConfig({
     devProxy: { '/api': { target: 'http://127.0.0.1:8080/api', changeOrigin: false } },
   },
 
+  // After a new deployment the check reloads the app on the next navigation, and Nuxt writes the full
+  // address into the session storage. On the page of a secret that address holds the id and the key.
+  experimental: { checkOutdatedBuildInterval: false },
+
   app: {
     head: {
       htmlAttrs: { lang: 'en-US' },

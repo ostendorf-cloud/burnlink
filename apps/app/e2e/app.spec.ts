@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 
 const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
 
@@ -428,4 +428,97 @@ test('a language switch keeps the created link', async ({ page }) => {
   await toGerman(page)
   await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
   await expect(page.getByLabel('Link zum Geheimnis')).toHaveValue(link)
+})
+
+// Neither part of the link may be in the session storage, under any key.
+async function expectNoLinkStored(page: Page, link: string) {
+  const stored = await page.evaluate(() => JSON.stringify({ ...window.sessionStorage }))
+  for (const part of link.split('#')[1]!.split('.')) expect(stored).not.toContain(part)
+}
+
+test('the session storage never holds a link that was not revealed', async ({ page }) => {
+  const link = await share(page, 'not in the storage')
+  const reader = await open(page, link)
+  await toGerman(reader)
+  await expectNoLinkStored(reader, link)
+
+  await reader.getByRole('link', { name: 'burnlink' }).click()
+  await expect(reader.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+  await expectNoLinkStored(reader, link)
+
+  // Back on the secret, then away from the app: the router also saves when the page is hidden.
+  await reader.goBack()
+  await expect(reader.getByRole('button', { name: 'Geheimnis öffnen' })).toBeVisible()
+  await reader.goto('/healthz')
+  await expectNoLinkStored(reader, link)
+})
+
+test('the session storage holds no link after a reveal', async ({ page }) => {
+  const link = await share(page, 'revealed and not stored')
+  const reader = await open(page, link)
+  await toGerman(reader)
+  await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('revealed and not stored')
+  await expectNoLinkStored(reader, link)
+
+  await reader.getByRole('link', { name: 'burnlink' }).click()
+  await expect(reader.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+  await expectNoLinkStored(reader, link)
+})
+
+test('a new deployment puts no link into the session storage', async ({ page }) => {
+  const link = await share(page, 'open during a deployment')
+  const reader = await page.context().newPage()
+  await reader.clock.install()
+  await reader.route('**/_nuxt/builds/latest.json*', (route) =>
+    route.fulfill({ json: { id: 'newer', timestamp: 0 } }),
+  )
+  await reader.goto(link)
+  await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
+  // Nuxt looks for a new build once an hour by default.
+  await reader.clock.runFor('01:01:00')
+  await reader.waitForLoadState('networkidle')
+  await toGerman(reader)
+  await expect(reader.getByRole('button', { name: 'Geheimnis öffnen' })).toBeVisible()
+  await expectNoLinkStored(reader, link)
+})
+
+// Opens the link in a new tab in which the chunk of the security page does not arrive. The chunk is
+// held back from the start: a prefetch would otherwise load it before the click.
+async function openWithoutSecurityChunk(page: Page, link: string, answer: (route: Route) => unknown) {
+  const reader = await page.context().newPage()
+  await reader.route('**/_nuxt/*.js', async (route) => {
+    const response = await route.fetch()
+    if ((await response.text()).includes('security.title')) await answer(route)
+    else await route.fulfill({ response })
+  })
+  await reader.goto(link)
+  await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
+  return reader
+}
+
+test('leaving while the next page loads puts no link into the session storage', async ({ page }) => {
+  const link = await share(page, 'left during a slow load')
+  // Never answered, so the navigation inside the app stays pending.
+  const reader = await openWithoutSecurityChunk(page, link, () => {})
+  await reader.getByRole('link', { name: 'How it works' }).click()
+  await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
+  await reader.goto('/healthz')
+  await expectNoLinkStored(reader, link)
+})
+
+test('a page that fails to load puts no link into the session storage', async ({ page }) => {
+  const link = await share(page, 'next page is gone')
+  let missing = true
+  const reader = await openWithoutSecurityChunk(page, link, (route) =>
+    missing ? route.fulfill({ status: 404 }) : route.fallback(),
+  )
+  // Nuxt answers the failure with a full load of the target, which then finds its chunk.
+  reader.on('request', (request) => {
+    if (request.isNavigationRequest()) missing = false
+  })
+  await reader.getByRole('link', { name: 'How it works' }).click()
+  await expect(reader).toHaveURL(/\/en-US\/security$/)
+  await expect(reader.getByRole('heading', { level: 1 })).toBeVisible()
+  await expectNoLinkStored(reader, link)
 })
