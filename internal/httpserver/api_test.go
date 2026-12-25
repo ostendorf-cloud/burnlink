@@ -437,6 +437,12 @@ func TestInvalidRequestsGet400(t *testing.T) {
 		{"not json", `ciphertext`},
 		{"two objects", `{"ciphertext":"AAAA"}{"ciphertext":"AAAA"}`},
 		{"trailing garbage", `{"ciphertext":"AAAA"} x`},
+		{"lifetime null", `{"ciphertext":"AAAA","lifetimeSeconds":null}`},
+		{"lifetime null with spaces", `{"ciphertext":"AAAA","lifetimeSeconds": null }`},
+		{"ciphertext null", `{"ciphertext":null}`},
+		{"ciphertext with a capital", `{"Ciphertext":"AAAA"}`},
+		{"lifetime without its capital", `{"ciphertext":"AAAA","lifetimeseconds":3600}`},
+		{"body null", `null`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -450,6 +456,46 @@ func TestInvalidRequestsGet400(t *testing.T) {
 				t.Errorf("Content-Type = %q", res.Header.Get("Content-Type"))
 			}
 			_ = before
+		})
+	}
+}
+
+func TestTheSchemaOfCreateRefusesWhatTheServerRefuses(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	spec, err := gen.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := spec.Components.Schemas["CreateSecretRequest"].Value
+
+	tests := []struct {
+		name, body string
+		valid      bool
+	}{
+		{"with a lifetime", `{"ciphertext":"AAAA","lifetimeSeconds":3600}`, true},
+		{"without a lifetime", `{"ciphertext":"AAAA"}`, true},
+		{"a null lifetime", `{"ciphertext":"AAAA","lifetimeSeconds":null}`, false},
+		{"another capital", `{"ciphertext":"AAAA","LifetimeSeconds":3600}`, false},
+		{"an unknown field", `{"ciphertext":"AAAA","notifyUrl":"x"}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var value any
+			if err := json.Unmarshal([]byte(tt.body), &value); err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.VisitJSON(value); (err == nil) != tt.valid {
+				t.Errorf("schema: %v, want valid %v", err, tt.valid)
+			}
+			want := http.StatusBadRequest
+			if tt.valid {
+				want = http.StatusCreated
+			}
+			if res := e.do("POST", "/api/v1/secrets", tt.body, jsonHeaders); res.Status != want {
+				t.Errorf("server = %d, want %d: %s", res.Status, want, res.Body)
+			}
 		})
 	}
 }

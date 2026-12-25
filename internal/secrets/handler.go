@@ -249,8 +249,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	envelope := int64((h.cfg.MaxBytes+2)/3)*4 + jsonOverhead
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(h.cfg.Now().Add(bodyTimeout)) // Not every writer supports it.
-	var req gen.CreateSecretRequest
-	if e := decode(w, r, envelope, &req); e != nil {
+	req, e := decodeCreate(w, r, envelope)
+	if e != nil {
 		problem.Write(w, e)
 		return
 	}
@@ -293,29 +293,49 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, gen.CreateSecretResponse{Id: id, ExpiresAt: h.cfg.Now().Add(lifetime).UTC()})
 }
 
-// decode reads one JSON object of at most limit bytes. It refuses a field the contract does not
-// name and anything after the object.
-func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) *problem.Error {
+// decodeCreate reads one JSON object of at most limit bytes. It refuses a field the contract does
+// not name, null as a value and anything after the object. The fields are read by hand because
+// encoding/json ignores the case of a name and reads null as an absent field.
+func decodeCreate(w http.ResponseWriter, r *http.Request, limit int64) (gen.CreateSecretRequest, *problem.Error) {
+	var req gen.CreateSecretRequest
+	var fields map[string]json.RawMessage
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return decodeError(err)
+	if err := dec.Decode(&fields); err != nil {
+		return req, decodeError(err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return decodeError(err)
+			return req, decodeError(err)
 		}
-		return problem.ErrValidation.With("the body must hold one JSON object")
+		return req, problem.ErrValidation.With("the body must hold one JSON object")
 	}
-	return nil
+	for name, raw := range fields {
+		var target any
+		switch name {
+		case "ciphertext":
+			target = &req.Ciphertext
+		case "lifetimeSeconds":
+			target = &req.LifetimeSeconds
+		}
+		if target == nil || string(raw) == "null" {
+			return req, errBody
+		}
+		if err := json.Unmarshal(raw, target); err != nil {
+			return req, errBody
+		}
+	}
+	return req, nil
 }
+
+// errBody is the answer for a body that is not the object of the contract.
+var errBody = problem.ErrValidation.With("the body must be a JSON object the contract describes")
 
 func decodeError(err error) *problem.Error {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		return problem.ErrTooLarge.With("the request body is too large")
 	}
-	return problem.ErrValidation.With("the body must be a JSON object the contract describes")
+	return errBody
 }
 
 // check answers whether the secret is still there. It never takes it, and every refusal is the
