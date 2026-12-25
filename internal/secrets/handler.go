@@ -317,13 +317,47 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 // decodeCreate reads one JSON object of at most limit bytes. It refuses a field the contract does
-// not name, null as a value and anything after the object. The fields are read by hand because
-// encoding/json ignores the case of a name and reads null as an absent field.
+// not name, null as a value and anything after the object. The fields are read one by one because
+// encoding/json ignores the case of a name and reads null as an absent field. The first refused
+// field ends the reading: the limit counts bytes, and a map of many small fields would take many
+// times that in memory.
 func decodeCreate(w http.ResponseWriter, r *http.Request, limit int64) (gen.CreateSecretRequest, *problem.Error) {
 	var req gen.CreateSecretRequest
-	var fields map[string]json.RawMessage
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	if err := dec.Decode(&fields); err != nil {
+	start, err := dec.Token()
+	if err != nil {
+		return req, decodeError(err)
+	}
+	if start != json.Delim('{') {
+		return req, errBody
+	}
+	for dec.More() {
+		name, err := dec.Token()
+		if err != nil {
+			return req, decodeError(err)
+		}
+		var target any
+		switch name {
+		case "ciphertext":
+			target = &req.Ciphertext
+		case "lifetimeSeconds":
+			target = &req.LifetimeSeconds
+		default:
+			return req, errBody
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return req, decodeError(err)
+		}
+		if string(raw) == "null" {
+			return req, errBody
+		}
+		if err := json.Unmarshal(raw, target); err != nil {
+			return req, errBody
+		}
+	}
+	// The closing brace of the object.
+	if _, err := dec.Token(); err != nil {
 		return req, decodeError(err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
@@ -331,21 +365,6 @@ func decodeCreate(w http.ResponseWriter, r *http.Request, limit int64) (gen.Crea
 			return req, decodeError(err)
 		}
 		return req, problem.ErrValidation.With("the body must hold one JSON object")
-	}
-	for name, raw := range fields {
-		var target any
-		switch name {
-		case "ciphertext":
-			target = &req.Ciphertext
-		case "lifetimeSeconds":
-			target = &req.LifetimeSeconds
-		}
-		if target == nil || string(raw) == "null" {
-			return req, errBody
-		}
-		if err := json.Unmarshal(raw, target); err != nil {
-			return req, errBody
-		}
 	}
 	return req, nil
 }

@@ -424,6 +424,34 @@ func TestABodyBeyondTheEnvelopeIsStoppedWhileItIsRead(t *testing.T) {
 	}
 }
 
+// The size limit counts bytes, not what they are decoded into. So the first field the contract
+// does not name ends the request, before the rest of the body is read or kept.
+func TestABodyOfManyUnknownFieldsIsRefusedWithoutBeingReadToTheEnd(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+
+	var body strings.Builder
+	body.WriteString(`{"0":0`)
+	// Stops short of the limit of the body, which would answer 413.
+	for i := 1; body.Len() < base64.StdEncoding.EncodedLen(maxBytes); i++ {
+		fmt.Fprintf(&body, `,"%d":0`, i)
+	}
+	body.WriteString(`}`)
+	reader := strings.NewReader(body.String())
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/secrets", reader)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400: %s", rec.Code, rec.Body)
+	}
+	if read := body.Len() - reader.Len(); read > body.Len()/2 {
+		t.Errorf("read %d of %d bytes of the body", read, body.Len())
+	}
+}
+
 func TestInvalidRequestsGet400(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
