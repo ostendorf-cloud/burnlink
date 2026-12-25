@@ -33,3 +33,16 @@ once, a Nuxt page in `apps/app` is the interface.
   not available, `no-store` and `no-referrer` on all of them.
 - Every source file starts with an SPDX line. Text in the interface lives in
   `apps/app/i18n/locales`, in English and German.
+
+## German terms
+
+- secret: das Geheimnis
+- ciphertext: "das verschlüsselte Geheimnis" for visitors, "der Geheimtext" in technical docs, never "Chiffrat"
+- payload: "die Payload" in the docs, "die gespeicherten Daten" or "das verschlüsselte Geheimnis" in the app, never "Nutzlast"
+- id: die ID, never "Id" or "Kennung"; code such as `<id>` stays
+- reveal, open: "das Geheimnis öffnen", never "aufdecken" or "verbrennen"; a link is "aufrufen" or "öffnen"
+- lifetime: die Gültigkeitsdauer
+- button: der Button, with "klicken auf", never "Knopf" or "Schaltfläche"
+- recipient, sender: word around them ("wer den Link bekommt"), never both genders side by side
+- salt: das Salt
+- another channel: "auf einem anderen Weg"
