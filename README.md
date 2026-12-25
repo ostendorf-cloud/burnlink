@@ -31,10 +31,6 @@ burnlink is the service behind burnlink.de. You type a secret or attach a file, 
 
 Other one time secret services make the same promise. The difference here is that the whole thing is small enough to read and to run yourself: one API of a few packages, one static page, one Valkey.
 
-## 🚧 Status
-
-There is no release yet. burnlink.de still runs the older version. This repository is the rebuild: it brings the base of the repository and the first working slice, which is to create a link, check it and reveal the secret. The payload format is the one of the older version, so a link made by the older version opens here. The docs exist: the source is `docs/` and `docs/de/`, and the image `burnlink-docs` serves it. Not built yet: a notification when a link is opened, request links, a command line client and the first release of the images and the chart.
-
 ## 📋 What you need
 
 - A container engine (Podman or Docker) with Compose, or [mise](https://mise.jdx.dev) to build from source.
@@ -52,7 +48,7 @@ Open <http://localhost:3000>, and the docs on <http://localhost:3100>. `task dow
 
 ## ☸️ Kubernetes
 
-The Helm chart `charts/burnlink` runs both images on one host: `/api` goes to the API and every other path to the app. It needs a Valkey that you run, and an ingress controller or a Gateway that routes `/api`. A release publishes the chart as an OCI artifact next to the images.
+The Helm chart `charts/burnlink` runs both images on one host: `/api` goes to the API and every other path to the app. It needs a Valkey that you run, and an ingress controller or a Gateway that routes `/api`. Each [release](https://github.com/ostendorf-cloud/burnlink/releases) publishes the chart as an OCI artifact next to the images, with the same version. Put that version in place of `<version>`, without the leading `v`.
 
 ```sh
 helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
