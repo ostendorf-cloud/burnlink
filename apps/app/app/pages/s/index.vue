@@ -18,6 +18,8 @@ useHead({
 type Mode = 'checking' | 'ready' | 'opening' | 'passphrase' | 'revealed' | 'error'
 const mode = ref<Mode>('checking')
 const errorKey = ref('')
+// An error that leaves the secret waiting, shown beside the button.
+const readyErrorKey = ref('')
 const passphrase = ref('')
 const passphraseErrorKey = ref('')
 const content = ref<Content | null>(null)
@@ -99,6 +101,7 @@ function onPageShow(event: PageTransitionEvent) {
 async function start() {
   const current = generation
   mode.value = 'checking'
+  readyErrorKey.value = ''
   if (linkKey) linkKey.fill(0)
   linkKey = null
   id = ''
@@ -128,6 +131,11 @@ async function start() {
     return
   }
   if (current !== generation) return
+  // Said before the button is offered: a secret that is opened here could not be shown.
+  if (!hasWebCrypto()) {
+    fail(messageKey('reveal.error.noWebCrypto'))
+    return
+  }
   mode.value = 'ready'
 }
 
@@ -138,9 +146,9 @@ function retry() {
 
 // The id and the key sit in the fragment, so opening another link in this tab changes only the
 // fragment: the page is not loaded again. What the page held is dropped and the new link is read.
-// show() clears the fragment with replaceState, which raises no hashchange.
+// An emptied fragment resets the page as well: start() then says that the key is missing. show()
+// clears the fragment with replaceState, which raises no hashchange.
 function onHashChange() {
-  if (!window.location.hash.slice(1)) return
   wipe()
   passphraseErrorKey.value = ''
   void start()
@@ -162,6 +170,11 @@ onBeforeUnmount(() => {
 
 async function reveal() {
   if (!linkKey || mode.value !== 'ready') return
+  readyErrorKey.value = ''
+  if (!hasWebCrypto()) {
+    fail(messageKey('reveal.error.noWebCrypto'))
+    return
+  }
   const current = generation
   moveFocus = true
   mode.value = 'opening'
@@ -170,6 +183,12 @@ async function reveal() {
     fetched = await openSecret(await apiClient(), id)
   } catch (error) {
     if (current !== generation) return
+    if (error instanceof ApiError && error.status === 429) {
+      // Refused before the secret was taken: the id and the key stay for another press.
+      readyErrorKey.value = messageKey('reveal.error.rateLimited')
+      mode.value = 'ready'
+      return
+    }
     fail(
       error instanceof ApiError && error.status === 404
         ? messageKey('reveal.error.gone')
@@ -279,6 +298,9 @@ function show(result: Content) {
     <template v-else-if="mode === 'ready' || mode === 'opening'">
       <h1 class="text-2xl font-semibold">{{ t('reveal.ready.title') }}</h1>
       <p class="text-muted-foreground">{{ t('reveal.ready.text') }}</p>
+      <UiAlert v-if="readyErrorKey" variant="destructive" role="alert">
+        <UiAlertDescription>{{ t(readyErrorKey) }}</UiAlertDescription>
+      </UiAlert>
       <div>
         <UiButton :disabled="mode === 'opening'" @click="reveal">
           {{ mode === 'opening' ? t('reveal.opening') : t('reveal.ready.action') }}

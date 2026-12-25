@@ -64,7 +64,8 @@
     "sending": "Verschlüssele und sende",
     "error": {
       "empty": "Gib zuerst einen geheimen Text ein oder hänge eine Datei an.",
-      "tooLarge": "Dieses Geheimnis ist zu groß. Das Limit sind {bytes} Bytes nach der Verschlüsselung."
+      "tooLarge": "Dieses Geheimnis ist zu groß. Das Limit sind {bytes} Bytes nach der Verschlüsselung.",
+      "noWebCrypto": "Dieser Browser kann hier nicht verschlüsseln, weil WebCrypto fehlt. Browser bieten es nur auf einer Seite an, die über HTTPS geladen wurde. Öffne diese Seite über HTTPS oder in einem aktuellen Browser."
     },
     "link": {
       "title": "Dein Link",
@@ -110,7 +111,8 @@
       "unreachable": "Der Server war nicht erreichbar. Das Geheimnis wurde nicht geöffnet. Versuche es erneut, wenn die Verbindung wieder geht.",
       "openFailed": "Der Server war nicht erreichbar. Wenn der Link später wieder geht, ist das Geheimnis vielleicht noch da. Meldet er, der Link sei weg, ist das Geheimnis schon weg, vielleicht weil dieser Versuch es geöffnet hat.",
       "unsupported": "Dieses Geheimnis nutzt ein Format, das diese Seite nicht kennt.",
-      "damaged": "Der Link ist unvollständig oder beschädigt. Der Server hat das Geheimnis schon gelöscht."
+      "damaged": "Der Link ist unvollständig oder beschädigt. Der Server hat das Geheimnis schon gelöscht.",
+      "noWebCrypto": "Dieser Browser kann hier nicht entschlüsseln, weil WebCrypto fehlt. Browser bieten es nur auf einer Seite an, die über HTTPS geladen wurde. Das Geheimnis wurde nicht geöffnet, und der Link funktioniert noch. Öffne ihn über HTTPS oder in einem aktuellen Browser."
     },
     "retry": "Link erneut prüfen",
     "toStart": "Ein Geheimnis teilen"

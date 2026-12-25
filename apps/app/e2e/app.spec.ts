@@ -250,3 +250,98 @@ test('the skip link moves the focus and keeps the secret', async ({ page }) => {
   await skip()
   await expect(reader.getByTestId('revealed-text')).toHaveText('kept after a skip')
 })
+
+test('without WebCrypto nothing is taken or sent', async ({ page }) => {
+  const link = await share(page, 'not to be spent')
+  const before = (await state(page)).calls.open
+  await page.context().addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, 'subtle', { get: () => undefined })
+  })
+
+  const reader = await page.context().newPage()
+  await reader.goto(link)
+  await expect(reader.getByText('This browser cannot decrypt here')).toBeVisible()
+  await expect(reader.getByRole('button', { name: 'Reveal the secret' })).toHaveCount(0)
+  expect(reader.url()).toBe(link)
+  expect((await state(reader)).calls.open).toBe(before)
+
+  await page.goto('/en-US/')
+  await expect(page.getByText('This browser cannot encrypt here')).toBeVisible()
+  await expect(page.getByLabel('Secret text')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Create link' })).toBeDisabled()
+})
+
+test('the form is locked while a secret is sent', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/v1/secrets', async (route) => {
+    if (route.request().method() === 'POST') await held
+    await route.continue()
+  })
+  await page.goto('/en-US/')
+  const controls = [
+    page.getByLabel('Secret text'),
+    page.getByLabel('Or attach a file instead'),
+    page.getByLabel('Passphrase (optional)'),
+    page.getByLabel('Expires after'),
+  ]
+  await page.getByLabel('Secret text').fill('sent without a passphrase')
+  await page.getByRole('button', { name: 'Create link' }).click()
+  for (const control of controls) await expect(control).toBeDisabled()
+
+  // A change behind the back of the lock does not reach what is being sent.
+  await page.getByLabel('Passphrase (optional)').evaluate((input: HTMLInputElement) => {
+    input.value = 'typed too late'
+    input.dispatchEvent(new Event('input'))
+  })
+  release()
+  await expect(page.getByLabel('Secret link')).toBeVisible()
+  await expect(page.getByText('The recipient also needs the passphrase')).toHaveCount(0)
+  for (const control of controls) await expect(control).toBeEnabled()
+})
+
+test('after a failed send the focus returns to the field', async ({ page }) => {
+  // The aborted request logs an error, which is expected here.
+  page.removeAllListeners('console')
+  await page.route('**/api/v1/secrets', (route) => route.abort())
+  await page.goto('/en-US/')
+  await page.getByLabel('Secret text').fill('never arrives')
+  await page.getByLabel('Passphrase (optional)').fill('correct horse')
+  await page.getByLabel('Passphrase (optional)').press('Enter')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByLabel('Passphrase (optional)')).toBeFocused()
+})
+
+test('a rate limited open can be tried again', async ({ page }) => {
+  const link = await share(page, 'worth a second press')
+  const reader = await open(page, link)
+  await reader.route(
+    '**/open',
+    (route) =>
+      route.fulfill({
+        status: 429,
+        contentType: 'application/problem+json',
+        headers: { 'Access-Control-Allow-Origin': new URL(link).origin },
+        body: JSON.stringify({ type: 'about:blank', title: 'Slow down', status: 429, code: 'rate_limited' }),
+      }),
+    { times: 1 },
+  )
+  const before = (await state(reader)).calls
+
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByText('Too many requests.')).toBeVisible()
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('worth a second press')
+  const after = (await state(reader)).calls
+  expect(after.check).toBe(before.check)
+  expect(after.open).toBe(before.open + 1)
+})
+
+test('an emptied fragment resets the page', async ({ page }) => {
+  const reader = await open(page, await share(page, 'let go'))
+  await reader.evaluate(() => {
+    window.location.hash = ''
+  })
+  await expect(reader.getByText('This link has no usable key.')).toBeVisible()
+  await expect(reader.getByRole('button', { name: 'Reveal the secret' })).toHaveCount(0)
+})

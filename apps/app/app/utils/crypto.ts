@@ -38,6 +38,11 @@ export const PAD_BLOCK = format.padBlock
 
 const subtle = globalThis.crypto.subtle
 
+/** A browser offers WebCrypto only in a secure context: over HTTPS or on localhost. */
+export function hasWebCrypto(): boolean {
+  return Boolean(globalThis.crypto.subtle)
+}
+
 /**
  * Bytes are backed by a plain ArrayBuffer, which is what WebCrypto takes: a
  * bare Uint8Array may sit on a SharedArrayBuffer and is not accepted there.
