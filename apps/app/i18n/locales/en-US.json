@@ -64,7 +64,8 @@
     "sending": "Encrypting and sending",
     "error": {
       "empty": "Enter a secret text or attach a file first.",
-      "tooLarge": "This secret is too large. The limit is {bytes} bytes after encryption."
+      "tooLarge": "This secret is too large. The limit is {bytes} bytes after encryption.",
+      "noWebCrypto": "This browser cannot encrypt here, because WebCrypto is missing. Browsers offer it only on a page loaded over HTTPS. Open this page over HTTPS or in a current browser."
     },
     "link": {
       "title": "Your link",
@@ -110,7 +111,8 @@
       "unreachable": "The server could not be reached. The secret was not opened. Try again when the connection works.",
       "openFailed": "The server could not be reached. If the link works again later, the secret may still be there. If it says the link is gone, the secret is already gone, perhaps because this attempt opened it.",
       "unsupported": "This secret uses a format this page does not know.",
-      "damaged": "The link is incomplete or damaged. The server has already deleted the secret."
+      "damaged": "The link is incomplete or damaged. The server has already deleted the secret.",
+      "noWebCrypto": "This browser cannot decrypt here, because WebCrypto is missing. Browsers offer it only on a page loaded over HTTPS. The secret was not opened and the link still works. Open it over HTTPS or in a current browser."
     },
     "retry": "Check the link again",
     "toStart": "Share a secret"
@@ -181,7 +183,7 @@
     },
     "hardening": {
       "title": "What the servers add",
-      "csp": "The page is served by static-server with a strict content security policy: scripts and styles only by hash, no unsafe-inline, no unsafe-eval, and connect-src 'self'. The page calls no other origin.",
+      "csp": "static-server sends the page with a strict content security policy. Scripts and styles load only from this site, and an inline script runs only when the policy names its hash. unsafe-inline and unsafe-eval are not allowed. The page connects only to its own origin and, when the operator runs the API on another origin, to that one.",
       "assets": "Every script, style, font and image comes from this site. No third party sees a visit.",
       "referrer": "The API sends Referrer-Policy: no-referrer and static-server sends same-origin, so no other site ever receives a path with an id.",
       "logs": "Loading the page of a secret sends no id, so the log of static-server has none. The page then calls the API with the id in the path. The log of the API names the route pattern only, never an id or a ciphertext. A proxy in front of the API could log that path.",

@@ -8,6 +8,12 @@ useHead({ title: () => t('share.title') })
 
 const PRESETS = [300, 3600, 86400, 604800]
 
+// Both languages share one page instance, so a language switch keeps what was typed, the chosen file
+// and the created link.
+definePageMeta({ key: 'share' })
+
+const supported = hasWebCrypto()
+
 const config = ref<SecretConfig | null>(null)
 const text = ref('')
 const file = ref<File | null>(null)
@@ -80,43 +86,53 @@ function failFor(error: unknown) {
 }
 
 async function send() {
+  if (sending.value || !supported) return
+  // What is sent is what the form holds now, whatever happens to the form afterwards.
+  const form = {
+    text: text.value,
+    file: file.value,
+    passphrase: passphrase.value,
+    lifetime: lifetime.value,
+  }
+  // The lock of the form takes the focus from the field in use.
+  const focused = document.activeElement
   errorKey.value = ''
   link.value = null
   copied.value = false
-  if (!file.value && text.value === '') {
+  if (!form.file && form.text === '') {
     fail(messageKey('share.error.empty'))
     return
   }
   // The ciphertext is never smaller than the file: refuse before reading it.
-  if (file.value && config.value && file.value.size > config.value.maxCiphertextBytes) {
+  if (form.file && config.value && form.file.size > config.value.maxCiphertextBytes) {
     tooLarge()
     return
   }
   sending.value = true
   try {
-    const content: ContentInput = file.value
+    const content: ContentInput = form.file
       ? {
           type: 'file',
-          name: file.value.name,
-          mime: file.value.type,
-          data: new Uint8Array(await file.value.arrayBuffer()),
+          name: form.file.name,
+          mime: form.file.type,
+          data: new Uint8Array(await form.file.arrayBuffer()),
         }
-      : { type: 'text', text: text.value }
+      : { type: 'text', text: form.text }
     // The key is made here and only leaves this function in the fragment of the link shown
     // below: it is never sent to the server.
     const linkKey = generateLinkKey()
-    const payload = await encryptSecret(content, linkKey, passphrase.value)
+    const payload = await encryptSecret(content, linkKey, form.passphrase)
     if (config.value && payload.length > config.value.maxCiphertextBytes) {
       tooLarge()
       return
     }
-    const seconds = lifetime.value ? Number(lifetime.value) : undefined
+    const seconds = form.lifetime ? Number(form.lifetime) : undefined
     const stored = await storeSecret(await apiClient(), payload, seconds)
     const path = localePath({ name: 's' })
     link.value = {
       url: secretURL(window.location.origin, path, stored.id, linkKey),
       expiresAt: stored.expiresAt,
-      passphrase: passphrase.value.length > 0,
+      passphrase: form.passphrase.length > 0,
     }
     // Nothing of the secret stays in the form once the link exists.
     text.value = ''
@@ -133,6 +149,11 @@ async function send() {
     failFor(error)
   } finally {
     sending.value = false
+    // No link: the form is open again, and the focus goes back to where it was.
+    if (!link.value && focused instanceof HTMLElement) {
+      await nextTick()
+      focused.focus()
+    }
   }
 }
 
@@ -158,50 +179,58 @@ async function copy() {
       <UiAlertDescription>{{ t(errorKey, errorValues) }}</UiAlertDescription>
     </UiAlert>
 
-    <form class="flex flex-col gap-5" @submit.prevent="send">
-      <UiField>
-        <UiFieldLabel for="secret-text">{{ t('share.text.label') }}</UiFieldLabel>
-        <UiTextarea
-          id="secret-text"
-          v-model="text"
-          rows="6"
-          :disabled="Boolean(file)"
-          autocomplete="off"
-          spellcheck="false"
-        />
-      </UiField>
+    <UiAlert v-if="!supported" variant="destructive" role="alert">
+      <UiAlertDescription>{{ t('share.error.noWebCrypto') }}</UiAlertDescription>
+    </UiAlert>
 
-      <UiField>
-        <UiFieldLabel for="secret-file">{{ t('share.file.label') }}</UiFieldLabel>
-        <UiInput id="secret-file" :key="fileKey" type="file" @change="onFileChange" />
-      </UiField>
+    <form @submit.prevent="send">
+      <fieldset class="flex min-w-0 flex-col gap-5" :disabled="sending || !supported">
+        <UiField>
+          <UiFieldLabel for="secret-text">{{ t('share.text.label') }}</UiFieldLabel>
+          <UiTextarea
+            id="secret-text"
+            v-model="text"
+            rows="6"
+            :disabled="Boolean(file)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </UiField>
 
-      <UiField>
-        <UiFieldLabel for="secret-passphrase">{{ t('share.passphrase.label') }}</UiFieldLabel>
-        <UiInput
-          id="secret-passphrase"
-          v-model="passphrase"
-          type="password"
-          autocomplete="new-password"
-          aria-describedby="secret-passphrase-hint"
-        />
-        <UiFieldDescription id="secret-passphrase-hint">{{ t('share.passphrase.hint') }}</UiFieldDescription>
-      </UiField>
+        <UiField>
+          <UiFieldLabel for="secret-file">{{ t('share.file.label') }}</UiFieldLabel>
+          <UiInput id="secret-file" :key="fileKey" type="file" @change="onFileChange" />
+        </UiField>
 
-      <UiField v-if="lifetimeOptions.length > 0">
-        <UiFieldLabel for="secret-lifetime">{{ t('share.lifetime.label') }}</UiFieldLabel>
-        <UiNativeSelect id="secret-lifetime" v-model="lifetime">
-          <UiNativeSelectOption v-for="option in lifetimeOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </UiNativeSelectOption>
-        </UiNativeSelect>
-      </UiField>
+        <UiField>
+          <UiFieldLabel for="secret-passphrase">{{ t('share.passphrase.label') }}</UiFieldLabel>
+          <UiInput
+            id="secret-passphrase"
+            v-model="passphrase"
+            type="password"
+            autocomplete="new-password"
+            aria-describedby="secret-passphrase-hint"
+          />
+          <UiFieldDescription id="secret-passphrase-hint">{{
+            t('share.passphrase.hint')
+          }}</UiFieldDescription>
+        </UiField>
 
-      <div>
-        <UiButton type="submit" :disabled="sending">
-          {{ sending ? t('share.sending') : t('share.submit') }}
-        </UiButton>
-      </div>
+        <UiField v-if="lifetimeOptions.length > 0">
+          <UiFieldLabel for="secret-lifetime">{{ t('share.lifetime.label') }}</UiFieldLabel>
+          <UiNativeSelect id="secret-lifetime" v-model="lifetime">
+            <UiNativeSelectOption v-for="option in lifetimeOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </UiNativeSelectOption>
+          </UiNativeSelect>
+        </UiField>
+
+        <div>
+          <UiButton type="submit">
+            {{ sending ? t('share.sending') : t('share.submit') }}
+          </UiButton>
+        </div>
+      </fieldset>
     </form>
 
     <div v-if="link" ref="linkRegion" data-testid="secret-link">

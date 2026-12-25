@@ -80,7 +80,7 @@ What the server guarantees:
 - Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. A request needs the JSON content type, and a request from another site gets `403`.
 - The log holds the route of a request and no id and no address.
-- The page has a strict content security policy: scripts and styles by hash, `connect-src 'self'`, no third party.
+- The page has a strict content security policy: scripts and styles only from its own origin, inline scripts only by hash, no `unsafe-inline` and no `unsafe-eval`. `connect-src` is `'self'`, plus the origin of the API when `STATIC_SERVER_VAR_API_URL` names one.
 
 What stays open:
 
