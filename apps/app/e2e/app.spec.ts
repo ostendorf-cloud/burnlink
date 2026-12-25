@@ -219,3 +219,34 @@ test('without addresses the footer leaves out the legal links', async ({ page })
   await expect(footer.getByRole('link', { name: /^Privacy/ })).toHaveCount(0)
   await expect(footer.getByRole('link', { name: /^Docs/ })).toHaveCount(0)
 })
+
+async function open(page: Page, link: string): Promise<Page> {
+  const reader = await page.context().newPage()
+  await reader.goto(link)
+  await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
+  return reader
+}
+
+test('the skip link moves the focus and keeps the secret', async ({ page }) => {
+  const reader = await open(page, await share(page, 'kept after a skip', 'correct horse'))
+  const skip = async () => {
+    await reader.getByRole('link', { name: 'Skip to the content' }).press('Enter')
+    await expect(reader.locator('#main')).toBeFocused()
+  }
+
+  const address = reader.url()
+  await skip()
+  expect(reader.url()).toBe(address)
+  await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
+
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByRole('heading', { name: 'Passphrase needed' })).toBeVisible()
+  await skip()
+  await expect(reader.getByRole('heading', { name: 'Passphrase needed' })).toBeVisible()
+
+  await reader.getByLabel('Passphrase', { exact: true }).fill('correct horse')
+  await reader.getByRole('button', { name: 'Open' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('kept after a skip')
+  await skip()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('kept after a skip')
+})
