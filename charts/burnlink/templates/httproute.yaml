@@ -8,10 +8,8 @@ metadata:
   labels:
     {{- include "burnlink.labels" $ctx | nindent 4 }}
 spec:
-  {{- with .Values.httpRouteParentRefs }}
   parentRefs:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- include "burnlink.httpRouteParentRefs" . | nindent 4 }}
   hostnames:
     - {{ include "burnlink.host" . | quote }}
   rules:
