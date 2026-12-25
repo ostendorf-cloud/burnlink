@@ -171,7 +171,7 @@ Kubernetes: `>=1.30.0-0`
 | fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
 | host | string | `""` | Host name of the Ingress and the HTTPRoute. The API answers below `/api` and the app on every other path of this host. Required when one of the two is on. |
 | httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute for `host`, with the same two rules, and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway. |
-| httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. Required when `httpRouteEnabled` is on. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
 | ingressAnnotations | object | `{}` | Annotations of the Ingress. |
 | ingressClassName | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |

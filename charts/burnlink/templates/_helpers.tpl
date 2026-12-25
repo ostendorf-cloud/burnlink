@@ -85,6 +85,14 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- required "set docs.host for the docs Ingress or HTTPRoute" .Values.docs.host -}}
 {{- end }}
 
+{{/* The parent references of both HTTPRoutes. Fails when there is none: such a route attaches to no Gateway. */}}
+{{- define "burnlink.httpRouteParentRefs" -}}
+{{- if not .Values.httpRouteParentRefs -}}
+{{- fail "set httpRouteParentRefs for the HTTPRoute" -}}
+{{- end -}}
+{{- toYaml .Values.httpRouteParentRefs -}}
+{{- end }}
+
 {{/*
 The address of the docs, for the link in the footer of the app. A value of `app.docsUrl` wins. Without it the address is
 `https://<docs.host>` while the docs are on and have a host. The result is empty otherwise, and the app shows no link.

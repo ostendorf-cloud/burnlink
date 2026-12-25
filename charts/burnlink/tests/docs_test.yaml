@@ -244,11 +244,22 @@ tests:
       - equal: { path: 'spec.rules[0].matches[0].path', value: { type: PathPrefix, value: / } }
       - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: bl-burnlink-docs, port: 3000 } }
 
+  - it: fails the docs HTTPRoute without parent references
+    set:
+      host: burnlink.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+      httpRouteEnabled: true
+    template: templates/httproute-docs.yaml
+    asserts:
+      - failedTemplate: { errorMessage: set httpRouteParentRefs for the HTTPRoute }
+
   - it: fails the docs HTTPRoute without a docs host
     set:
       host: burnlink.example.com
       docs.enabled: true
       httpRouteEnabled: true
+      httpRouteParentRefs: [{ name: gateway, namespace: infra }]
     template: templates/httproute-docs.yaml
     asserts:
       - failedTemplate: { errorMessage: "set docs.host for the docs Ingress or HTTPRoute" }

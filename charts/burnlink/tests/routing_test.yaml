@@ -70,9 +70,19 @@ tests:
       - equal: { path: 'spec.rules[1].backendRefs', value: [{ name: bl-burnlink-app, port: 3000 }] }
       - notExists: { path: 'spec.rules[0].filters' }
 
+  - it: fails the HTTPRoute without parent references
+    set:
+      httpRouteEnabled: true
+      host: burnlink.example.com
+    template: templates/httproute.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: set httpRouteParentRefs for the HTTPRoute
+
   - it: fails the HTTPRoute without a host
     set:
       httpRouteEnabled: true
+      httpRouteParentRefs: [{ name: gateway, namespace: infra }]
     template: templates/httproute.yaml
     asserts:
       - failedTemplate:

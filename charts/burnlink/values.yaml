@@ -163,7 +163,7 @@ ingressTls: ""
 
 # -- Create a Gateway API HTTPRoute for `host`, with the same two rules, and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway.
 httpRouteEnabled: false
-# -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+# -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. Required when `httpRouteEnabled` is on.
 httpRouteParentRefs: []
 
 # -- Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, the app and the docs only DNS.

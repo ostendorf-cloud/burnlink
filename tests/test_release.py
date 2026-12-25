@@ -161,21 +161,32 @@ class DigestTest(unittest.TestCase):
 class LookupTest(unittest.TestCase):
     def test_only_not_found_counts_as_absent(self) -> None:
         for output in (
-            "not found",
+            "ERROR: ghcr.io/ostendorf-cloud/burnlink-api:0.1.0: not found",
+            "ERROR: ghcr.io/o/burnlink-api:1.0.0-rc.1: not found",
+            'Error: failed to perform "FetchReference" on source: '
+            "ghcr.io/ostendorf-cloud/charts/burnlink:0.1.0: not found",
+            "gh: Package not found. (HTTP 404)",
             "MANIFEST_UNKNOWN: manifest unknown",
-            "HTTP 404",
             "name unknown",
         ):
             with self.subTest(output=output), self.assertRaises(release.Missing):
                 release.lookup(Recorder(fail={"x": output}), ["x"])
 
     def test_any_other_error_stops_the_run(self) -> None:
-        for output in ("connection refused", "x509: certificate", "503"):
+        for output in (
+            "connection refused",
+            "x509: certificate",
+            "503",
+            "ERROR: ghcr.io/o/burnlink-api:1.2.404: connection reset by peer",
+            'exec: "docker-credential-x": executable file not found in $PATH',
+            "sh: docker: not found",
+            f"ERROR: ghcr.io/o/burnlink-api@{DIGEST}: not found",
+        ):
             with self.subTest(output=output), self.assertRaises(subprocess.CalledProcessError):
                 release.lookup(Recorder(fail={"x": output}), ["x"])
 
     def test_an_image_lookup_returns_none_only_when_not_found(self) -> None:
-        run = Recorder(fail={"docker buildx imagetools": "not found"})
+        run = Recorder(fail=ABSENT)
         self.assertIsNone(release.published_digest(run, "o", "burnlink-api", "1.0.0"))
         run = Recorder(fail={"docker buildx imagetools": "connection reset"})
         with self.assertRaises(subprocess.CalledProcessError):
@@ -262,6 +273,21 @@ class ReleaseImageTest(unittest.TestCase):
         release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
         self.assertFalse(any(c[:3] == ["docker", "buildx", "build"] for c in run.commands))
         self.assertEqual(run.lines()[-1], f"cosign sign --yes ghcr.io/owner/burnlink-api@{DIGEST}")
+
+    def test_a_lookup_without_exactly_one_digest_builds_nothing(self) -> None:
+        for output in (
+            "",
+            "WARNING: no digest here\n",
+            f"{DIGEST}\n{DIGEST}\n",
+            DIGEST[:-1] + "\n",
+            DIGEST + "a\n",
+        ):
+            run = Recorder({"docker buildx imagetools": output})
+            with self.subTest(output=output):
+                with self.assertRaises(ValueError):
+                    release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
+                self.assertEqual(len(run.commands), 1)
+                self.assertEqual(run.commands[0][:4], ["docker", "buildx", "imagetools", "inspect"])
 
     def test_an_image_that_is_signed_needs_nothing(self) -> None:
         run = Recorder({"docker buildx imagetools": DIGEST + "\n"})
