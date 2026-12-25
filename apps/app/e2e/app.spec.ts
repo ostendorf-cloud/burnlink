@@ -377,7 +377,7 @@ test('a language switch keeps a secret that waits for its passphrase', async ({ 
   await expect(reader.getByRole('heading', { name: 'Passphrase needed' })).toBeVisible()
 
   await toGerman(reader)
-  await expect(reader.getByRole('heading', { name: 'Passphrase nötig' })).toBeVisible()
+  await expect(reader.getByRole('heading', { name: 'Passphrase eingeben' })).toBeVisible()
   await reader.getByLabel('Passphrase', { exact: true }).fill('correct horse')
   await reader.getByRole('button', { name: 'Öffnen' }).click()
   await expect(reader.getByTestId('revealed-text')).toHaveText('still waiting')
@@ -386,7 +386,7 @@ test('a language switch keeps a secret that waits for its passphrase', async ({ 
 test('a language switch before the reveal keeps the link usable', async ({ page }) => {
   const reader = await open(page, await share(page, 'revealed in German'))
   await toGerman(reader)
-  await reader.getByRole('button', { name: 'Geheimnis aufdecken' }).click()
+  await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
   await expect(reader.getByTestId('revealed-text')).toHaveText('revealed in German')
 
   await reader.getByRole('link', { name: 'burnlink' }).click()
@@ -419,7 +419,7 @@ test('a language switch keeps the chosen file', async ({ page }) => {
   await page.getByRole('button', { name: 'Link erstellen' }).click()
   const reader = await page.context().newPage()
   await reader.goto(await page.getByLabel('Link zum Geheimnis').inputValue())
-  await reader.getByRole('button', { name: 'Geheimnis aufdecken' }).click()
+  await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
   await expect(reader.getByTestId('revealed-file')).toContainText('note.txt')
 })
 
