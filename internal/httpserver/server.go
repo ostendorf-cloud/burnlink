@@ -61,6 +61,9 @@ func New(opts Options) (http.Handler, error) {
 
 	// The route of a request is the pattern of the mux, never its path: a path can hold an id.
 	route := func(r *http.Request) string {
+		if secrets.UncleanPath(r) {
+			return secrets.PathSecrets + "/"
+		}
 		if _, pattern := mux.Handler(r); pattern != "" {
 			if _, rest, ok := strings.Cut(pattern, " "); ok {
 				return rest
@@ -70,9 +73,19 @@ func New(opts Options) (http.Handler, error) {
 		return metrics.Unmatched
 	}
 
+	// The mux answers an unclean path with a redirect. Below the secrets it is the refusal.
+	refusal := opts.Secrets.Refusal()
+	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if secrets.UncleanPath(r) {
+			refusal.ServeHTTP(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+
 	// From the outside in. The headers come first, so the answers the mux writes itself, such as
 	// the redirect for an unclean path, carry them as well.
-	return chain(mux,
+	return chain(root,
 		requestIDMiddleware(opts.NewID),
 		securityHeadersMiddleware(),
 		observeMiddleware(opts.Logger, opts.Metrics, route),

@@ -327,6 +327,17 @@ func TestEveryUnavailableSecretGetsTheSameAnswer(t *testing.T) {
 		{"trailing slash", "POST", "/api/v1/secrets/", jsonHeaders},
 		{"get of the collection", "GET", "/api/v1/secrets", nil},
 		{"delete of the collection", "DELETE", "/api/v1/secrets", nil},
+		{"empty segment before the id, get", "GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"empty segment before the id, check", "HEAD", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"empty segment before open", "POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB//open", jsonHeaders},
+		{"dot segment below", "GET", "/api/v1/secrets/./x", nil},
+		{"dot as the id", "GET", "/api/v1/secrets/.", nil},
+		{"dot segments out of the secrets", "GET", "/api/v1/secrets/../config", nil},
+		{"dot segments into the secrets", "GET", "/api/v1/config/../secrets/x", nil},
+		{"double slash in front", "GET", "//api/v1/secrets/x", nil},
+		{"double slash before the version", "POST", "/api//v1/secrets", jsonHeaders},
+		{"encoded letter and empty segment", "GET", "/api/v1/%73ecrets//x", nil},
+		{"encoded dot segment", "GET", "/api/v1/secrets/%2e%2e/config", nil},
 	}
 	var want string
 	for i, tc := range cases {
@@ -713,7 +724,8 @@ func TestEveryAnswerHasTheHeaders(t *testing.T) {
 		{"GET", "/api/v1/secrets/x", ""},
 		{"GET", "/", ""},
 		{"GET", "/anything", ""},
-		// The mux answers these by itself with a redirect.
+		// Unclean paths: the mux redirects the two outside the secrets, the two below them get the
+		// refusal.
 		{"GET", "/api//v1/config", ""},
 		{"GET", "/api/v1/../v1/config", ""},
 		{"GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", ""},
@@ -798,6 +810,21 @@ func TestTheAccessLogHoldsNoID(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("the log lacks %s:\n%s", want, out)
 		}
+	}
+}
+
+func TestAnUncleanPathOfTheSecretsCountsAndHasTheRouteOfTheRefusal(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{burst: 1})
+
+	for _, want := range []int{http.StatusNotFound, http.StatusTooManyRequests} {
+		if res := e.do("GET", "/api/v1/secrets//x", "", nil); res.Status != want {
+			t.Errorf("status = %d, want %d", res.Status, want)
+		}
+	}
+	out := e.log.String()
+	if got := strings.Count(out, `"route":"/api/v1/secrets/"`); got != 2 {
+		t.Errorf("%d log lines have the route of the refusal, want 2:\n%s", got, out)
 	}
 }
 

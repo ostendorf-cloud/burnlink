@@ -21,6 +21,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -153,8 +154,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("HEAD "+PathSecrets+"/{id}", h.limited(http.HandlerFunc(h.check)))
 	// Without its own pattern the bare collection path would be redirected by the mux to the
 	// subtree below.
-	mux.Handle(PathSecrets, h.limited(http.HandlerFunc(h.refuse)))
-	mux.Handle(PathSecrets+"/", h.limited(http.HandlerFunc(h.refuse)))
+	mux.Handle(PathSecrets, h.Refusal())
+	mux.Handle(PathSecrets+"/", h.Refusal())
 	mux.Handle("GET "+PathConfig, http.HandlerFunc(h.config))
 	mux.Handle("GET "+PathVersion, http.HandlerFunc(h.version))
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -220,6 +221,28 @@ func (h *Handler) sameSite(r *http.Request) bool {
 // reaches the body, a header or the log.
 func (h *Handler) refuse(w http.ResponseWriter, _ *http.Request) {
 	problem.Write(w, problem.ErrNotAvailable)
+}
+
+// Refusal is the refusal behind the rate limit, for a request the router stops before the mux.
+func (h *Handler) Refusal() http.Handler { return h.limited(http.HandlerFunc(h.refuse)) }
+
+// UncleanPath reports whether the mux would redirect the request to a cleaned path, and the path
+// is that of the secrets as it was sent or as it would be cleaned. The mux cleans the escaped
+// path, so an encoded dot or slash is not unclean.
+func UncleanPath(r *http.Request) bool {
+	sent := r.URL.EscapedPath()
+	return cleanPath(sent) != sent && (ofSecrets(r.URL.Path) || ofSecrets(cleanPath(r.URL.Path)))
+}
+
+func ofSecrets(p string) bool { return p == PathSecrets || strings.HasPrefix(p, PathSecrets+"/") }
+
+// cleanPath cleans a path as http.ServeMux does: a trailing slash stays.
+func cleanPath(p string) string {
+	c := path.Clean("/" + p)
+	if strings.HasSuffix(p, "/") && c != "/" {
+		c += "/"
+	}
+	return c
 }
 
 // fail logs a failure inside and answers with the internal error. The log line holds the
