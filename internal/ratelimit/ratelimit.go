@@ -20,22 +20,26 @@ import (
 // When it is full the one that has not been seen for the longest time is forgotten.
 const MaxAddresses = 100_000
 
-// Limiter is a token bucket per client, which the caller names by a key. A bucket holds burst tokens and is refilled
-// completely every per. It keeps at most MaxAddresses buckets in memory.
+// Limiter is a token bucket per client, which the caller names by a key. A bucket holds burst
+// tokens and is refilled completely every per. It forgets a client per after its last request and
+// keeps at most MaxAddresses buckets in memory.
 type Limiter struct {
 	limit rate.Limit
 	burst int
+	per   time.Duration
 	max   int
 	now   func() time.Time
 
 	mu      sync.Mutex
 	buckets map[string]*list.Element
 	order   *list.List // front is the most recently seen client
+	armed   bool       // a timer is waiting to call forget
 }
 
 type bucket struct {
 	key     string
 	limiter *rate.Limiter
+	seen    time.Time
 }
 
 // New returns a Limiter. A nil now means time.Now. A capacity below 1 means MaxAddresses.
@@ -49,6 +53,7 @@ func New(burst int, per time.Duration, capacity int, now func() time.Time) *Limi
 	return &Limiter{
 		limit:   rate.Every(per / time.Duration(burst)),
 		burst:   burst,
+		per:     per,
 		max:     capacity,
 		now:     now,
 		buckets: make(map[string]*list.Element),
@@ -61,20 +66,48 @@ func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	now := l.now()
 	if el, ok := l.buckets[key]; ok {
 		l.order.MoveToFront(el)
 		b, _ := el.Value.(*bucket)
-		return b.limiter.AllowN(l.now(), 1)
+		b.seen = now
+		return b.limiter.AllowN(now, 1)
 	}
-	b := &bucket{key: key, limiter: rate.NewLimiter(l.limit, l.burst)}
+	b := &bucket{key: key, limiter: rate.NewLimiter(l.limit, l.burst), seen: now}
 	l.buckets[key] = l.order.PushFront(b)
 	for l.order.Len() > l.max {
-		oldest := l.order.Back()
-		l.order.Remove(oldest)
-		old, _ := oldest.Value.(*bucket)
-		delete(l.buckets, old.key)
+		l.dropOldest()
 	}
-	return b.limiter.AllowN(l.now(), 1)
+	if !l.armed {
+		l.armed = true
+		time.AfterFunc(l.per, l.forget)
+	}
+	return b.limiter.AllowN(now, 1)
+}
+
+// dropOldest removes the client that has not been seen for the longest time.
+func (l *Limiter) dropOldest() {
+	b, _ := l.order.Remove(l.order.Back()).(*bucket)
+	delete(l.buckets, b.key)
+}
+
+// forget drops every client whose last request is at least per ago. Its bucket is full again, so
+// it says nothing a new one would not. The list is ordered by the last request, so forget stops
+// at the first client that stays, and waits until that one is due.
+func (l *Limiter) forget() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := l.now()
+	for l.order.Len() > 0 {
+		b, _ := l.order.Back().Value.(*bucket)
+		if wait := l.per - now.Sub(b.seen); wait > 0 {
+			time.AfterFunc(wait, l.forget)
+			return
+		}
+		l.dropOldest()
+	}
+	l.armed = false
 }
 
 // Len is the number of clients the limiter remembers.

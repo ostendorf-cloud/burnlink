@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ostendorf-cloud/burnlink/internal/ratelimit"
@@ -141,4 +142,31 @@ func TestResolver(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A client is forgotten per after its last request, also when no other request comes.
+func TestLimiterForgetsAnIdleClientWithoutAnotherRequest(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		l := ratelimit.New(2, time.Minute, 0, nil)
+		wantLen := func(after time.Duration, want int) {
+			t.Helper()
+			time.Sleep(after)
+			synctest.Wait()
+			if got := l.Len(); got != want {
+				t.Fatalf("Len = %d, want %d", got, want)
+			}
+		}
+		l.Allow("a")
+		l.Allow("b")
+		wantLen(30*time.Second, 2)
+		l.Allow("a") // a is due 30 seconds after b
+		wantLen(30*time.Second-time.Nanosecond, 2)
+		wantLen(time.Nanosecond, 1)
+		wantLen(30*time.Second, 0)
+		// The next client is forgotten as well.
+		l.Allow("c")
+		wantLen(time.Minute, 0)
+	})
 }
