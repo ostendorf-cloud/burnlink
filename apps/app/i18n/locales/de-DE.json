@@ -181,7 +181,7 @@
     },
     "hardening": {
       "title": "Was die Server zusätzlich tun",
-      "csp": "static-server liefert die Seite mit einer strengen Content Security Policy aus: Skripte und Stile nur per Hash, kein unsafe-inline, kein unsafe-eval und connect-src 'self'. Die Seite ruft keinen anderen Ursprung auf.",
+      "csp": "static-server liefert die Seite mit einer strengen Content Security Policy aus. Skripte und Stile laden nur von dieser Seite, und ein Skript im HTML läuft nur, wenn die Policy seinen Hash nennt. unsafe-inline und unsafe-eval sind nicht erlaubt. Die Seite verbindet sich nur mit ihrem eigenen Ursprung und, wenn der Betreiber die API auf einem anderen Ursprung betreibt, mit diesem.",
       "assets": "Jedes Skript, jeder Stil, jede Schrift und jedes Bild kommt von dieser Seite. Kein Dritter sieht einen Besuch.",
       "referrer": "Die API sendet Referrer-Policy: no-referrer und static-server sendet same-origin, sodass keine andere Seite je einen Pfad mit einer Kennung erhält.",
       "logs": "Das Laden der Seite eines Geheimnisses sendet keine Kennung, daher enthält das Protokoll von static-server keine. Danach ruft die Seite die API mit der Kennung im Pfad auf. Das Protokoll der API nennt nur das Routenmuster, nie eine Kennung oder ein Chiffrat. Ein Proxy vor der API könnte diesen Pfad protokollieren.",
