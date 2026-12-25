@@ -40,7 +40,7 @@ api:
     digest: ""
   # -- Pull policy of the API image.
   imagePullPolicy: "IfNotPresent"
-  # -- Number of API pods. The API keeps nothing in memory that a second pod needs, the secrets are in Valkey.
+  # -- Number of API pods. The secrets are in Valkey. Each pod counts the rate limit on its own, so a client gets the budget once for each pod.
   replicas: 1
   # -- Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`).
   logLevel: "info"
@@ -54,7 +54,7 @@ api:
   secretLifetimeMax: ""
   # -- Lifetime when the sender asks for none, for example `24h` (`SECRET_LIFETIME_DEFAULT`). Empty uses the default of the server.
   secretLifetimeDefault: ""
-  # -- Requests one IPv4 address or one IPv6 /64 may send at once (`RATE_LIMIT_BURST`). Empty uses the default of the server.
+  # -- Requests one IPv4 address or one IPv6 /64 may send at once to one API pod (`RATE_LIMIT_BURST`). Empty uses the default of the server.
   rateLimitBurst: ""
   # -- Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server.
   rateLimitPer: ""

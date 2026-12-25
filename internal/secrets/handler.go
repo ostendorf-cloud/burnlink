@@ -378,7 +378,7 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 }
 
 // open hands the ciphertext out and deletes it in one store operation, so of any number of
-// concurrent readers exactly one is served.
+// concurrent readers at most one is served.
 func (h *Handler) open(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ciphertext, err := h.cfg.Vault.Take(r.Context(), lookupID(id))

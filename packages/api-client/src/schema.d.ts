@@ -53,7 +53,7 @@ export interface paths {
         put?: never;
         /**
          * Hand the ciphertext out and delete it
-         * @description One atomic step. Of any number of concurrent calls exactly one gets `200`. The body of the request is ignored.
+         * @description One atomic step. Of any number of calls at most one gets `200`, as long as the store is not put back to an older state. When the reply is lost, the secret is gone and nobody may have received it. The body of the request is ignored.
          */
         post: operations["openSecret"];
         delete?: never;

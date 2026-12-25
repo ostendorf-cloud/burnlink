@@ -129,7 +129,7 @@
       },
       "sees": {
         "term": "It sees",
-        "text": "The size of the payload in blocks of 256 bytes, and the address and the browser of each request while the request runs. The log of the server holds no id and no address."
+        "text": "The size of the payload in blocks of 256 bytes, and the address and the browser of each request while the request runs. The rate limit keeps the address in memory, an IPv6 address as its /64 prefix, until some time after the last request: one minute, unless the operator changed it. The log of the server holds no id and no address."
       },
       "never": {
         "term": "It never receives",
@@ -165,7 +165,7 @@
     },
     "once": {
       "title": "One link, one read",
-      "atomic": "Revealing takes the payload and deletes it in one step of the store. If two people open the link at the same moment, exactly one gets it.",
+      "atomic": "Revealing takes the payload and deletes it in one step of the store. If two people open the link at the same moment, at most one gets it. If the answer is lost on the way, the secret is gone and nobody may have received it.",
       "check": "The page behind a link first asks the server whether the secret is still there. That check takes nothing.",
       "click": "The page opens the secret only after you press the button. A chat program or a preview service that only loads the page does not use the link up.",
       "retry": "A wrong passphrase can be tried again only while the page stays open, because the page holds the encrypted secret until then. Close or reload it and the secret is gone.",
