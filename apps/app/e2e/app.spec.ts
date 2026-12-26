@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { readdirSync, readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { pageChunk } from './page-chunk'
 
 const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
 
@@ -485,21 +485,11 @@ test('a new deployment puts no link into the session storage', async ({ page }) 
   await expectNoLinkStored(reader, link)
 })
 
-// The file of the built security page. Its name is a hash, so it is found by its content.
-function securityChunk(): string {
-  const dir = new URL('../.output/public/_nuxt/', import.meta.url)
-  const found = readdirSync(dir).filter(
-    (name) => name.endsWith('.js') && readFileSync(new URL(name, dir), 'utf8').includes('security.title'),
-  )
-  expect(found).toHaveLength(1)
-  return found[0]!
-}
-
 // Opens the link in a new tab in which the chunk of the security page does not arrive. The chunk is
 // held back from the start: a prefetch would otherwise load it before the click.
 async function openWithoutSecurityChunk(page: Page, link: string, answer: (route: Route) => unknown) {
   const reader = await page.context().newPage()
-  await reader.route(`**/_nuxt/${securityChunk()}`, answer)
+  await reader.route(`**/_nuxt/${pageChunk('security.title')}`, answer)
   await reader.goto(link)
   await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
   return reader
@@ -521,7 +511,7 @@ test('a page that fails to load puts no link into the session storage', async ({
   const reader = await openWithoutSecurityChunk(page, link, (route) =>
     missing ? route.fulfill({ status: 404 }) : route.fallback(),
   )
-  // Nuxt answers the failure with a full load of the target, which then finds its chunk.
+  // The app answers the failure with a full load of the target, which then finds its chunk.
   reader.on('request', (request) => {
     if (request.isNavigationRequest()) missing = false
   })

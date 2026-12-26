@@ -33,7 +33,9 @@ export default defineNuxtConfig({
 
   // After a new deployment the check reloads the app on the next navigation, and Nuxt writes the full
   // address into the session storage. On the page of a secret that address holds the id and the key.
-  experimental: { checkOutdatedBuildInterval: false },
+  // After a chunk that does not load, Nuxt would write the same address, so
+  // app/plugins/chunk-reload.client.ts does the reload.
+  experimental: { checkOutdatedBuildInterval: false, emitRouteChunkError: 'manual' },
 
   app: {
     head: {
@@ -49,11 +51,11 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // First visit: the path, then the stored choice, then the browser, then the default.
+    // First visit: the path, then the stored choice, then the browser, then the default. The detection
+    // only reads the cookie: useAppearance writes it, when the visitor chooses a language.
     detectBrowserLanguage: {
-      useCookie: true,
+      useCookie: false,
       cookieKey: 'burnlink_locale',
-      cookieSecure: !import.meta.dev,
       redirectOn: 'root',
       alwaysRedirect: false,
       fallbackLocale: 'en-US',

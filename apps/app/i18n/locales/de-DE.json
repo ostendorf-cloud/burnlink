@@ -26,6 +26,11 @@
     "newTab": "(öffnet in einem neuen Tab)"
   },
   "errors": {
+    "load": {
+      "title": "Diese Seite wurde nicht geladen",
+      "text": "Ein Teil der Seite fehlt. Lade die Seite neu, um es noch einmal zu versuchen. Die Adresse bleibt gleich.",
+      "reload": "Seite neu laden"
+    },
     "page": {
       "title": "Diese Seite gibt es nicht",
       "text": "Die Adresse ist nicht gültig. Prüfe, ob der Link vollständig kopiert wurde.",
@@ -171,7 +176,7 @@
       },
       "browser": {
         "term": "Dein Browser speichert",
-        "text": "Deine Sprache im Cookie burnlink_locale und deinen Farbmodus im lokalen Speicher. Besuche werden nicht gezählt, und Dritte erfahren nichts davon. Wenn du Anfrage-Links erstellst, liegen deren private Schlüssel und Tokens in seiner Datenbank (IndexedDB)."
+        "text": "Deinen Farbmodus im lokalen Speicher und, sobald du eine Sprache auswählst, diese Sprache im Cookie burnlink_locale. Besuche werden nicht gezählt, und Dritte erfahren nichts davon. Wenn du Anfrage-Links erstellst, liegen deren private Schlüssel und Tokens in seiner Datenbank (IndexedDB)."
       },
       "notify": {
         "term": "Für eine Benachrichtigung",
