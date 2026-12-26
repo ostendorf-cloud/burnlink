@@ -153,42 +153,58 @@ async function send() {
   const current = generation
   sending.value = true
   try {
-    const content: ContentInput = form.file
-      ? {
-          type: 'file',
-          name: form.file.name,
-          mime: form.file.type,
-          data: new Uint8Array(await form.file.arrayBuffer()),
-        }
-      : { type: 'text', text: form.text }
-    const sealed = await sealReply(link.publicKey, content)
+    // Nothing is sent yet: a failure here, such as a file the browser cannot read, leaves the link
+    // unused.
+    let client: Awaited<ReturnType<typeof apiClient>>
+    let sealed: Bytes
+    try {
+      const content: ContentInput = form.file
+        ? {
+            type: 'file',
+            name: form.file.name,
+            mime: form.file.type,
+            data: new Uint8Array(await form.file.arrayBuffer()),
+          }
+        : { type: 'text', text: form.text }
+      sealed = await sealReply(link.publicKey, content)
+      client = await apiClient()
+    } catch {
+      if (current === generation) formFail(messageKey('errors.code.unknown'))
+      return
+    }
     if (current !== generation) return
     if (config.value && sealed.length > config.value.maxCiphertextBytes) {
       tooLarge()
       return
     }
-    await sendReply(await apiClient(), link.id, sealed)
+    try {
+      await sendReply(client, link.id, sealed)
+    } catch (error) {
+      if (current === generation) sendFailed(error)
+      return
+    }
     if (current !== generation) return
     sent()
-  } catch (error) {
-    if (current !== generation) return
-    if (error instanceof ApiError && error.status === 404) {
-      moveFocus = true
-      target = null
-      clearForm()
-      fail(messageKey('reply.error.gone'))
-    } else if (error instanceof ApiError && error.code === 'payload_too_large') {
-      tooLarge()
-    } else if (error instanceof ApiError && error.status === 429) {
-      formFail(messageKey('reply.error.rateLimited'))
-    } else if (error instanceof ApiError && error.status < 500 && error.code !== 'unknown') {
-      formFail(`errors.code.${error.code}`)
-    } else {
-      // A network error or a failure of the server: the request may have been taken.
-      formFail(messageKey('reply.error.maybeUsed'))
-    }
   } finally {
     if (current === generation) sending.value = false
+  }
+}
+
+function sendFailed(error: unknown) {
+  if (error instanceof ApiError && error.status === 404) {
+    moveFocus = true
+    target = null
+    clearForm()
+    fail(messageKey('reply.error.gone'))
+  } else if (error instanceof ApiError && error.code === 'payload_too_large') {
+    tooLarge()
+  } else if (error instanceof ApiError && error.status === 429) {
+    formFail(messageKey('reply.error.rateLimited'))
+  } else if (error instanceof ApiError && error.status < 500 && error.code !== 'unknown') {
+    formFail(`errors.code.${error.code}`)
+  } else {
+    // A network error or a failure of the server: the request may have been taken.
+    formFail(messageKey('reply.error.maybeUsed'))
   }
 }
 

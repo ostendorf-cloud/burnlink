@@ -240,3 +240,31 @@ test('the home page shows the feature in the footer only', async ({ page }) => {
   ).toBeVisible()
   await expect(page.locator('main').getByText(/request/i)).toHaveCount(0)
 })
+
+test('a file the browser cannot read sends nothing and leaves the link unused', async ({ page, context }) => {
+  const writer = await sender(context, await requestLink(page))
+  await writer.evaluate(() => {
+    File.prototype.arrayBuffer = () => Promise.reject(new DOMException('moved', 'NotReadableError'))
+  })
+  const before = await calls(page)
+  await writer
+    .getByLabel('Or attach a file instead')
+    .setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('from a file') })
+  const button = writer.getByRole('button', { name: 'Send secret' })
+  await button.click()
+  await expect(writer.getByRole('alert')).toHaveText('The request failed. Try again.')
+  await expect(writer.getByText('may be used up')).toHaveCount(0)
+  expect((await calls(page)).reply).toBe(before.reply)
+})
+
+test('a reply that fails on the way says that the link may be used up', async ({ page, context }) => {
+  const writer = await sender(context, await requestLink(page))
+  // The aborted call logs a network error.
+  writer.removeAllListeners('console')
+  await writer.route('**/api/v1/requests/*/reply', (route) => route.abort())
+  await writer.getByLabel('Secret text').fill('kept')
+  const button = writer.getByRole('button', { name: 'Send secret' })
+  await button.click()
+  await expect(writer.getByRole('alert')).toContainText('may be used up')
+  await expect(writer.getByLabel('Secret text')).toHaveValue('kept')
+})
