@@ -233,6 +233,11 @@ func (n *Notifier) webhook(w Webhook, opened time.Time) {
 		n.count(ChannelWebhook, metrics.NotificationDropped)
 		return
 	}
+	release, ok := n.slot(ChannelWebhook)
+	if !ok {
+		return
+	}
+	defer release()
 	var random [16]byte
 	// Read never fails: the process ends when the system has no randomness.
 	_, _ = rand.Read(random[:])
@@ -247,23 +252,38 @@ func (n *Notifier) webhook(w Webhook, opened time.Time) {
 }
 
 func (n *Notifier) mail(address string, opened time.Time) {
+	if n.cfg.Mail == nil {
+		n.count(ChannelMail, metrics.NotificationDropped)
+		return
+	}
+	// The slot first, so a mail that cannot run now uses up no limit.
+	release, ok := n.slot(ChannelMail)
+	if !ok {
+		return
+	}
+	defer release()
 	// The address first, so a full one does not use up the budget of all.
-	if n.cfg.Mail == nil || !n.perAddress.Allow(strings.ToLower(address)) || !n.total.Allow("") {
+	if !n.perAddress.Allow(strings.ToLower(address)) || !n.total.Allow("") {
 		n.count(ChannelMail, metrics.NotificationDropped)
 		return
 	}
 	n.attempts(ChannelMail, func(ctx context.Context) error { return n.cfg.Mail.Send(ctx, address, opened) })
 }
 
-// attempts calls send until it succeeds, at most once more for every entry of backoff.
-func (n *Notifier) attempts(channel string, send func(context.Context) error) {
+// slot reserves one of the maxDeliveries places and counts a drop when none is free.
+func (n *Notifier) slot(channel string) (release func(), ok bool) {
 	select {
 	case n.slots <- struct{}{}:
-		defer func() { <-n.slots }()
+		return func() { <-n.slots }, true
 	default:
 		n.count(channel, metrics.NotificationDropped)
-		return
+		return nil, false
 	}
+}
+
+// attempts calls send until it succeeds, at most once more for every entry of backoff. The caller
+// holds a slot.
+func (n *Notifier) attempts(channel string, send func(context.Context) error) {
 	for attempt := 0; ; attempt++ {
 		err := send(n.ctx)
 		if err == nil {

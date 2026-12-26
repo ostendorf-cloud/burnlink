@@ -288,3 +288,39 @@ func TestOneDeliveryTooManyIsDroppedAndCloseCutsOff(t *testing.T) {
 		t.Errorf("counts = %v", w.counts)
 	}
 }
+
+func TestMailDroppedForWantOfASlotUsesNoLimit(t *testing.T) {
+	t.Parallel()
+	w, n := newWorld(t)
+	w.block, w.entered = make(chan struct{}), make(chan struct{}, 256)
+	for i := range 256 {
+		keep(t, n, fmt.Sprint(i), hook("https://hooks.example.com/x"))
+		n.Opened(fmt.Sprint(i))
+	}
+	for range 256 {
+		<-w.entered
+	}
+	w.counted = make(chan string, 512)
+	for i := range 3 {
+		if got := open(t, w, n, fmt.Sprint("busy", i), "me@example.com"); got != "dropped" {
+			t.Fatalf("mail without a slot = %s", got)
+		}
+	}
+	close(w.block)
+	for range 256 {
+		<-w.counted
+	}
+	// A slot is free only after its delivery returned, which Close waits for. So the next
+	// notification may still find none: send webhooks until one gets through.
+	for i := 0; ; i++ {
+		keep(t, n, fmt.Sprint("probe", i), hook("https://hooks.example.com/x"))
+		n.Opened(fmt.Sprint("probe", i))
+		if <-w.counted == "sent" {
+			break
+		}
+	}
+	if got := open(t, w, n, "free", "me@example.com"); got != "sent" {
+		t.Errorf("mail after the drops = %s", got)
+	}
+	n.Close(context.Background())
+}
