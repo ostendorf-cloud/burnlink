@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+### Features
+
+- **app:** take the header, footer and legal pages from ui ([#27](https://github.com/ostendorf-cloud/burnlink/pull/27))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 ### Features
