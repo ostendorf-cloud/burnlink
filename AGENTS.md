@@ -9,8 +9,8 @@ once, `apps/app` (Nuxt) is the interface.
   `packages/api-client/src/schema.d.ts` from it.
 - `cmd/server` and `internal/` are the API, with hand written handlers: the answers of the secret
   endpoints are fixed to the byte.
-- `cmd/burnlink`, `internal/cli` and `internal/client` are the command line client;
-  `.goreleaser.yaml` builds it.
+- `cmd/burnlink`, `internal/cli`, `internal/client`: the command line client, built by
+  `.goreleaser.yaml`.
 - `internal/payload` and `apps/app/app/utils/crypto.ts` are the two sides of one format. The
   constants are in `internal/payload/format.json`, the vectors in `testdata/format`. A sealed
   request reply has its own: `request-crypto.ts`, `internal/payload/request-format.json`. Read
@@ -18,18 +18,17 @@ once, `apps/app` (Nuxt) is the interface.
 - `apps/docs` builds the docs (duxt) from `docs/` (English), `docs/de/` (German) and the contract,
   below `/en-US` and `/de-DE`. Write every page in both.
 - `build/<image>/Containerfile` builds `api`, `app`, `docs`. `compose.yaml` runs them locally.
-- `scripts/` holds the Python of the checks and the release, `tests/` its tests.
+- `scripts/`: Python for checks and release. `tests/`: its tests.
 
 ## Work
 
 - `task dev` runs everything with reload, `task up` the built images, `task check` every check,
   `task fmt` formats.
-- Tools come from `mise.toml`. Run Python scripts and tests through `mise exec`.
+- Tools come from `mise.toml`. Run Python through `mise exec`.
 
 ## Rules
 
-- The skills of `ostendorf-cloud-skills` apply. A decision record in `decisions/` wins over a
-  skill in this repository.
+- The skills of `ostendorf-cloud-skills` apply. A record in `decisions/` wins over a skill here.
 - No secret, key, passphrase, id or notification target goes into a log, metric label or error.
 - Every answer under `/api/v1/secrets` and `/api/v1/requests` keeps its fixed shape: one `404`
   for everything that is not available, `no-store` and `no-referrer` on all of them.
