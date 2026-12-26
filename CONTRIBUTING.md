@@ -53,6 +53,8 @@ Each job is a required status of `main`.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region.
   `task gitignore:sync` renders the region again after a tool update. Add own lines below the
   region, with a comment that says why.
+- `check:goreleaser` checks `.goreleaser.yaml`. `check:release-build` builds the six archives of
+  the program `burnlink` and their checksums file into `dist/`, without signing.
 - `check:generate` and `check:web-generate` fail when the generated code is stale. Run
   `task generate`. It also writes `charts/burnlink/README.md` with `helm-docs`, and
   `check:chart-docs` fails when that file is stale.
@@ -82,8 +84,10 @@ Releases are cut with `release-me`. It keeps one release pull request open with 
 and the changelog. Merging that pull request tags the commit and creates the release as a draft.
 The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api`,
 `ghcr.io/<owner>/burnlink-app` and `ghcr.io/<owner>/burnlink-docs` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
-with an SBOM per platform in the image index. `latest` moves only on a stable release. When all
-three are there, the workflow makes the release public. `task release:next` shows the next version.
+with an SBOM per platform in the image index. `latest` moves only on a stable release. It also
+publishes the chart, and it attaches to the release the archives of the program `burnlink`, their
+checksums file and the signature of that file, built and signed by `goreleaser`. The release becomes
+public only when the images, the chart and these files are there. `task release:next` shows the next version.
 
 The version is the `version` of `package.json`. The workflow needs the variable
 `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write
