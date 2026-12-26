@@ -529,3 +529,22 @@ test('a page that fails to load puts no link into the session storage', async ({
   await expect(reader.getByRole('heading', { level: 1 })).toBeVisible()
   await expectNoLinkStored(reader, link)
 })
+
+test('the command line page is linked in the footer only, in both languages', async ({ page }) => {
+  await page.goto('/en-US/')
+  await expect(page.locator('a[href$="/cli"]')).toHaveCount(1)
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Command line' }).click()
+  await expect(page).toHaveURL(/\/en-US\/cli$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'burnlink on the command line' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Latest release on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/ostendorf-cloud/burnlink/releases/latest',
+  )
+
+  // The narrowest phone width: the page itself never scrolls sideways.
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+  await page.goto('/de-DE/cli')
+  await expect(page.getByRole('heading', { level: 1, name: 'burnlink auf der Kommandozeile' })).toBeVisible()
+})

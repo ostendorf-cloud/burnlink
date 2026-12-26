@@ -18,6 +18,7 @@
     "label": "Footer",
     "security": "How it works",
     "request": "Request a secret",
+    "cli": "Command line",
     "docs": "Docs",
     "imprint": "Imprint",
     "privacy": "Privacy",
@@ -256,5 +257,26 @@
       "noWebCrypto": "This browser cannot encrypt here, because WebCrypto is missing. Browsers offer it only on a page loaded over HTTPS. Open this link over HTTPS or in a current browser."
     },
     "retry": "Check the link again"
+  },
+  "cli": {
+    "title": "burnlink on the command line",
+    "lead": "The program burnlink creates and opens secret links in a terminal. It encrypts and decrypts on your computer, in the same format as this site.",
+    "install": {
+      "title": "Install",
+      "text": "Download the archive for Linux, macOS or Windows and put the program on your PATH.",
+      "link": "Latest release on GitHub"
+    },
+    "create": {
+      "title": "Create a link",
+      "text": "The program asks for the secret, or reads it from standard input or a file. It prints the link.",
+      "server": "It uses burnlink.de. For another installation add --server and its address."
+    },
+    "open": {
+      "title": "Open a link",
+      "text": "The program asks for the link and opens the secret at once. The server deletes it in the same step.",
+      "passphrase": "If the secret has a passphrase, the program asks for it afterwards. Do not end the program before that: only it still holds the secret."
+    },
+    "docs": "All commands and options in the docs",
+    "back": "Back to the start"
   }
 }
