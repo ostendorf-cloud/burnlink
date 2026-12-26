@@ -181,7 +181,7 @@ Kubernetes: `>=1.30.0-0`
 | app.operator.vatId | string | `""` | Operator: VAT ID (`STATIC_SERVER_VAR_OPERATOR_VAT_ID`). |
 | app.podSecurityContext | object | `{}` | Security context of the app pod. Used only with `hardeningEnabled: false`. |
 | app.privacyCloudflare | bool | `false` | Show the block on delivery through the proxy of Cloudflare (`STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE`). |
-| app.privacyHetznerHosting | bool | `false` | Show the block on a server rented from Hetzner Online GmbH in Germany or Finland. It wins over `app.privacySelfHosting` (`STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING`). |
+| app.privacyHetznerHosting | bool | `false` | Show the block on a rented server in the European Union. It wins over `app.privacySelfHosting` (`STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING`). |
 | app.privacyHetznerMail | bool | `false` | Add the paragraph on your own mail server on a server rented from Hetzner to the contact block (`STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL`). |
 | app.privacySelfHosting | bool | `false` | Show the block of the privacy page on hosting on your own hardware in Germany (`STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`). |
 | app.privacyUrl | string | `""` | Address of the privacy policy (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer. |
