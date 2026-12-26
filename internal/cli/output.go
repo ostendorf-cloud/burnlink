@@ -78,6 +78,12 @@ func visible(text string) (string, bool) {
 	return b.String(), changed
 }
 
+// oneLine is visible for a message of one line: a line break is shown too.
+func oneLine(message string) string {
+	shown, _ := visible(message)
+	return strings.ReplaceAll(shown, "\n", `\u000a`)
+}
+
 // The longest name of a received file, in characters as on the page and in bytes, which leaves
 // room below the usual limit of 255 for a number.
 const (

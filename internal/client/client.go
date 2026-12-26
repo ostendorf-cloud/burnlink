@@ -192,6 +192,7 @@ func refusal(status int, answer []byte) error {
 
 // withCause adds the cause of a failed connection to kind, but only a cause that is known to
 // hold nothing of the request. An answer that is not HTTP, for one, is quoted by its error.
+// The errors of a name and of a certificate repeat text of others, so they get fixed words.
 func withCause(kind, err error) error {
 	var (
 		opErr   *net.OpError
@@ -204,9 +205,9 @@ func withCause(kind, err error) error {
 	case errors.Is(err, context.Canceled):
 		return fmt.Errorf("%w: interrupted", kind)
 	case errors.As(err, &dnsErr):
-		return fmt.Errorf("%w: %s", kind, dnsErr.Error())
+		return fmt.Errorf("%w: the name of the server cannot be resolved", kind)
 	case errors.As(err, &certErr):
-		return fmt.Errorf("%w: %s", kind, certErr.Error())
+		return fmt.Errorf("%w: the certificate of the server is not valid for this address or not trusted", kind)
 	case errors.As(err, &opErr):
 		return fmt.Errorf("%w: %s", kind, opErr.Error())
 	}

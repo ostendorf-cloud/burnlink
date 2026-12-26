@@ -83,7 +83,7 @@ func Run(ctx context.Context, args []string, env Env, version, revision string) 
 		// An error of cobra itself, which may repeat what was typed.
 		e = &exitError{code: exitUsage, text: "wrong use. See \"burnlink --help\""}
 	}
-	_, _ = fmt.Fprintln(env.Stderr, "burnlink: "+e.text)
+	_, _ = fmt.Fprintln(env.Stderr, "burnlink: "+oneLine(e.text))
 	return e.code
 }
 
