@@ -29,6 +29,7 @@ import (
 
 	"github.com/ostendorf-cloud/burnlink/internal/api/gen"
 	"github.com/ostendorf-cloud/burnlink/internal/metrics"
+	"github.com/ostendorf-cloud/burnlink/internal/notify"
 	"github.com/ostendorf-cloud/burnlink/internal/payload"
 	"github.com/ostendorf-cloud/burnlink/internal/problem"
 	"github.com/ostendorf-cloud/burnlink/internal/store"
@@ -42,8 +43,10 @@ const (
 )
 
 // jsonOverhead is the room the JSON envelope around the base64 ciphertext needs on top of the
-// base64 text itself. It is sized for compact JSON as JSON.stringify writes it.
-const jsonOverhead = 1024
+// base64 text itself. It is sized for compact JSON as JSON.stringify writes it, with the largest
+// notify next to the ciphertext: a URL of 2048 bytes, doubled when every byte is escaped, a label
+// of 64 characters and a signing secret.
+const jsonOverhead = 8 << 10
 
 // bodyTimeout is how long a request has to send its body.
 const bodyTimeout = 30 * time.Second
@@ -68,6 +71,18 @@ type ClientIP interface {
 	ClientIP(r *http.Request) string
 }
 
+// Notifier tells a sender that a secret was opened. *notify.Notifier is the production
+// implementation.
+type Notifier interface {
+	Channels() (webhook, mail bool)
+	Validate(t notify.Target) error
+	Keep(ctx context.Context, id string, t notify.Target, ttl time.Duration) error
+	Forget(ctx context.Context, id string)
+	Opened(id string)
+}
+
+var _ Notifier = (*notify.Notifier)(nil)
+
 // Recorder counts the stored and the opened secrets.
 type Recorder interface {
 	SecretCreated()
@@ -76,7 +91,8 @@ type Recorder interface {
 
 var _ Recorder = (*metrics.Metrics)(nil)
 
-// Config is everything New needs. Every field except Now, Build, Logger and Metrics is required.
+// Config is everything New needs. Every field except Now, Build, Logger, Metrics and Notifier is
+// required.
 type Config struct {
 	Vault Vault
 	Inbox Inbox
@@ -102,6 +118,8 @@ type Config struct {
 	Logger *slog.Logger
 	// Metrics counts the stored and the opened secrets. Optional.
 	Metrics Recorder
+	// Notifier sends the notifications. Nil means both channels are off.
+	Notifier Notifier
 }
 
 // Handler answers the secret and the request endpoints. Build it with New.
@@ -287,8 +305,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // create keeps a ciphertext for the lifetime asked for, within the limits.
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var req gen.CreateSecretRequest
+	var wanted notifyField
 	if e := h.decodeBody(w, r, h.ciphertextEnvelope(), map[string]any{
-		"ciphertext": &req.Ciphertext, "lifetimeSeconds": &req.LifetimeSeconds,
+		"ciphertext": &req.Ciphertext, "lifetimeSeconds": &req.LifetimeSeconds, "notify": &wanted,
 	}); e != nil {
 		problem.Write(w, e)
 		return
@@ -304,12 +323,28 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	target, e := h.target(wanted)
+	if e != nil {
+		problem.Write(w, e)
+		return
+	}
+
 	id, err := NewID()
 	if err != nil {
 		h.fail(w, r, "create", err)
 		return
 	}
+	// The target first: a secret that can be opened already has it.
+	if target != nil {
+		if err := h.cfg.Notifier.Keep(r.Context(), id, *target, lifetime); err != nil {
+			h.fail(w, r, "create", err)
+			return
+		}
+	}
 	if err := h.cfg.Vault.Put(r.Context(), id, ciphertext, lifetime); err != nil {
+		if target != nil {
+			h.cfg.Notifier.Forget(r.Context(), id)
+		}
 		// ErrExists included: a collision of 128 random bits is a bug, not a condition to paper
 		// over with a retry.
 		h.fail(w, r, "create", err)
@@ -319,6 +354,51 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		h.cfg.Metrics.SecretCreated()
 	}
 	writeJSON(w, http.StatusCreated, gen.CreateSecretResponse{Id: id, ExpiresAt: h.cfg.Now().Add(lifetime).UTC()})
+}
+
+// notifyField reads the field notify of a create request, as strictly as the body around it.
+type notifyField struct {
+	given   bool
+	webhook *webhookField
+	mail    *mailField
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (f *notifyField) UnmarshalJSON(raw []byte) error {
+	f.given = true
+	return unmarshalStrict(raw, map[string]any{"webhook": &f.webhook, "mail": &f.mail})
+}
+
+type webhookField notify.Webhook
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (f *webhookField) UnmarshalJSON(raw []byte) error {
+	return unmarshalStrict(raw, map[string]any{"url": &f.URL, "secret": &f.Secret, "label": &f.Label})
+}
+
+type mailField notify.Mail
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (f *mailField) UnmarshalJSON(raw []byte) error {
+	return unmarshalStrict(raw, map[string]any{"address": &f.Address})
+}
+
+// target is the notification asked for, or nil. It answers for a channel that is off before
+// anything is stored.
+func (h *Handler) target(f notifyField) (*notify.Target, *problem.Error) {
+	if !f.given {
+		return nil, nil
+	}
+	t := notify.Target{Webhook: (*notify.Webhook)(f.webhook), Mail: (*notify.Mail)(f.mail)}
+	// Without a notifier the rules refuse every target.
+	validate := notify.Rules{}.Validate
+	if h.cfg.Notifier != nil {
+		validate = h.cfg.Notifier.Validate
+	}
+	if err := validate(t); err != nil {
+		return nil, problem.ErrValidation.With(err.Error())
+	}
+	return &t, nil
 }
 
 // ciphertextEnvelope is the largest body with a ciphertext: the base64 expansion of exactly
@@ -365,36 +445,7 @@ func (h *Handler) decodeBody(w http.ResponseWriter, r *http.Request, limit int64
 // fields would take many times that in memory.
 func decodeObject(w http.ResponseWriter, r *http.Request, limit int64, fields map[string]any) *problem.Error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	start, err := dec.Token()
-	if err != nil {
-		return decodeError(err)
-	}
-	if start != json.Delim('{') {
-		return errBody
-	}
-	for dec.More() {
-		token, err := dec.Token()
-		if err != nil {
-			return decodeError(err)
-		}
-		name, _ := token.(string)
-		target, ok := fields[name]
-		if !ok {
-			return errBody
-		}
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return decodeError(err)
-		}
-		if string(raw) == "null" {
-			return errBody
-		}
-		if err := json.Unmarshal(raw, target); err != nil {
-			return errBody
-		}
-	}
-	// The closing brace of the object.
-	if _, err := dec.Token(); err != nil {
+	if err := readFields(dec, fields); err != nil {
 		return decodeError(err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
@@ -404,6 +455,52 @@ func decodeObject(w http.ResponseWriter, r *http.Request, limit int64, fields ma
 		return problem.ErrValidation.With("the body must hold one JSON object")
 	}
 	return nil
+}
+
+// errShape is a value that is not the object the contract describes.
+var errShape = errors.New("secrets: not the object of the contract")
+
+// readFields reads the next value of dec, an object, by the rules of decodeObject. An object inside
+// it reads itself with unmarshalStrict, so the rules hold on every level.
+func readFields(dec *json.Decoder, fields map[string]any) error {
+	start, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("read the object: %w", err)
+	}
+	if start != json.Delim('{') {
+		return errShape
+	}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return fmt.Errorf("read a name: %w", err)
+		}
+		name, _ := token.(string)
+		target, ok := fields[name]
+		if !ok {
+			return errShape
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return fmt.Errorf("read a value: %w", err)
+		}
+		if string(raw) == "null" {
+			return errShape
+		}
+		if err := json.Unmarshal(raw, target); err != nil {
+			return errShape
+		}
+	}
+	// The closing brace of the object.
+	if _, err := dec.Token(); err != nil {
+		return fmt.Errorf("read the end of the object: %w", err)
+	}
+	return nil
+}
+
+// unmarshalStrict is readFields for a value that was already read.
+func unmarshalStrict(raw []byte, fields map[string]any) error {
+	return readFields(json.NewDecoder(bytes.NewReader(raw)), fields)
 }
 
 // errBody is the answer for a body that is not the object of the contract.
@@ -454,6 +551,10 @@ func (h *Handler) open(w http.ResponseWriter, r *http.Request) {
 	}
 	h.opened(metrics.OpenServed)
 	writeJSON(w, http.StatusOK, gen.OpenSecretResponse{Ciphertext: base64.StdEncoding.EncodeToString(ciphertext)})
+	// After the answer, and in the background: it never delays, changes or fails it.
+	if h.cfg.Notifier != nil {
+		h.cfg.Notifier.Opened(id)
+	}
 }
 
 func (h *Handler) opened(result string) {
@@ -464,6 +565,10 @@ func (h *Handler) opened(result string) {
 
 // config reports what the page has to enforce before it sends anything.
 func (h *Handler) config(w http.ResponseWriter, _ *http.Request) {
+	var channels gen.NotifyChannels
+	if h.cfg.Notifier != nil {
+		channels.Webhook, channels.Mail = h.cfg.Notifier.Channels()
+	}
 	writeJSON(w, http.StatusOK, gen.Config{
 		MaxCiphertextBytes: h.cfg.MaxBytes,
 		Lifetime: gen.Lifetime{
@@ -471,6 +576,7 @@ func (h *Handler) config(w http.ResponseWriter, _ *http.Request) {
 			MaxSeconds:     int64(h.cfg.LifetimeMax / time.Second),
 			DefaultSeconds: int64(h.cfg.LifetimeDefault / time.Second),
 		},
+		Notify: &channels,
 	})
 }
 

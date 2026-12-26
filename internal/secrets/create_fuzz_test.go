@@ -46,6 +46,13 @@ func FuzzCreateBody(f *testing.F) {
 		`{"ciphertext":"AAAA","lifetimeSeconds":null}`,
 		`{"Ciphertext":"AAAA"}`,
 		`{"ciphertext":"AAAA"`, `{"ciphertext":"AAAA"]`, `{"ciphertext":"AAAA",}`,
+		`{"ciphertext":"AAAA","notify":{}}`,
+		`{"ciphertext":"AAAA","notify":null}`,
+		`{"ciphertext":"AAAA","notify":{"webhook":{"url":"https://hooks.example.com/x","secret":"whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","label":"x"}}}`,
+		`{"ciphertext":"AAAA","notify":{"mail":{"address":"me@example.com"}}}`,
+		`{"ciphertext":"AAAA","notify":{"mail":{"address":"me@example.com","x":1}}}`,
+		`{"ciphertext":"AAAA","notify":{"webhook":{"URL":"https://a.example"}}}`,
+		`{"ciphertext":"AAAA","notify":{"webhook":[]}}`,
 	} {
 		f.Add([]byte(seed))
 	}
