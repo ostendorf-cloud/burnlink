@@ -121,6 +121,8 @@ def good_fetch(path: str) -> tuple[int, dict[str, str], str]:
         "/healthz": '{"status":"ok"}',
         "/en-US/": '<div id="__nuxt"></div>',
         "/de-DE/security": '<div id="__nuxt"></div>',
+        "/": "<script>location.replace(pages[target])</script>",
+        "/en-US/imprint/": '<div id="__nuxt"></div>',
     }
     return 200, dict(GOOD_HEADERS), bodies[path]
 
@@ -143,7 +145,7 @@ class AppProblemsTest(unittest.TestCase):
             return status, headers, body
 
         problems = image_run.app_problems(fetch)
-        self.assertEqual(len(problems), 3)
+        self.assertEqual(len(problems), 5)
         self.assertIn("Referrer-Policy", problems[0])
 
     def test_unsafe_code_in_the_policy_is_reported(self) -> None:
@@ -152,13 +154,13 @@ class AppProblemsTest(unittest.TestCase):
             headers["Content-Security-Policy"] += "; script-src 'self' 'unsafe-inline'"
             return status, headers, body
 
-        self.assertEqual(len(image_run.app_problems(fetch)), 3)
+        self.assertEqual(len(image_run.app_problems(fetch)), 5)
 
     def test_a_connection_error_is_reported(self) -> None:
         def fetch(path: str) -> tuple[int, dict[str, str], str]:
             raise ConnectionRefusedError("refused")
 
-        self.assertEqual(len(image_run.app_problems(fetch)), 3)
+        self.assertEqual(len(image_run.app_problems(fetch)), 5)
 
 
 def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:

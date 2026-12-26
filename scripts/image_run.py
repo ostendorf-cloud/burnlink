@@ -4,7 +4,8 @@
 Runs the Compose profile `app` in a project of its own on free ports, waits
 until the health checks of the api, app and docs images succeed inside their containers, until
 `/readyz` answers on the host, until the API gives its one 404 with `no-store`, until the app
-answers `/healthz`, `/en-US/` and `/de-DE/security` with its security headers and until the docs
+answers `/healthz`, `/en-US/`, `/de-DE/security` and `/en-US/imprint/` with the app shell, `/` with
+the start page, all with its security headers and until the docs
 answer `/healthz`, `/en-US/` and `/de-DE/` with the same headers and `/` with a page that leads to
 `/en-US` without a script. Then Chromium loads the share page and the docs in both languages
 without a policy violation, a failed request or a request to another origin. At the end it stops
@@ -80,6 +81,9 @@ def app_problems(fetch: Fetch) -> list[str]:
         ("/healthz", '"ok"'),
         ("/en-US/", "__nuxt"),
         ("/de-DE/security", "__nuxt"),
+        # An address without a language has the start page, which sends the visitor on.
+        ("/", "location.replace"),
+        ("/en-US/imprint/", "__nuxt"),
     ):
         try:
             status, headers, body = fetch(path)

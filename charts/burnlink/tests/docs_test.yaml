@@ -323,3 +323,18 @@ tests:
     template: templates/deployment-app.yaml
     asserts:
       - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")].value', value: "https://example.com/en-US/docs" }
+
+  - it: gives the docs no operator value and no privacy block
+    set:
+      docs.enabled: true
+      app.privacySelfHosting: true
+      app.operator.name: Example Operator
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: STATIC_SERVER_VAR_OPERATOR_NAME, value: Example Operator }
+        template: templates/deployment-docs.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING, value: "true" }
+        template: templates/deployment-docs.yaml

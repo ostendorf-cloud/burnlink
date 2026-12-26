@@ -165,10 +165,26 @@ Kubernetes: `>=1.30.0-0`
 | app.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-app"` | Repository of the app image. |
 | app.image.tag | string | `""` | Tag of the app image. Empty means the `appVersion` of the chart. |
 | app.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the app image. |
-| app.imprintUrl | string | `""` | Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty hides the link in the footer. |
+| app.imprintUrl | string | `""` | Address of the imprint (`STATIC_SERVER_VAR_IMPRINT_URL`): the page `/imprint` of this app, for example `https://<host>/imprint`, or a page of your own. Empty hides the link in the footer. |
 | app.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
+| app.operator.city | string | `""` | Operator: city (`STATIC_SERVER_VAR_OPERATOR_CITY`). |
+| app.operator.contentResponsible | string | `""` | Operator: person responsible for the content (`STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE`). |
+| app.operator.country | string | `""` | Operator: country, shown in the English text (`STATIC_SERVER_VAR_OPERATOR_COUNTRY`). |
+| app.operator.dataProtection | string | `""` | Operator: data protection contact (`STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION`). |
+| app.operator.email | string | `""` | Operator: email address (`STATIC_SERVER_VAR_OPERATOR_EMAIL`). |
+| app.operator.name | string | `""` | Operator: name (`STATIC_SERVER_VAR_OPERATOR_NAME`). |
+| app.operator.phone | string | `""` | Operator: phone number (`STATIC_SERVER_VAR_OPERATOR_PHONE`). |
+| app.operator.postalCode | string | `""` | Operator: postal code (`STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE`). |
+| app.operator.register | string | `""` | Operator: register entry (`STATIC_SERVER_VAR_OPERATOR_REGISTER`). |
+| app.operator.representative | string | `""` | Operator: representative (`STATIC_SERVER_VAR_OPERATOR_REPRESENTATIVE`). |
+| app.operator.street | string | `""` | Operator: street (`STATIC_SERVER_VAR_OPERATOR_STREET`). |
+| app.operator.vatId | string | `""` | Operator: VAT ID (`STATIC_SERVER_VAR_OPERATOR_VAT_ID`). |
 | app.podSecurityContext | object | `{}` | Security context of the app pod. Used only with `hardeningEnabled: false`. |
-| app.privacyUrl | string | `""` | Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer. |
+| app.privacyCloudflare | bool | `false` | Show the block on delivery through the proxy of Cloudflare (`STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE`). |
+| app.privacyHetznerHosting | bool | `false` | Show the block on a server rented from Hetzner Online GmbH in Germany or Finland. It wins over `app.privacySelfHosting` (`STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING`). |
+| app.privacyHetznerMail | bool | `false` | Add the paragraph on your own mail server on a server rented from Hetzner to the contact block (`STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL`). |
+| app.privacySelfHosting | bool | `false` | Show the block of the privacy page on hosting on your own hardware in Germany (`STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`). |
+| app.privacyUrl | string | `""` | Address of the privacy policy (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer. |
 | app.replicas | int | `1` | Number of app pods. The app is stateless. |
 | app.resources | object | `{}` | Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
 | app.securityContext | object | `{}` | Security context of the app container. Used only with `hardeningEnabled: false`. |
@@ -183,13 +199,13 @@ Kubernetes: `>=1.30.0-0`
 | docs.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-docs"` | Repository of the docs image. |
 | docs.image.tag | string | `""` | Tag of the docs image. Empty means the `appVersion` of the chart. |
 | docs.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the docs image. |
-| docs.imprintUrl | string | `""` | Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means `app.imprintUrl`. |
+| docs.imprintUrl | string | `""` | Address of the imprint (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means `app.imprintUrl`. |
 | docs.ingressAnnotations | object | `{}` | More annotations of the docs Ingress, added to `ingressAnnotations`. A key here wins. |
 | docs.ingressTls | string | `""` | Name of the TLS Secret of the docs host. Empty adds no TLS block. |
 | docs.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
 | docs.podSecurityContext | object | `{}` | Security context of the docs pod. Used only with `hardeningEnabled: false`. |
 | docs.preStopSleepSeconds | int | `5` | Seconds the pod waits in `preStop` before the server gets `SIGTERM`. The server stops accepting at once, so this gives the Service time to drop the pod from its endpoints and a rolling update does not produce 502 answers. Needs Kubernetes 1.30. |
-| docs.privacyUrl | string | `""` | Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means `app.privacyUrl`. |
+| docs.privacyUrl | string | `""` | Address of the privacy policy (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means `app.privacyUrl`. |
 | docs.replicaCount | int | `1` | Number of docs pods. The docs are stateless. |
 | docs.resources | object | `{}` | Resources of the docs container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
 | docs.securityContext | object | `{}` | Security context of the docs container. Used only with `hardeningEnabled: false`. |

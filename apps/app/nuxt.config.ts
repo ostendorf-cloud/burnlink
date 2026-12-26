@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { defaultLocale, locales } from './locales'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   ssr: false,
@@ -46,19 +48,22 @@ export default defineNuxtConfig({
 
   i18n: {
     strategy: 'prefix',
-    defaultLocale: 'en-US',
-    locales: [
-      { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
-      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
-    ],
-    // First visit: the path, then the stored choice, then the browser, then the default. The detection
-    // only reads the cookie: useAppearance writes it, when the visitor chooses a language.
-    detectBrowserLanguage: {
-      useCookie: false,
-      cookieKey: 'burnlink_locale',
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en-US',
+    defaultLocale,
+    locales: locales.map((locale) => ({ ...locale, language: locale.code, file: `${locale.code}.json` })),
+    // No cookie and no redirect by the module: the start page at an address without a language reads
+    // the stored choice and the languages of the browser.
+    detectBrowserLanguage: false,
+  },
+
+  hooks: {
+    // Every page in every language gets its file, and the addresses without a language get the start page.
+    'prerender:routes'({ routes }) {
+      const codes = locales.map((locale) => locale.code)
+      const prefixed = new RegExp(`^/(${codes.join('|')})(/|$)`)
+      const pages = [...routes].filter((route) => !prefixed.test(route) && route !== '/')
+      routes.clear()
+      for (const code of codes) for (const page of ['', ...pages]) routes.add(`/${code}${page}`)
+      for (const page of ['', '/imprint', '/privacy']) routes.add(`${page}/index.html`)
     },
   },
 })

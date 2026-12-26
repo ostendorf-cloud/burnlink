@@ -101,7 +101,34 @@ describe('loadSettings', () => {
   const answer = (body: string, type = 'application/json', status = 200) =>
     (async () => new Response(body, { status, headers: { 'Content-Type': type } })) as unknown as typeof fetch
 
-  const none = { apiUrl: '', imprintUrl: '', privacyUrl: '', docsUrl: '' }
+  const operatorFields = {
+    name: 'operator_name',
+    street: 'operator_street',
+    postalCode: 'operator_postal_code',
+    city: 'operator_city',
+    email: 'operator_email',
+    country: 'operator_country',
+    phone: 'operator_phone',
+    representative: 'operator_representative',
+    register: 'operator_register',
+    vatId: 'operator_vat_id',
+    contentResponsible: 'operator_content_responsible',
+    dataProtection: 'operator_data_protection',
+  }
+  const privacyFields = {
+    privacySelfHosting: 'privacy_self_hosting',
+    privacyHetznerHosting: 'privacy_hetzner_hosting',
+    privacyCloudflare: 'privacy_cloudflare',
+    privacyHetznerMail: 'privacy_hetzner_mail',
+  }
+  const none = {
+    apiUrl: '',
+    imprintUrl: '',
+    privacyUrl: '',
+    docsUrl: '',
+    operator: Object.fromEntries(Object.keys(operatorFields).map((key) => [key, ''])),
+    ...Object.fromEntries(Object.keys(privacyFields).map((key) => [key, ''])),
+  }
 
   it('reads the origin of the API and the legal addresses', async () => {
     const body = {
@@ -111,11 +138,32 @@ describe('loadSettings', () => {
       docs_url: 'https://docs.example/en-US',
     }
     expect(await loadSettings(answer(JSON.stringify(body)))).toEqual({
+      ...none,
       apiUrl: 'https://api.example',
       imprintUrl: 'https://legal.example/imprint',
       privacyUrl: 'https://legal.example/privacy',
       docsUrl: 'https://docs.example/en-US',
     })
+  })
+
+  it('reads the operator and the blocks of the privacy page', async () => {
+    const all = [...Object.values(operatorFields), ...Object.values(privacyFields)]
+    const body = Object.fromEntries(all.map((name) => [name, `value of ${name}`]))
+    const loaded = await loadSettings(answer(JSON.stringify(body)))
+    for (const [key, name] of Object.entries(operatorFields)) {
+      expect(loaded.operator[key as keyof typeof loaded.operator]).toBe(`value of ${name}`)
+    }
+    for (const [key, name] of Object.entries(privacyFields)) {
+      expect(loaded[key as keyof typeof loaded]).toBe(`value of ${name}`)
+    }
+  })
+
+  it('reads a value that is no string as missing', async () => {
+    const all = [...Object.values(operatorFields), ...Object.values(privacyFields)]
+    for (const value of [3, true, null, ['a'], { a: 'b' }]) {
+      const body = Object.fromEntries(all.map((name) => [name, value]))
+      expect(await loadSettings(answer(JSON.stringify(body)))).toEqual(none)
+    }
   })
 
   it('falls back to the origin of the page and no links', async () => {

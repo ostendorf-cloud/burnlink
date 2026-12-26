@@ -78,6 +78,23 @@ app:
   imprintUrl: "https://legal.example/imprint"
   privacyUrl: "https://legal.example/privacy"
   docsUrl: "https://docs.example.com/en-US"
+  privacySelfHosting: true
+  privacyHetznerHosting: true
+  privacyCloudflare: true
+  privacyHetznerMail: true
+  operator:
+    name: "Example Operator"
+    street: "Example Street 1"
+    postalCode: "12345"
+    city: "Example City"
+    email: "legal@example.com"
+    country: "Exampleland"
+    phone: "+49 000 0000000"
+    representative: "Example Representative"
+    register: "Example Register HRB 0000"
+    vatId: "DE000000000"
+    contentResponsible: "Example Editor"
+    dataProtection: "privacy@example.com"
   extraEnv:
     - name: EXAMPLE
       value: "value"

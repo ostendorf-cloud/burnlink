@@ -5,9 +5,12 @@
   "a11y": {
     "skip": "Skip to the content"
   },
+  "nav": {
+    "label": "Main navigation"
+  },
   "preferences": {
     "languageNow": "Language: {name}",
-    "colorModeNow": "Color mode: {mode}. Switch to {next}."
+    "theme": "Color mode"
   },
   "theme": {
     "system": "System",
@@ -23,7 +26,18 @@
     "imprint": "Imprint",
     "privacy": "Privacy",
     "source": "Source on GitHub",
+    "legal": "Legal",
+    "copyright": "© {year} burnlink",
     "newTab": "(opens in a new tab)"
+  },
+  "imprint": {
+    "title": "Imprint"
+  },
+  "privacy": {
+    "title": "Privacy policy"
+  },
+  "legal": {
+    "missing": "This installation has no operator details set."
   },
   "errors": {
     "load": {
@@ -176,7 +190,7 @@
       },
       "browser": {
         "term": "Your browser keeps",
-        "text": "A light or dark color mode in its local storage and a language in the cookie burnlink_locale, each only once you choose it. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
+        "text": "A light or dark color mode and a language in its local storage, each only once you choose it. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
       },
       "notify": {
         "term": "For a notification",

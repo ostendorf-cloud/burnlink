@@ -27,7 +27,7 @@ burnlink is the service behind burnlink.de. You type a secret or attach a file, 
 - **A preview does not burn the link.** The page asks the server whether the secret is still there, which takes nothing. It opens the secret only when the reader presses the button.
 - **A passphrase adds a second factor.** The recipient needs it besides the link, and the server never has it.
 - **A file works as well as a text.** The name and the type of the file are encrypted with it.
-- **No tracking.** No third party sees a visit, nothing counts a visit, and the page sets no cookie until you choose a language. That one cookie remembers your choice.
+- **No tracking.** No third party sees a visit, nothing counts a visit, and it sets no cookie.
 
 Other one time secret services make the same promise. The difference here is that the whole thing is small enough to read and to run yourself: one API of a few packages, one static page, one Valkey.
 
@@ -145,7 +145,7 @@ A sender can ask to be told when a secret is opened. Both channels are off by de
 | `SMTP_TLS` | `starttls` | `starttls`, `tls` or `none`. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | none | The login. Both read `_FILE` too. |
 
-The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page. Without it the page calls its own origin, where a proxy routes `/api` to the API. `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` are the addresses of the imprint and the privacy policy on the central legal site. Without one, the footer leaves the link out. In the chart they are `app.imprintUrl` and `app.privacyUrl`.
+The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page. Without it the page calls its own origin, where a proxy routes `/api` to the API. `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` are the addresses of the imprint and the privacy policy: the pages `/imprint` and `/privacy` of the app, or pages of your own. Without one, the footer leaves the link out. In the chart they are `app.imprintUrl` and `app.privacyUrl`. The two pages of the app show their text once the operator settings `STATIC_SERVER_VAR_OPERATOR_*` are set. Their shared legal texts are all rights reserved and describe the sites of their author, so an installation of your own links pages of its own. All settings are on the docs page [The app image](https://docs.burnlink.de/en-US/reference/app-image).
 
 ## 🤝 Contributing
 
@@ -153,4 +153,4 @@ Building, the checks and the commit rules are in [CONTRIBUTING.md](CONTRIBUTING.
 
 ## 📄 License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE), except the legal text of the privacy page below `apps/app/app/legal/`, which is content with all rights reserved, see [NOTICE](NOTICE).

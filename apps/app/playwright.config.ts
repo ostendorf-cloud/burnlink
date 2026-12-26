@@ -9,6 +9,22 @@ const apiPort = process.env.E2E_API_PORT ?? '8787'
 const appOrigin = `http://127.0.0.1:${appPort}`
 const apiOrigin = `http://127.0.0.1:${apiPort}`
 
+// A made up operator, so the legal pages show their text.
+const settings = [
+  `api_url=${apiOrigin}`,
+  'imprint_url=https://legal.example/imprint',
+  'privacy_url=https://legal.example/privacy',
+  'docs_url=https://docs.example.com',
+  'privacy_self_hosting=on',
+  'operator_name=Example Operator',
+  'operator_street=Example Street 1',
+  'operator_postal_code=12345',
+  'operator_city=Example City',
+  'operator_email=legal@example.com',
+]
+  .map((setting) => `--var "${setting}"`)
+  .join(' ')
+
 // The suite serves the static build with static-server, the server of the app image, against a
 // small mock API. `task check:web-e2e` builds first.
 export default defineConfig({
@@ -31,7 +47,7 @@ export default defineConfig({
       env: { E2E_API_PORT: apiPort, E2E_APP_ORIGIN: appOrigin },
     },
     {
-      command: `static-server serve --manifest ../../build/app/static-server.yaml --listen 127.0.0.1:${appPort} --var api_url=${apiOrigin} --var imprint_url=https://legal.example/imprint --var privacy_url=https://legal.example/privacy --var docs_url=https://docs.example.com .output/public`,
+      command: `static-server serve --manifest ../../build/app/static-server.yaml --listen 127.0.0.1:${appPort} ${settings} .output/public`,
       url: `${appOrigin}/healthz`,
       reuseExistingServer: false,
     },

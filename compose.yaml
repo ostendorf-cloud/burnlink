@@ -87,9 +87,16 @@ services:
       STATIC_SERVER_LISTEN_ADDR: ":3000"
       # The address the browser calls, so it names the published port of the API.
       STATIC_SERVER_VAR_API_URL: http://localhost:${API_PORT:-8080}
-      # The addresses of the imprint and the privacy policy. Empty hides the link in the footer.
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      # The addresses of the imprint and the privacy policy, by default the pages of the app. Set a
+      # variable to another address to link it.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-http://localhost:${APP_PORT:-3000}/imprint/}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-http://localhost:${APP_PORT:-3000}/privacy/}
+      # A made up operator, so the imprint and the privacy page show their text.
+      STATIC_SERVER_VAR_OPERATOR_NAME: Example Operator
+      STATIC_SERVER_VAR_OPERATOR_STREET: Example Street 1
+      STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE: "12345"
+      STATIC_SERVER_VAR_OPERATOR_CITY: Example City
+      STATIC_SERVER_VAR_OPERATOR_EMAIL: legal@example.com
       # The address of the docs. Empty hides the link in the footer.
       STATIC_SERVER_VAR_DOCS_URL: ${DOCS_URL:-http://localhost:${DOCS_PORT:-3100}/en-US}
       STATIC_SERVER_LOG_LEVEL: info
@@ -116,9 +123,10 @@ services:
       STATIC_SERVER_LISTEN_ADDR: ":3000"
       # The public address of the site. The default of the image is the address of production.
       STATIC_SERVER_PUBLIC_URL: http://localhost:${DOCS_PORT:-3100}
-      # The addresses of the imprint and the privacy policy. Empty hides the link in the footer.
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      # The addresses of the imprint and the privacy policy, by default the pages of the app. Set a
+      # variable to another address to link it.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-http://localhost:${APP_PORT:-3000}/imprint/}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-http://localhost:${APP_PORT:-3000}/privacy/}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:

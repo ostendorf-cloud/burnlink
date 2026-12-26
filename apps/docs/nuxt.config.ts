@@ -46,7 +46,8 @@ export default defineNuxtConfig({
     strategy: 'prefix',
     defaultLocale: 'en-US',
     baseUrl: siteUrl,
-    detectBrowserLanguage: { fallbackLocale: 'en-US' },
+    // Without the cookie of the module: the site sets no cookie.
+    detectBrowserLanguage: { useCookie: false, fallbackLocale: 'en-US' },
   },
 
   // Icons come from the bundle of the site, never from the Iconify API. The layer names the
