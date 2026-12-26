@@ -24,6 +24,7 @@ import (
 	"github.com/ostendorf-cloud/burnlink/internal/api/gen"
 	"github.com/ostendorf-cloud/burnlink/internal/httpserver"
 	"github.com/ostendorf-cloud/burnlink/internal/metrics"
+	"github.com/ostendorf-cloud/burnlink/internal/notify"
 	"github.com/ostendorf-cloud/burnlink/internal/ratelimit"
 	"github.com/ostendorf-cloud/burnlink/internal/secrets"
 	"github.com/ostendorf-cloud/burnlink/internal/store"
@@ -102,12 +103,17 @@ type env struct {
 	log     *bytes.Buffer
 	metrics *metrics.Metrics
 	vault   *store.Secrets
+	// notifier is nil when both channels are off.
+	notifier *notify.Notifier
 }
 
 type options struct {
 	burst   int
 	proxies []netip.Prefix
 	origins []string
+	// notify builds the notifier over the store of the env. Nil means both channels are off.
+	notify   func(*countingStore, *metrics.Metrics, *slog.Logger) *notify.Notifier
+	logLevel slog.Level
 }
 
 func newEnv(t *testing.T, opts options) *env {
@@ -122,8 +128,8 @@ func newEnv(t *testing.T, opts options) *env {
 	vault := store.NewSecrets(cs)
 	m := metrics.New()
 	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, nil))
-	h, err := secrets.New(secrets.Config{
+	logger := slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, &slog.HandlerOptions{Level: opts.logLevel}))
+	cfg := secrets.Config{
 		Vault:           vault,
 		Inbox:           store.NewRequests(cs, c.Now),
 		MaxBytes:        maxBytes,
@@ -137,7 +143,13 @@ func newEnv(t *testing.T, opts options) *env {
 		Build:           gen.Version{Version: "1.2.3", Commit: "abc", GoVersion: "go1.27.5"},
 		Logger:          logger,
 		Metrics:         m,
-	})
+	}
+	var notifier *notify.Notifier
+	if opts.notify != nil {
+		notifier = opts.notify(cs, m, logger)
+		cfg.Notifier = notifier
+	}
+	h, err := secrets.New(cfg)
 	if err != nil {
 		t.Fatalf("secrets.New: %v", err)
 	}
@@ -145,7 +157,7 @@ func newEnv(t *testing.T, opts options) *env {
 	if err != nil {
 		t.Fatalf("httpserver.New: %v", err)
 	}
-	return &env{handler: handler, store: cs, clock: c, log: logs, metrics: m, vault: vault}
+	return &env{handler: handler, store: cs, clock: c, log: logs, metrics: m, vault: vault, notifier: notifier}
 }
 
 type syncWriter struct {
@@ -927,8 +939,13 @@ func TestConfigAndVersion(t *testing.T) {
 		t.Fatalf("config = %d %s %v", res.Status, res.Body, err)
 	}
 	want := gen.Config{MaxCiphertextBytes: maxBytes, Lifetime: gen.Lifetime{MinSeconds: 60, MaxSeconds: 604800, DefaultSeconds: 86400}}
+	// The server always sends the channels, both off without a notifier.
+	if cfg.Notify == nil || *cfg.Notify != (gen.NotifyChannels{}) {
+		t.Errorf("notify = %+v, want both off", cfg.Notify)
+	}
+	cfg.Notify = nil
 	if cfg != want {
-		t.Errorf("config = %+v, want %+v", cfg, want)
+		t.Errorf("config mismatch:\n%s", res.Body)
 	}
 	res = e.do("GET", "/api/v1/version", "", nil)
 	var v gen.Version

@@ -25,6 +25,10 @@ networkPolicyValkeyTo:
   - namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: valkey
+networkPolicySmtpTo:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: mail
 serviceMonitorEnabled: true
 serviceMonitorInterval: "15s"
 serviceMonitorLabels:
@@ -35,7 +39,17 @@ valkey:
   username: "burnlink"
   existingSecret: "burnlink-valkey"
   existingSecretKey: "password"
+smtp:
+  address: "smtp.mail.svc:587"
+  from: "burnlink <noreply@example.com>"
+  tls: "starttls"
+  username: "burnlink"
+  existingSecret: "burnlink-smtp"
+  existingSecretKey: "password"
 api:
+  notifyWebhookEnabled: true
+  notifyWebhookAllowPrivate: true
+  notifyMailEnabled: true
   image:
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   replicas: 2

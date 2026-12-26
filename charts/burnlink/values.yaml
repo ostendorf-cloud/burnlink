@@ -30,6 +30,20 @@ valkey:
   # -- Key of the password in that Secret.
   existingSecretKey: "password"
 
+smtp:
+  # -- Address of the mail server as `host:port` (`SMTP_ADDR`). Required with `api.notifyMailEnabled`.
+  address: ""
+  # -- Sender of the mails, one address with or without a name (`SMTP_FROM`). Required with `api.notifyMailEnabled`.
+  from: ""
+  # -- How the connection is protected: `starttls`, `tls` or `none` (`SMTP_TLS`).
+  tls: "starttls"
+  # -- User of the mail server (`SMTP_USERNAME`). Empty means no login.
+  username: ""
+  # -- Name of an existing Secret that holds the password of the mail server. The API reads it from a file (`SMTP_PASSWORD_FILE`). Set it together with `smtp.username`.
+  existingSecret: ""
+  # -- Key of the password in that Secret.
+  existingSecretKey: "password"
+
 api:
   image:
     # -- Repository of the API image.
@@ -58,6 +72,12 @@ api:
   rateLimitBurst: ""
   # -- Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server.
   rateLimitPer: ""
+  # -- Let a sender ask for a webhook when a secret is opened (`NOTIFY_WEBHOOK_ENABLED`). Name it in your privacy policy first.
+  notifyWebhookEnabled: false
+  # -- Let a webhook go to the private networks, RFC 1918 and `fc00::/7` (`NOTIFY_WEBHOOK_ALLOW_PRIVATE`). Loopback, link-local and the metadata addresses stay refused.
+  notifyWebhookAllowPrivate: false
+  # -- Let a sender ask for a mail when a secret is opened (`NOTIFY_MAIL_ENABLED`). It needs `smtp.address` and `smtp.from`. Name it in your privacy policy first.
+  notifyMailEnabled: false
   # -- More environment variables of the API, in the form of a container `env` list. An entry may use `valueFrom`.
   extraEnv: []
   # -- Resources of the API container. Empty by default. Example: `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
@@ -166,7 +186,7 @@ httpRouteEnabled: false
 # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. Required when `httpRouteEnabled` is on.
 httpRouteParentRefs: []
 
-# -- Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, the app and the docs only DNS.
+# -- Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, and the targets of the notifications that are on. The app and the docs only DNS.
 networkPolicyEnabled: false
 # -- Peers that may reach the HTTP ports (8080 and 3000), in the form of `NetworkPolicy` `from` entries. Empty allows every source.
 networkPolicyIngressFrom: []
@@ -174,6 +194,8 @@ networkPolicyIngressFrom: []
 networkPolicyMetricsFrom: []
 # -- Peers the API may reach on the port of `valkey.address`, in the form of `NetworkPolicy` `to` entries, for example `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: valkey}}}]`. Required while `networkPolicyEnabled` is on.
 networkPolicyValkeyTo: []
+# -- Peers the API may reach on the port of `smtp.address`, in the form of `NetworkPolicy` `to` entries. Required while `networkPolicyEnabled` and `api.notifyMailEnabled` are on.
+networkPolicySmtpTo: []
 
 # -- Create a ServiceMonitor for the API, one for the app and one for the docs. It needs the CRD of the Prometheus Operator.
 serviceMonitorEnabled: false

@@ -51,6 +51,25 @@ func TestBothResultsExistFromTheStart(t *testing.T) {
 	}
 }
 
+func TestNotificationSeries(t *testing.T) {
+	t.Parallel()
+
+	m := metrics.New()
+	out := scrape(t, m)
+	for _, channel := range []string{"webhook", "mail"} {
+		for _, result := range []string{"sent", "failed", "dropped"} {
+			want := `burnlink_notifications_total{channel="` + channel + `",result="` + result + `"} 0`
+			if !strings.Contains(out, want) {
+				t.Errorf("the metrics lack %q from the start", want)
+			}
+		}
+	}
+	m.Notification("mail", metrics.NotificationSent)
+	if want := `burnlink_notifications_total{channel="mail",result="sent"} 1`; !strings.Contains(scrape(t, m), want) {
+		t.Errorf("the metrics lack %q", want)
+	}
+}
+
 func TestObserveKeepsTheMethodLabelBounded(t *testing.T) {
 	t.Parallel()
 

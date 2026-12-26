@@ -398,3 +398,45 @@ func TestNewRequiresAnAddress(t *testing.T) {
 		t.Error("New() error = nil, want an error for an empty address")
 	}
 }
+
+func TestRealServerTargets(t *testing.T) {
+	t.Parallel()
+	c, s, _ := realServer(t)
+	ctx := t.Context()
+	targets := store.NewTargets(c)
+	id := uniqueID(t)
+
+	if err := targets.Put(ctx, id, []byte("target"), time.Minute); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	// The prefixes notify: and secret: never collide.
+	if err := s.Put(ctx, id, []byte("secret"), time.Minute); err != nil {
+		t.Fatalf("Put() of the secret error = %v", err)
+	}
+	var winners atomic.Int64
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			value, ok, err := targets.Take(ctx, id)
+			if err != nil {
+				t.Errorf("Take() error = %v", err)
+			}
+			if ok && string(value) == "target" {
+				winners.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if winners.Load() != 1 {
+		t.Errorf("%d readers took the target, want 1", winners.Load())
+	}
+
+	short := uniqueID(t)
+	if err := targets.Put(ctx, short, []byte("target"), 50*time.Millisecond); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if _, ok, err := targets.Take(ctx, short); err != nil || ok {
+		t.Errorf("Take() after the lifetime = %v, %v", ok, err)
+	}
+}

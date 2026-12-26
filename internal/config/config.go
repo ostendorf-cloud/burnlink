@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ostendorf-cloud/burnlink/internal/notify/mail"
 )
 
 // Prefix is the prefix of every environment variable of the server. It is empty:
@@ -87,6 +89,34 @@ type Config struct {
 	Secrets Secrets
 	// RateLimit is the per client address budget of the secret endpoints.
 	RateLimit RateLimit
+	// Notify is what a sender may ask to be told by.
+	Notify Notify
+}
+
+// Notify switches the channels of the notifications. Both are off by default.
+type Notify struct {
+	// Webhook is from NOTIFY_WEBHOOK_ENABLED.
+	Webhook bool
+	// AllowPrivate lets a webhook go to the private networks, from NOTIFY_WEBHOOK_ALLOW_PRIVATE.
+	AllowPrivate bool
+	// Mail is from NOTIFY_MAIL_ENABLED.
+	Mail bool
+	// SMTP is the mail server. Mail needs its address and sender.
+	SMTP SMTP
+}
+
+// SMTP is how to reach the mail server.
+type SMTP struct {
+	// Addr is host:port, from SMTP_ADDR.
+	Addr string
+	// From is one address, with or without a name, from SMTP_FROM.
+	From string
+	// Security is from SMTP_TLS: starttls, tls or none.
+	Security mail.Security
+	// Username and Password are from SMTP_USERNAME and SMTP_PASSWORD or their _FILE twins. Both
+	// are set or neither.
+	Username Secret
+	Password Secret
 }
 
 // Store is how to reach Valkey.
@@ -156,6 +186,7 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.Store = loadStore(&r)
 	cfg.Secrets = loadSecrets(&r)
 	cfg.RateLimit = loadRateLimit(&r)
+	cfg.Notify = loadNotify(&r)
 
 	if err := errors.Join(r.errs...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
@@ -179,7 +210,7 @@ func loadStore(r *reader) Store {
 		Addr:     r.value("STORE_ADDR", ""),
 		Username: Secret(r.secret("STORE_USERNAME")),
 		Password: Secret(r.secret("STORE_PASSWORD")),
-		TLS:      r.boolean("STORE_TLS", false),
+		TLS:      r.boolean("STORE_TLS"),
 	}
 	if s.Addr == "" {
 		r.fail("STORE_ADDR", errors.New("is required"))
@@ -233,6 +264,48 @@ func loadRateLimit(r *reader) RateLimit {
 	}
 }
 
+func loadNotify(r *reader) Notify {
+	n := Notify{
+		Webhook:      r.boolean("NOTIFY_WEBHOOK_ENABLED"),
+		AllowPrivate: r.boolean("NOTIFY_WEBHOOK_ALLOW_PRIVATE"),
+		Mail:         r.boolean("NOTIFY_MAIL_ENABLED"),
+		SMTP: SMTP{
+			Addr:     r.value("SMTP_ADDR", ""),
+			From:     r.value("SMTP_FROM", ""),
+			Security: mail.Security(r.value("SMTP_TLS", string(mail.StartTLS))),
+			Username: Secret(r.secret("SMTP_USERNAME")),
+			Password: Secret(r.secret("SMTP_PASSWORD")),
+		},
+	}
+	s := n.SMTP
+	if s.Addr == "" && n.Mail {
+		r.fail("SMTP_ADDR", errors.New("is required with NOTIFY_MAIL_ENABLED"))
+	}
+	// The value is not echoed: a pasted URL can carry a password.
+	if host, port, err := net.SplitHostPort(s.Addr); s.Addr != "" && (err != nil || host == "" || !validPort(port)) {
+		r.fail("SMTP_ADDR", errors.New("must be host:port with a port between 1 and 65535"))
+	}
+	if s.From == "" && n.Mail {
+		r.fail("SMTP_FROM", errors.New("is required with NOTIFY_MAIL_ENABLED"))
+	}
+	if _, err := mail.ParseFrom(s.From); s.From != "" && err != nil {
+		r.fail("SMTP_FROM", err)
+	}
+	switch s.Security {
+	case mail.StartTLS, mail.ImplicitTLS:
+	case mail.Plain:
+		if s.Username != "" || s.Password != "" {
+			r.fail("SMTP_TLS", errors.New("none sends no login: unset SMTP_USERNAME and SMTP_PASSWORD"))
+		}
+	default:
+		r.fail("SMTP_TLS", errors.New("must be starttls, tls or none"))
+	}
+	if (s.Username == "") != (s.Password == "") {
+		r.fail("SMTP_USERNAME", errors.New("and SMTP_PASSWORD are set together or not at all"))
+	}
+	return n
+}
+
 type reader struct {
 	lookup Lookup
 	errs   []error
@@ -280,15 +353,16 @@ func (r *reader) secret(name string) string {
 	return ""
 }
 
-func (r *reader) boolean(name string, fallback bool) bool {
+// boolean reads a switch. It is off unless set.
+func (r *reader) boolean(name string) bool {
 	v := r.value(name, "")
 	if v == "" {
-		return fallback
+		return false
 	}
 	b, err := strconv.ParseBool(v)
 	if err != nil {
 		r.fail(name, errors.New("must be true or false"))
-		return fallback
+		return false
 	}
 	return b
 }

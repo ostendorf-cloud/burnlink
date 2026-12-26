@@ -93,6 +93,7 @@ The page encrypts in the browser with WebCrypto: a 32 byte link key goes through
 | The id and the expiry | The link key and the passphrase |
 | The browser of a request while it runs, and the address until `RATE_LIMIT_PER` after the last request | The name and the type of a file |
 | For a request link: the id, a hash of the token of the owner, the expiry and the sealed reply | The private key of a request link |
+| For a notification: the URL, label and signing secret of the webhook or the mail address, readable until the secret is opened or expires | |
 
 What the server guarantees:
 
@@ -121,7 +122,7 @@ The API reads its settings from the environment. Only `STORE_ADDR` is required. 
 | `METRICS_ADDR` | `:9090` | Where `/healthz`, `/readyz` and `/metrics` listen. It must differ from `ADDR`. Keep it off the public network. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON. |
 | `STORE_ADDR` | none | `host:port` of Valkey or Redis. Required. |
-| `STORE_USERNAME` | none | The ACL user of the store. Reads `STORE_USERNAME_FILE` too. It needs `SET`, `GETDEL`, `EXISTS` and `PING` on the keys `secret:*`. |
+| `STORE_USERNAME` | none | The ACL user of the store. Reads `STORE_USERNAME_FILE` too. It needs `SET`, `GETDEL`, `EXISTS` and `PING` on the keys `secret:*`, and on `notify:*` when a notification channel is on. |
 | `STORE_PASSWORD` | none | The password of the store. Reads `STORE_PASSWORD_FILE` too. |
 | `STORE_TLS` | `false` | Connect to the store over TLS. |
 | `TRUSTED_PROXIES` | none | Addresses or networks of the proxies in front of the API, such as `10.0.0.0/8`. The rate limit reads `X-Forwarded-For` only from them. Without it the limit counts the address of the connection. |
@@ -132,6 +133,17 @@ The API reads its settings from the environment. Only `STORE_ADDR` is required. 
 | `SECRET_LIFETIME_DEFAULT` | `24h` | The lifetime when the request names none. |
 | `RATE_LIMIT_BURST` | `10` | Requests of one IPv4 address or one IPv6 /64 that go through at once, counted by each API process on its own. |
 | `RATE_LIMIT_PER` | `1m` | The time in which the whole burst is refilled. With the defaults that is one request every 6 seconds. |
+
+A sender can ask to be told when a secret is opened. Both channels are off by default, see [the guide](docs/02.guides/6.get-notified.md).
+
+| Setting | Default | Description |
+|---|---|---|
+| `NOTIFY_WEBHOOK_ENABLED` | `false` | Let a sender ask for a webhook. |
+| `NOTIFY_WEBHOOK_ALLOW_PRIVATE` | `false` | Let a webhook go to the private networks. |
+| `NOTIFY_MAIL_ENABLED` | `false` | Let a sender ask for a mail. It needs `SMTP_ADDR` and `SMTP_FROM`. |
+| `SMTP_ADDR`, `SMTP_FROM` | none | `host:port` of the mail server and the sender of the mails. |
+| `SMTP_TLS` | `starttls` | `starttls`, `tls` or `none`. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | none | The login. Both read `_FILE` too. |
 
 The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page. Without it the page calls its own origin, where a proxy routes `/api` to the API. `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` are the addresses of the imprint and the privacy policy on the central legal site. Without one, the footer leaves the link out. In the chart they are `app.imprintUrl` and `app.privacyUrl`.
 

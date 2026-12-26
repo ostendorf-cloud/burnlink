@@ -75,7 +75,39 @@
       "passphrase": "Wer den Link bekommt, braucht auch die Passphrase. Schicke sie auf einem anderen Weg.",
       "label": "Link zum Geheimnis",
       "copy": "Link kopieren",
-      "copied": "Kopiert"
+      "copied": "Kopiert",
+      "notifyWebhook": "Wenn das Geheimnis geöffnet wird, wirst du per Webhook benachrichtigt.",
+      "notifyMail": "Wenn das Geheimnis geöffnet wird, wirst du per E-Mail benachrichtigt."
+    },
+    "notify": {
+      "advanced": "Erweitert",
+      "channel": {
+        "label": "Benachrichtige mich, wenn der Link geöffnet wird",
+        "none": "Nicht benachrichtigen",
+        "webhook": "Per Webhook",
+        "mail": "Per E-Mail"
+      },
+      "url": {
+        "label": "Webhook-URL",
+        "hint": "Eine https-URL auf Port 443. Der Server ruft sie auf, sobald das Geheimnis geöffnet wurde. Er speichert sie lesbar, bis das Geheimnis geöffnet wurde oder abläuft.",
+        "invalid": "Gib eine https-URL ohne Benutzernamen, ohne #-Teil und auf Port 443 ein."
+      },
+      "secret": {
+        "label": "Signaturschlüssel (optional)",
+        "hint": "Im Format von Standard Webhooks: whsec_ und danach 24 bis 64 Bytes in Base64. Wenn das Feld leer bleibt, ist der Webhook nicht signiert. Der Server speichert den Schlüssel lesbar, bis das Geheimnis geöffnet wurde oder abläuft.",
+        "invalid": "Gib 24 bis 64 Bytes in Base64 ein, mit oder ohne whsec_, oder lass das Feld leer."
+      },
+      "name": {
+        "label": "Bezeichnung (optional)",
+        "hint": "Wird mit dem Webhook gesendet, höchstens 64 Zeichen. Der Server speichert sie lesbar, trage also nichts Geheimes ein.",
+        "invalid": "Verwende höchstens 64 Zeichen."
+      },
+      "address": {
+        "label": "E-Mail-Adresse",
+        "hint": "Sobald das Geheimnis geöffnet wurde, schickt der Server eine E-Mail mit festem Text an diese Adresse. Er speichert die Adresse lesbar, bis das Geheimnis geöffnet wurde oder abläuft.",
+        "invalid": "Gib eine einzelne E-Mail-Adresse ein, ohne Namen und ohne spitze Klammern."
+      },
+      "refused": "Der Server hat die Benachrichtigung nicht angenommen. Prüfe die URL oder die E-Mail-Adresse."
     }
   },
   "reveal": {
@@ -140,6 +172,10 @@
       "browser": {
         "term": "Dein Browser speichert",
         "text": "Deine Sprache im Cookie burnlink_locale und deinen Farbmodus im lokalen Speicher. Besuche werden nicht gezählt, und Dritte erfahren nichts davon. Wenn du Anfrage-Links erstellst, liegen deren private Schlüssel und Tokens in seiner Datenbank (IndexedDB)."
+      },
+      "notify": {
+        "term": "Für eine Benachrichtigung",
+        "text": "Nur wenn beim Erstellen eine Benachrichtigung gewählt wird: die Webhook-URL mit Signaturschlüssel und Bezeichnung oder die E-Mail-Adresse. Der Server speichert diese Daten lesbar und getrennt vom Geheimnis. Er löscht sie, wenn das Geheimnis geöffnet wird, spätestens wenn es abläuft. Eine E-Mail-Adresse bleibt außerdem bis zu einer Stunde in seinem Arbeitsspeicher, um die Zahl der E-Mails zu begrenzen."
       }
     },
     "link": {

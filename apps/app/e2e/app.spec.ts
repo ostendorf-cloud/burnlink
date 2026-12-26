@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { readdirSync, readFileSync } from 'node:fs'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
@@ -547,4 +548,91 @@ test('the command line page is linked in the footer only, in both languages', as
 
   await page.goto('/de-DE/cli')
   await expect(page.getByRole('heading', { level: 1, name: 'burnlink auf der Kommandozeile' })).toBeVisible()
+})
+
+// The config of a server with these channels. Without them it is the config of an older server.
+async function offer(page: Page, notify?: { webhook: boolean; mail: boolean }) {
+  await page.route('**/api/v1/config', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as object
+    await route.fulfill({ response, json: notify ? { ...body, notify } : body })
+  })
+}
+
+test('no channel on the server means no advanced area', async ({ page }) => {
+  for (const notify of [undefined, { webhook: false, mail: false }]) {
+    await page.unrouteAll()
+    await offer(page, notify)
+    await page.goto('/en-US/')
+    // The lifetime shows once the config arrived.
+    await expect(page.getByLabel('Expires after')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Advanced' })).toHaveCount(0)
+  }
+})
+
+function sentBodies(page: Page): Record<string, unknown>[] {
+  const bodies: Record<string, unknown>[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/v1/secrets')) {
+      bodies.push(request.postDataJSON() as Record<string, unknown>)
+    }
+  })
+  return bodies
+}
+
+test('the advanced area is closed and offers only what is on', async ({ page }) => {
+  await offer(page, { webhook: false, mail: true })
+  const bodies = sentBodies(page)
+  await page.goto('/en-US/')
+  const advanced = page.getByRole('button', { name: 'Advanced' })
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByLabel('Notify me when the link is opened')).toHaveCount(0)
+
+  // A secret created without opening the area asks for nothing.
+  await page.getByLabel('Secret text').fill('quietly')
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByLabel('Secret link')).toBeVisible()
+  expect(bodies[0]).not.toHaveProperty('notify')
+
+  await advanced.click()
+  const channel = page.getByLabel('Notify me when the link is opened')
+  await expect(channel.locator('option')).toHaveText(['Do not notify', 'By mail'])
+  await channel.selectOption('mail')
+  await page.getByLabel('Mail address').fill('me@example.com')
+  await page.getByLabel('Secret text').fill('tell me')
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByText('You asked to be notified by mail')).toBeVisible()
+  expect(bodies[1]!.notify).toEqual({ mail: { address: 'me@example.com' } })
+  // The values are cleared with the rest of the form.
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false')
+  await advanced.click()
+  await expect(channel).toHaveValue('')
+})
+
+test('a wrong webhook URL shows its message in an open area', async ({ page }) => {
+  await offer(page, { webhook: true, mail: true })
+  const bodies = sentBodies(page)
+  await page.goto('/en-US/')
+  const advanced = page.getByRole('button', { name: 'Advanced' })
+  await advanced.click()
+  await page.getByLabel('Notify me when the link is opened').selectOption('webhook')
+  await page.getByLabel('Webhook URL').fill('http://hooks.example.com/x')
+  await page.getByLabel('Label (optional)').fill('Database password')
+  await advanced.click()
+
+  await page.getByLabel('Secret text').fill('tell the hook')
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByText('Enter an https URL')).toBeVisible()
+  await expect(page.getByLabel('Webhook URL')).toBeFocused()
+  expect(bodies).toHaveLength(0)
+
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations).toEqual([])
+
+  await page.getByLabel('Webhook URL').fill('https://hooks.example.com/x')
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByText('You asked to be notified by webhook')).toBeVisible()
+  expect(bodies[0]!.notify).toEqual({
+    webhook: { url: 'https://hooks.example.com/x', label: 'Database password' },
+  })
 })

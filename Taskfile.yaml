@@ -9,6 +9,7 @@ vars:
   REVISION:
     sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
   VALKEY_PORT: '{{.VALKEY_PORT | default "6379"}}'
+  MAILPIT_SMTP_PORT: '{{.MAILPIT_SMTP_PORT | default "1025"}}'
 
 env:
   VERSION: "{{.VERSION}}"
@@ -369,14 +370,14 @@ tasks:
       - "{{.COMPOSE}} --profile app build docs"
 
   dev:
-    desc: Valkey through Compose, the API on the host with reload, the web app with reload and the documentation site with reload
+    desc: Valkey and Mailpit through Compose, the API on the host with reload, the web app with reload and the documentation site with reload
     deps:
       - dev:api
       - dev:docs
       - dev:web
 
   dev:api:
-    desc: Valkey through Compose, the API on the host with reload
+    desc: Valkey and Mailpit through Compose, the API on the host with reload
     env:
       ADDR: 127.0.0.1:8080
       METRICS_ADDR: 127.0.0.1:9090
@@ -384,8 +385,13 @@ tasks:
       STORE_ADDR: "127.0.0.1:{{.VALKEY_PORT}}"
       # The dev server of the web app forwards /api, so the page and the API share one origin.
       ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      NOTIFY_WEBHOOK_ENABLED: "true"
+      NOTIFY_MAIL_ENABLED: "true"
+      SMTP_ADDR: "127.0.0.1:{{.MAILPIT_SMTP_PORT}}"
+      SMTP_FROM: burnlink <burnlink@example.com>
+      SMTP_TLS: none
     cmds:
-      - "{{.COMPOSE}} up --detach --wait valkey"
+      - "{{.COMPOSE}} up --detach --wait valkey mailpit"
       - air
 
   dev:web:

@@ -41,9 +41,12 @@ paths:
       description: |
         The ciphertext is the payload the browser built, as standard base64 with padding. Its
         decoded size counts against the limit of `GET /api/v1/config`.
+
+        With `notify` the server tells the sender once when the secret is opened, by a webhook or
+        by a mail. Only a channel that `GET /api/v1/config` reports as on is accepted.
       requestBody:
         required: true
-        description: The ciphertext and an optional lifetime.
+        description: The ciphertext, an optional lifetime and an optional notification.
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreateSecretRequest" }
@@ -297,6 +300,53 @@ components:
           format: int64
           description: Within the bounds of the config. The default applies without it.
           example: 3600
+        notify: { $ref: "#/components/schemas/Notify" }
+    Notify:
+      type: object
+      additionalProperties: false
+      description: Exactly one of `webhook` and `mail`.
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        webhook: { $ref: "#/components/schemas/NotifyWebhook" }
+        mail: { $ref: "#/components/schemas/NotifyMail" }
+    NotifyWebhook:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          description: "`https`, printable ASCII, no user info, no fragment, no port or 443."
+          example: https://hooks.example.com/x
+        secret:
+          type: string
+          description: The signing secret, standard base64 of 24 to 64 bytes with an optional `whsec_` prefix. Without it the webhook is unsigned.
+          example: whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Sent with the webhook. No control characters.
+          example: Database password
+    NotifyMail:
+      type: object
+      additionalProperties: false
+      required: [address]
+      properties:
+        address:
+          type: string
+          maxLength: 254
+          description: One bare ASCII address, without a display name.
+          example: me@example.com
+    NotifyChannels:
+      type: object
+      required: [webhook, mail]
+      description: The notification channels the operator switched on.
+      properties:
+        webhook: { type: boolean, example: false }
+        mail: { type: boolean, example: false }
     CreateSecretResponse:
       type: object
       required: [id, expiresAt]
@@ -371,6 +421,7 @@ components:
           description: The largest ciphertext the server accepts, decoded.
           example: 1048576
         lifetime: { $ref: "#/components/schemas/Lifetime" }
+        notify: { $ref: "#/components/schemas/NotifyChannels" }
     Lifetime:
       type: object
       required: [minSeconds, maxSeconds, defaultSeconds]

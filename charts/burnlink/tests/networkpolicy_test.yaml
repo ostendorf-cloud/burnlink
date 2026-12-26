@@ -93,3 +93,59 @@ tests:
     asserts:
       - lengthEqual: { path: spec.egress, count: 1 }
       - equal: { path: 'spec.egress[0].ports', value: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] }
+
+  - it: opens port 443 to the public addresses for webhooks
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+      api.notifyWebhookEnabled: true
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+      - equal:
+          path: 'spec.egress[2]'
+          value:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+                  except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16]
+              - ipBlock:
+                  cidr: "::/0"
+                  except: ["fc00::/7", "::1/128", "fe80::/10"]
+            ports: [{ port: 443, protocol: TCP }]
+
+  - it: drops only the private ranges from the exceptions when they are allowed
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+      api.notifyWebhookEnabled: true
+      api.notifyWebhookAllowPrivate: true
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - equal: { path: 'spec.egress[2].to[0].ipBlock.except', value: [100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16] }
+      - equal: { path: 'spec.egress[2].to[1].ipBlock.except', value: ["::1/128", "fe80::/10"] }
+
+  - it: opens the port of the mail server to its peers
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+      networkPolicySmtpTo: [{ ipBlock: { cidr: 10.2.0.0/16 } }]
+      api.notifyMailEnabled: true
+      smtp.address: mail.example.svc:2525
+      smtp.from: noreply@example.com
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+      - equal: { path: 'spec.egress[2]', value: { to: [{ ipBlock: { cidr: 10.2.0.0/16 } }], ports: [{ port: 2525, protocol: TCP }] } }
+
+  - it: fails without the peers of the mail server
+    set:
+      networkPolicyEnabled: true
+      networkPolicyValkeyTo: [{ ipBlock: { cidr: 10.1.0.0/16 } }]
+      api.notifyMailEnabled: true
+      smtp.address: mail.example.svc:587
+      smtp.from: noreply@example.com
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "set networkPolicySmtpTo: the API needs egress to the mail server while the NetworkPolicy is on"

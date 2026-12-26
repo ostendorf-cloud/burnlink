@@ -151,3 +151,60 @@ tests:
       valkey.address: valkey
     asserts:
       - failedTemplate: {}
+
+  - it: sets no notification setting and no mail volume by default
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="NOTIFY_WEBHOOK_ENABLED")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="NOTIFY_MAIL_ENABLED")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_ADDR")]' }
+      - notExists: { path: spec.template.spec.volumes }
+
+  - it: switches the webhook on, without private networks
+    set:
+      api.notifyWebhookEnabled: true
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="NOTIFY_WEBHOOK_ENABLED")].value', value: "true" }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="NOTIFY_WEBHOOK_ALLOW_PRIVATE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="NOTIFY_MAIL_ENABLED")]' }
+
+  - it: allows the private networks when asked
+    set:
+      api.notifyWebhookEnabled: true
+      api.notifyWebhookAllowPrivate: true
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="NOTIFY_WEBHOOK_ALLOW_PRIVATE")].value', value: "true" }
+
+  - it: switches the mail on and reads the password from a file
+    set:
+      api.notifyMailEnabled: true
+      smtp.address: mail.example.svc:587
+      smtp.from: noreply@example.com
+      smtp.username: burnlink
+      smtp.existingSecret: burnlink-smtp
+      smtp.existingSecretKey: pw
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_ADDR")].value', value: "mail.example.svc:587" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_FROM")].value', value: noreply@example.com }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_TLS")].value', value: starttls }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_USERNAME")].value', value: burnlink }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_PASSWORD_FILE")].value', value: /run/secrets/smtp/password }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="SMTP_PASSWORD")]' }
+      - equal: { path: 'spec.template.spec.volumes[0].secret.secretName', value: burnlink-smtp }
+      - equal: { path: 'spec.template.spec.volumes[0].secret.items[0]', value: { key: pw, path: password } }
+      - equal: { path: 'spec.template.spec.containers[0].volumeMounts[0]', value: { name: smtp-password, mountPath: /run/secrets/smtp, readOnly: true } }
+
+  - it: fails when the mail is on without a server
+    set:
+      api.notifyMailEnabled: true
+      smtp.from: noreply@example.com
+    asserts:
+      - failedTemplate:
+          errorMessage: "set smtp.address to the host:port of the mail server"
+
+  - it: fails when the mail is on without a sender
+    set:
+      api.notifyMailEnabled: true
+      smtp.address: mail.example.svc:587
+    asserts:
+      - failedTemplate:
+          errorMessage: "set smtp.from to the sender of the mails"

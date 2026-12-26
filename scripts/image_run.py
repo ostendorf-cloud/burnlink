@@ -218,6 +218,8 @@ def real_steps(compose: str) -> Steps:
         "APP_PORT": str(app_port),
         "DOCS_PORT": str(docs_port),
         "VALKEY_PORT": str(free_port()),
+        "MAILPIT_SMTP_PORT": str(free_port()),
+        "MAILPIT_HTTP_PORT": str(free_port()),
     }
     ready_url = f"http://127.0.0.1:{metrics_port}/readyz"
 

@@ -18,6 +18,9 @@ import (
 	"github.com/ostendorf-cloud/burnlink/internal/config"
 	"github.com/ostendorf-cloud/burnlink/internal/httpserver"
 	"github.com/ostendorf-cloud/burnlink/internal/metrics"
+	"github.com/ostendorf-cloud/burnlink/internal/notify"
+	"github.com/ostendorf-cloud/burnlink/internal/notify/mail"
+	"github.com/ostendorf-cloud/burnlink/internal/notify/webhook"
 	"github.com/ostendorf-cloud/burnlink/internal/ratelimit"
 	"github.com/ostendorf-cloud/burnlink/internal/secrets"
 	"github.com/ostendorf-cloud/burnlink/internal/store"
@@ -29,6 +32,10 @@ var (
 	version  = "dev"
 	revision = "unknown"
 )
+
+// notifyShutdown is how long running deliveries get after the servers stopped. With
+// httpserver.ShutdownTimeout it fits the 30 s Kubernetes gives a pod.
+const notifyShutdown = 4 * time.Second
 
 const usage = "usage: server <serve|healthcheck|version|--version>"
 
@@ -116,7 +123,11 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config) error {
 	vault := store.NewSecrets(backend)
 
 	m := metrics.New()
-	handler, err := secrets.New(secrets.Config{
+	notifier, err := newNotifier(cfg.Notify, store.NewTargets(backend), logger, m)
+	if err != nil {
+		return fmt.Errorf("build the notifications: %w", err)
+	}
+	options := secrets.Config{
 		Vault:           vault,
 		Inbox:           store.NewRequests(backend, nil),
 		MaxBytes:        cfg.Secrets.MaxBytes,
@@ -130,7 +141,19 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config) error {
 		Build:           gen.Version{Version: version, Commit: revision, GoVersion: runtime.Version()},
 		Logger:          logger,
 		Metrics:         m,
-	})
+	}
+	// Assigned only when set: a nil *notify.Notifier in the interface would not be nil.
+	if notifier != nil {
+		options.Notifier = notifier
+		// Deferred after the store client, so it runs before the client is closed. The servers
+		// have stopped by then.
+		defer func() {
+			closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyShutdown)
+			defer cancel()
+			notifier.Close(closeCtx)
+		}()
+	}
+	handler, err := secrets.New(options)
 	if err != nil {
 		return fmt.Errorf("build the secret endpoints: %w", err)
 	}
@@ -157,4 +180,33 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("run servers: %w", err)
 	}
 	return nil
+}
+
+// newNotifier builds the notifier of the channels that are on. It returns nil when both are off.
+func newNotifier(cfg config.Notify, targets notify.Store, logger *slog.Logger, m *metrics.Metrics) (*notify.Notifier, error) {
+	if !cfg.Webhook && !cfg.Mail {
+		return nil, nil
+	}
+	options := notify.Config{Store: targets, AllowPrivate: cfg.AllowPrivate, Logger: logger, Metrics: m}
+	if cfg.Webhook {
+		options.Webhook = webhook.NewClient(cfg.AllowPrivate)
+	}
+	if cfg.Mail {
+		client, err := mail.NewClient(mail.Config{
+			Addr:     cfg.SMTP.Addr,
+			From:     cfg.SMTP.From,
+			Security: cfg.SMTP.Security,
+			Username: cfg.SMTP.Username.Reveal(),
+			Password: cfg.SMTP.Password.Reveal(),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("build the mail client: %w", err)
+		}
+		options.Mail = client
+	}
+	n, err := notify.New(options)
+	if err != nil {
+		return nil, fmt.Errorf("build the notifier: %w", err)
+	}
+	return n, nil
 }

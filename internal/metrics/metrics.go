@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package metrics holds the Prometheus metrics of the server: the HTTP metrics by route pattern
-// and the counters of the secrets. No label ever holds an id, a path or an address.
+// and the counters of the secrets and the notifications. No label ever holds an id, a path or an address.
 package metrics
 
 import (
@@ -23,6 +23,16 @@ const (
 	OpenUnavailable = "unavailable"
 )
 
+// The values of the label result of burnlink_notifications_total.
+const (
+	// NotificationSent is a notification the receiver or the mail server took.
+	NotificationSent = "sent"
+	// NotificationFailed is one given up after its attempts.
+	NotificationFailed = "failed"
+	// NotificationDropped is one never tried: over a limit, or its channel is off.
+	NotificationDropped = "dropped"
+)
+
 // Unmatched is the route label of a request no route matched.
 const Unmatched = "unmatched"
 
@@ -33,6 +43,7 @@ type Metrics struct {
 	duration *prometheus.HistogramVec
 	created  prometheus.Counter
 	opened   *prometheus.CounterVec
+	notified *prometheus.CounterVec
 }
 
 // New creates the registry with the metrics and the Go and process collectors.
@@ -56,15 +67,24 @@ func New() *Metrics {
 			Name: "burnlink_secrets_opened_total",
 			Help: "Open requests by result: served or unavailable.",
 		}, []string{"result"}),
+		notified: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "burnlink_notifications_total",
+			Help: "Notifications of opened secrets by channel and result: sent, failed or dropped.",
+		}, []string{"channel", "result"}),
 	}
 	m.registry.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.requests, m.duration, m.created, m.opened,
+		m.requests, m.duration, m.created, m.opened, m.notified,
 	)
 	// Both results exist from the start, so a rate has a series to start from.
 	m.opened.WithLabelValues(OpenServed)
 	m.opened.WithLabelValues(OpenUnavailable)
+	for _, channel := range []string{"webhook", "mail"} {
+		for _, result := range []string{NotificationSent, NotificationFailed, NotificationDropped} {
+			m.notified.WithLabelValues(channel, result)
+		}
+	}
 	return m
 }
 
@@ -85,6 +105,11 @@ func (m *Metrics) SecretOpened(result string) {
 		result = OpenUnavailable
 	}
 	m.opened.WithLabelValues(result).Inc()
+}
+
+// Notification counts a notification. channel is webhook or mail, result one of the values above.
+func (m *Metrics) Notification(channel, result string) {
+	m.notified.WithLabelValues(channel, result).Inc()
 }
 
 // knownMethods keep the label bounded: a client can send any word as a method.

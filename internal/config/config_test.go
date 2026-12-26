@@ -3,6 +3,7 @@
 package config_test
 
 import (
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/ostendorf-cloud/burnlink/internal/config"
+	"github.com/ostendorf-cloud/burnlink/internal/notify/mail"
 )
 
 func lookup(env map[string]string) config.Lookup {
@@ -51,6 +53,7 @@ func TestLoadDefaults(t *testing.T) {
 			LifetimeDefault: 24 * time.Hour,
 		},
 		RateLimit: config.RateLimit{Burst: 10, Per: time.Minute},
+		Notify:    config.Notify{SMTP: config.SMTP{Security: mail.StartTLS}},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -99,6 +102,38 @@ func TestLoadOverrides(t *testing.T) {
 	}
 }
 
+func TestLoadNotify(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(file, []byte("smtp-password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := config.Load(lookup(withStore(map[string]string{
+		"NOTIFY_WEBHOOK_ENABLED":       "true",
+		"NOTIFY_WEBHOOK_ALLOW_PRIVATE": "true",
+		"NOTIFY_MAIL_ENABLED":          "true",
+		"SMTP_ADDR":                    "mail.example.com:465",
+		"SMTP_FROM":                    "burnlink <noreply@example.com>",
+		"SMTP_TLS":                     "tls",
+		"SMTP_USERNAME":                "burnlink",
+		"SMTP_PASSWORD_FILE":           file,
+	})))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := config.Notify{Webhook: true, AllowPrivate: true, Mail: true, SMTP: config.SMTP{
+		Addr: "mail.example.com:465", From: "burnlink <noreply@example.com>", Security: mail.ImplicitTLS,
+		Username: "burnlink", Password: "smtp-password",
+	}}
+	if got.Notify != want {
+		t.Errorf("Notify = %+v, want %+v", got.Notify, want)
+	}
+	if strings.Contains(fmt.Sprintf("%+v %#v", got, got), "smtp-password") {
+		t.Error("the password shows itself")
+	}
+}
+
 func TestLoadRejections(t *testing.T) {
 	t.Parallel()
 
@@ -129,6 +164,16 @@ func TestLoadRejections(t *testing.T) {
 		{"max with a fraction of a second", map[string]string{"SECRET_LIFETIME_MAX": "90m500ms"}, "whole number of seconds"},
 		{"burst zero", map[string]string{"RATE_LIMIT_BURST": "0"}, "RATE_LIMIT_BURST"},
 		{"per zero", map[string]string{"RATE_LIMIT_PER": "0s"}, "RATE_LIMIT_PER"},
+		{"webhook switch", map[string]string{"NOTIFY_WEBHOOK_ENABLED": "yes please"}, "NOTIFY_WEBHOOK_ENABLED"},
+		{"private switch", map[string]string{"NOTIFY_WEBHOOK_ALLOW_PRIVATE": "2"}, "NOTIFY_WEBHOOK_ALLOW_PRIVATE"},
+		{"mail without a server", map[string]string{"NOTIFY_MAIL_ENABLED": "true", "SMTP_FROM": "a@example.com"}, "SMTP_ADDR: is required"},
+		{"mail without a sender", map[string]string{"NOTIFY_MAIL_ENABLED": "true", "SMTP_ADDR": "mail:587"}, "SMTP_FROM: is required"},
+		{"server without port", map[string]string{"SMTP_ADDR": "mail"}, "SMTP_ADDR: must be host:port"},
+		{"two senders", map[string]string{"SMTP_FROM": "a@example.com, b@example.com"}, "SMTP_FROM"},
+		{"tls mode", map[string]string{"SMTP_TLS": "ssl"}, "SMTP_TLS: must be"},
+		{"user without password", map[string]string{"SMTP_USERNAME": "u"}, "set together"},
+		{"password without user", map[string]string{"SMTP_PASSWORD": "p"}, "set together"},
+		{"login without tls", map[string]string{"SMTP_TLS": "none", "SMTP_USERNAME": "u", "SMTP_PASSWORD": "p"}, "SMTP_TLS: none sends no login"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
