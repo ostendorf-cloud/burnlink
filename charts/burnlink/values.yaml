@@ -111,7 +111,7 @@ app:
   privacyUrl: ""
   # -- Show the block of the privacy page on hosting on your own hardware in Germany (`STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`).
   privacySelfHosting: false
-  # -- Show the block on a server rented from Hetzner Online GmbH in Germany or Finland. It wins over `app.privacySelfHosting` (`STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING`).
+  # -- Show the block on a rented server in the European Union. It wins over `app.privacySelfHosting` (`STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING`).
   privacyHetznerHosting: false
   # -- Show the block on delivery through the proxy of Cloudflare (`STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE`).
   privacyCloudflare: false
