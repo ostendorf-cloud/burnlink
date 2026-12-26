@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.3.1](https://github.com/ostendorf-cloud/burnlink/compare/v0.3.0...v0.3.1) (2026-12-26)
+
+### Bug Fixes
+
+- **app:** omit the provider name from the hosting section ([#29](https://github.com/ostendorf-cloud/burnlink/pull/29))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.2.0...v0.3.0) (2026-12-26)
 
 ### Features
