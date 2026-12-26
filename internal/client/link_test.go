@@ -34,6 +34,9 @@ func TestParseLink(t *testing.T) {
 		"localhost":    {"http://localhost:3000/en-US/s#" + id + "." + encodedKey, "http://localhost:3000"},
 		"loopback":     {"http://127.0.0.1:8080/en-US/s#" + id + "." + encodedKey, "http://127.0.0.1:8080"},
 		"loopback v6":  {"http://[::1]:8080/en-US/s#" + id + "." + encodedKey, "http://[::1]:8080"},
+		// The address bar of a served page holds this form, after the redirect of /<locale>/s.
+		"slash":              {"https://burnlink.de/en-US/s/#" + id + "." + encodedKey, "https://burnlink.de"},
+		"slash below a path": {"https://example.com/app/de-DE/s/#" + id + "." + encodedKey, "https://example.com"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -58,6 +61,7 @@ func TestParseLinkRefuses(t *testing.T) {
 		"http elsewhere":    "http://burnlink.de/en-US/s#" + id + "." + encodedKey,
 		"http private":      "http://10.0.0.1/en-US/s#" + id + "." + encodedKey,
 		"other path":        "https://burnlink.de/en-US/#" + id + "." + encodedKey,
+		"two slashes":       "https://burnlink.de/en-US/s//#" + id + "." + encodedKey,
 		"no locale":         "https://burnlink.de/s#" + id + "." + encodedKey,
 		"user":              "https://a@burnlink.de/en-US/s#" + id + "." + encodedKey,
 		"query":             "https://burnlink.de/en-US/s?x=1#" + id + "." + encodedKey,

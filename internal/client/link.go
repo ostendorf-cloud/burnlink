@@ -27,8 +27,8 @@ var (
 	ErrAddress = errors.New("not an address like https://burnlink.example. Only https is used, and http for localhost")
 )
 
-// The path of the page behind a link: /<locale>/s, with an optional path before it.
-var secretPath = regexp.MustCompile(`/[a-z]{2}-[A-Z]{2}/s$`)
+// The path of the page behind a link: /<locale>/s or /<locale>/s/, with an optional path before it.
+var secretPath = regexp.MustCompile(`/[a-z]{2}-[A-Z]{2}/s/?$`)
 
 // Link is the parsed link of a secret.
 type Link struct {
@@ -38,8 +38,9 @@ type Link struct {
 	Key    []byte
 }
 
-// ParseLink reads <base>/<locale>/s#<id>.<key> by the rules of the web app
-// (apps/app/app/utils/secret-link.ts).
+// ParseLink reads <base>/<locale>/s#<id>.<key> as it is shared, and <base>/<locale>/s/#<id>.<key>
+// as the address bar holds it after the server has redirected to the page. The fragment follows the
+// rules of the web app (apps/app/app/utils/secret-link.ts).
 func ParseLink(s string) (Link, error) {
 	base, fragment, found := strings.Cut(strings.TrimSpace(s), "#")
 	if !found {
