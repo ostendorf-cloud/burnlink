@@ -2,13 +2,15 @@
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
-# signs and publishes the images and then the chart. Only when all of them are there does it make
-# the release public. Nobody runs a release by hand.
+# signs and publishes the images and then the chart, and attaches the signed archives of the
+# command line program to the release. Only when all of them are there does it make the release
+# public. Nobody runs a release by hand. After a failure, "Re-run failed jobs" finishes the draft.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
 # release. A repeat completes what is missing: an image or a chart that is in the registry is only
-# signed if it has no signature. A version in the registry is never overwritten.
+# signed if it has no signature. A version in the registry is never overwritten. The files of a
+# draft release are built and attached again, a public release is not touched.
 #
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
@@ -211,20 +213,75 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The release becomes public only when both images and the chart are there.
-  publish:
-    needs: [release, images, chart]
+  # The archives of the command line program, built, signed and attached to the draft. The
+  # checkout is the commit of the run: the script builds the tag in a worktree of its own.
+  assets:
+    needs: [release, preflight, release-exists]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
-      needs.images.result == 'success' &&
-      needs.chart.result == 'success'
+      needs.preflight.result == 'success' &&
+      (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
-      contents: write
+      id-token: write
+      attestations: write
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
     steps:
+      - name: Mint an app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task go goreleaser cosign gh
+      - id: assets
+        run: task release:assets
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ATTEST_DIR: ${{ runner.temp }}/release-assets
+      # A failed attestation does not stop the release.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: steps.assets.outputs.attest == 'true'
+        continue-on-error: true
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-assets/*.tar.gz
+            ${{ runner.temp }}/release-assets/*.zip
+            ${{ runner.temp }}/release-assets/*_checksums.txt
+
+  # The release becomes public only when both images, the chart and the archives are there.
+  publish:
+    needs: [release, images, chart, assets]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.images.result == 'success' &&
+      needs.chart.result == 'success' &&
+      needs.assets.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Mint an app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
@@ -234,4 +291,4 @@ jobs:
           install_args: python task gh
       - run: task release:publish
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}

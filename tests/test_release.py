@@ -2,6 +2,7 @@
 """Tests of the release steps, with every command replaced."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -34,7 +36,11 @@ class Recorder:
         self.fail = fail or {}
 
     def __call__(
-        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        cwd: Path | None = None,
     ) -> str:
         command = list(command)
         line = " ".join(command)
@@ -503,10 +509,129 @@ class RevisionTest(unittest.TestCase):
             release.git_revision(Recorder({"git rev-parse": "abc1234\n"}))
 
 
+ARCHIVE_NAMES = [
+    "burnlink_darwin_amd64.tar.gz",
+    "burnlink_darwin_arm64.tar.gz",
+    "burnlink_linux_amd64.tar.gz",
+    "burnlink_linux_arm64.tar.gz",
+    "burnlink_windows_amd64.zip",
+    "burnlink_windows_arm64.zip",
+]
+CHECKSUMS = "burnlink_1.0.0_checksums.txt"
+ASSETS = [*ARCHIVE_NAMES, CHECKSUMS, f"{CHECKSUMS}.sigstore.json"]
+
+
+class Builder(Recorder):
+    """A runner whose goreleaser writes the files into dist/ of its directory."""
+
+    def __init__(
+        self,
+        state: str = "true\n",
+        files: Sequence[str] = ASSETS,
+        fail: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__({"gh release view": state}, fail)
+        self.files = files
+        self.directories: list[Path] = []
+
+    def __call__(
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        cwd: Path | None = None,
+    ) -> str:
+        output = super().__call__(command, env, stdin, cwd)
+        if command[0] == "goreleaser":
+            assert cwd is not None
+            self.directories.append(cwd)
+            (cwd / "dist").mkdir(parents=True)
+            for name in self.files:
+                (cwd / "dist" / name).write_text(name)
+        return output
+
+
+class ReleaseAssetsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.attest = Path(tmp.name) / "attest"
+
+    def tree(self, run: Recorder) -> str:
+        add = next(c for c in run.commands if c[:3] == ["git", "worktree", "add"])
+        self.assertEqual(add[-1], "refs/tags/v1.0.0")
+        return add[-2]
+
+    def test_builds_in_a_worktree_of_the_tag_and_attaches_eight_files(self) -> None:
+        run = Builder()
+        self.assertTrue(release.release_assets(run, "v1.0.0", self.attest))
+        tree = self.tree(run)
+        build = run.lines().index("goreleaser release --clean --skip=announce,validate,publish")
+        self.assertEqual(run.envs[build], {"GORELEASER_CURRENT_TAG": "v1.0.0"})
+        self.assertEqual(run.directories, [Path(tree)])
+        upload = next(c for c in run.commands if c[:3] == ["gh", "release", "upload"])
+        self.assertEqual(upload[3], "v1.0.0")
+        self.assertEqual(upload[-1], "--clobber")
+        self.assertEqual(upload[4:-1], [str(Path(tree) / "dist" / name) for name in ASSETS])
+        self.assertEqual(run.lines()[-1], f"git worktree remove --force {tree}")
+        self.assertEqual(
+            sorted(p.name for p in self.attest.iterdir()), sorted([*ARCHIVE_NAMES, CHECKSUMS])
+        )
+
+    def test_every_missing_file_stops_before_the_upload(self) -> None:
+        for missing in ASSETS:
+            run = Builder(files=[name for name in ASSETS if name != missing])
+            with self.subTest(missing=missing):
+                with self.assertRaisesRegex(ValueError, missing.replace(".", r"\.")):
+                    release.release_assets(run, "v1.0.0", self.attest)
+                self.assertFalse(any(c[:3] == ["gh", "release", "upload"] for c in run.commands))
+                self.assertEqual(run.commands[-1][:3], ["git", "worktree", "remove"])
+
+    def test_a_public_release_is_left_alone(self) -> None:
+        run = Builder(state="false\n")
+        self.assertFalse(release.release_assets(run, "v1.0.0", self.attest))
+        self.assertEqual(run.lines(), ["gh release view v1.0.0 --json isDraft --jq .isDraft"])
+        self.assertFalse(self.attest.exists())
+
+    def test_an_unreadable_state_fails(self) -> None:
+        for state in ("", "null\n", "HTTP 500\n"):
+            run = Builder(state=state)
+            with self.subTest(state=state), self.assertRaises(ValueError):
+                release.release_assets(run, "v1.0.0", self.attest)
+            self.assertEqual(len(run.commands), 1)
+        run = Builder(fail={"gh release view": "release not found"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.release_assets(run, "v1.0.0", self.attest)
+
+    def test_the_worktree_is_removed_after_a_failed_build(self) -> None:
+        run = Builder(fail={"goreleaser": "boom"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.release_assets(run, "v1.0.0", self.attest)
+        self.assertEqual(run.lines()[-1], f"git worktree remove --force {self.tree(run)}")
+
+    def test_the_step_refuses_to_run_outside_the_workflow(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(release.main(["release.py", "assets"]), 1)
+
+    def test_the_workflow_hears_whether_there_is_something_to_attest(self) -> None:
+        output = self.attest.parent / "output"
+        env = {
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_WORKFLOW": "release",
+            "RELEASE_TAG": "v1.0.0",
+            "ATTEST_DIR": str(self.attest),
+            "GITHUB_OUTPUT": str(output),
+        }
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(release, "subprocess_runner", Builder(state="false\n")),
+        ):
+            self.assertEqual(release.main(["release.py", "assets"]), 0)
+        self.assertEqual(output.read_text(), "attest=false\n")
+
+
 class MainTest(unittest.TestCase):
     def test_publishing_outside_the_workflow_fails_with_one(self) -> None:
-        import os
-
         keep = {k: os.environ.pop(k, None) for k in ("GITHUB_ACTIONS", "GITHUB_WORKFLOW")}
         try:
             self.assertEqual(release.main(["release.py", "--publish", "image", "api"]), 1)

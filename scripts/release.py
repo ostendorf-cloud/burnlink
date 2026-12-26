@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The publish steps of a release: the images and the chart.
+"""The publish steps of a release: the images, the chart and the archives of the program.
 
 The release workflow calls these steps through the tasks `release:verify`, `release:image`,
-`release:chart` and `release:publish`. Without `--publish` a step builds what it can without
-pushing or signing anything. With `--publish` it refuses to run outside the workflow `release` of
-GitHub Actions.
+`release:chart`, `release:assets` and `release:publish`. Without `--publish` a step builds what it
+can without pushing or signing anything. With `--publish` it refuses to run outside the workflow
+`release` of GitHub Actions.
 
 The tag comes from RELEASE_TAG, for example `v1.2.3`. The registry owner comes from REPO_OWNER
 and is written in lower case. The revision is the full commit hash of the checkout.
 
-A step completes what is missing and never overwrites: an image or a chart that is already in the
-registry is only signed if it has no signature.
+A step completes what is missing: an image or a chart that is already in the registry is never
+overwritten, only signed if it has no signature. The files of a draft release are replaced, a
+public release is not touched.
+
+The step `assets` builds, archives and signs with goreleaser in a git worktree of the tag and
+attaches the files to the draft release. It has no form without publishing, so it always refuses
+to run outside the workflow. It copies the archives and the checksums file to ATTEST_DIR and
+tells the workflow through GITHUB_OUTPUT whether there is something to attest.
 
 Usage:
     python scripts/release.py verify
     python scripts/release.py verify-release
     python scripts/release.py [--publish] image api|app|docs
     python scripts/release.py [--publish] chart
+    python scripts/release.py assets
     python scripts/release.py publish
 """
 
@@ -26,6 +33,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,7 +77,14 @@ NO_SIGNATURE = re.compile(r"no signatures found|no matching signatures", re.I)
 # so a chart that arrived is never pushed again.
 CHART_PUSH_ATTEMPTS = 3
 CHART_PUSH_WAIT_SECONDS = 15
-Runner = Callable[[Sequence[str], Mapping[str, str] | None, str | None], str]
+# A runner takes the command, extra variables and standard input, and as cwd= the directory.
+Runner = Callable[..., str]
+# The archives of the command line program, as .goreleaser.yaml names them.
+ARCHIVES = tuple(
+    f"burnlink_{system}_{arch}.{'zip' if system == 'windows' else 'tar.gz'}"
+    for system in ("darwin", "linux", "windows")
+    for arch in ("amd64", "arm64")
+)
 
 
 class Missing(Exception):
@@ -280,7 +295,10 @@ def release_image(
 
 
 def subprocess_runner(
-    command: Sequence[str], env: Mapping[str, str] | None = None, stdin: str | None = None
+    command: Sequence[str],
+    env: Mapping[str, str] | None = None,
+    stdin: str | None = None,
+    cwd: Path | None = None,
 ) -> str:
     """Runs a command, lets its output through and returns it. A failure keeps the output."""
     merged = {**os.environ, **(env or {})}
@@ -288,6 +306,7 @@ def subprocess_runner(
         list(command),
         check=False,
         env=merged,
+        cwd=cwd,
         input=stdin,
         text=True,
         stdout=subprocess.PIPE,
@@ -297,6 +316,60 @@ def subprocess_runner(
     if result.returncode != 0:
         raise subprocess.CalledProcessError(result.returncode, list(command), output=result.stdout)
     return result.stdout
+
+
+def is_draft(run: Runner, tag: str) -> bool:
+    """Whether the release of the tag is still a draft."""
+    command = ["gh", "release", "view", tag, "--json", "isDraft", "--jq", ".isDraft"]
+    state = run(command, None, None).strip()
+    if state not in ("true", "false"):
+        raise ValueError(f"cannot tell whether the release {tag} is a draft")
+    return state == "true"
+
+
+def release_assets(run: Runner, tag: str, attest_dir: Path) -> bool:
+    """Builds the archives of the tag and attaches them to its draft release.
+
+    Returns False for a release that is public already: nothing is built, so a repeat for a tag
+    from before the program works too.
+    """
+    version = version_from_tag(tag)
+    if not is_draft(run, tag):
+        print(f"release: {tag} is public already, its files are left alone")
+        return False
+    checksums = f"burnlink_{version}_checksums.txt"
+    names = [*ARCHIVES, checksums, f"{checksums}.sigstore.json"]
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "tag"
+        run(["git", "worktree", "add", "--detach", str(tree), f"refs/tags/{tag}"], None, None)
+        try:
+            run(
+                ["goreleaser", "release", "--clean", "--skip=announce,validate,publish"],
+                {"GORELEASER_CURRENT_TAG": tag},
+                None,
+                cwd=tree,
+            )
+            dist = tree / "dist"
+            missing = [name for name in names if not (dist / name).is_file()]
+            if missing:
+                raise ValueError(f"goreleaser did not build {', '.join(missing)}")
+            files = [str(dist / name) for name in names]
+            run(["gh", "release", "upload", tag, *files, "--clobber"], None, None)
+            attest_dir.mkdir(parents=True, exist_ok=True)
+            for name in [*ARCHIVES, checksums]:
+                shutil.copy2(dist / name, attest_dir / name)
+        finally:
+            run(["git", "worktree", "remove", "--force", str(tree)], None, None)
+    return True
+
+
+def write_output(env: Mapping[str, str], name: str, value: str) -> None:
+    """Sets an output of the step of the workflow."""
+    path = env.get("GITHUB_OUTPUT", "")
+    if not path:
+        raise ValueError("GITHUB_OUTPUT is not set")
+    with open(path, "a", encoding="utf-8") as output:
+        output.write(f"{name}={value}\n")
 
 
 def publish_release(run: Runner, tag: str) -> None:
@@ -439,7 +512,7 @@ def main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="step", required=True)
     image = sub.add_parser("image")
     image.add_argument("name", choices=IMAGES)
-    for step in ("chart", "verify", "verify-release", "publish"):
+    for step in ("chart", "assets", "verify", "verify-release", "publish"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
 
@@ -449,7 +522,7 @@ def main(argv: list[str]) -> int:
     repository = env.get("GITHUB_REPOSITORY", "")
     run = subprocess_runner
     try:
-        if args.publish or args.step in ("publish", "verify", "verify-release"):
+        if args.publish or args.step in ("assets", "publish", "verify", "verify-release"):
             require_workflow(env)
         if args.step == "image":
             revision = git_revision(run)
@@ -458,6 +531,12 @@ def main(argv: list[str]) -> int:
             )
         elif args.step == "chart":
             release_chart(run, tag, owner, repository, args.publish)
+        elif args.step == "assets":
+            attest_dir = env.get("ATTEST_DIR", "")
+            if not attest_dir:
+                raise ValueError("ATTEST_DIR is not set")
+            built = release_assets(run, tag, Path(attest_dir))
+            write_output(env, "attest", "true" if built else "false")
         elif args.step in ("verify", "verify-release"):
             verify_tag(run, tag, args.step == "verify-release")
         else:
