@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -263,6 +264,46 @@ func TestRealServerExistsDoesNotConsume(t *testing.T) {
 	}
 	if got, err := s.Take(ctx, id); err != nil || string(got) != "v" {
 		t.Fatalf("Take() = %q, %v, want v, nil", got, err)
+	}
+}
+
+// TestRealServerRequest covers the keys of a request link: one reply, a
+// wrong token takes nothing, and the reply ends with the request.
+func TestRealServerRequest(t *testing.T) {
+	t.Parallel()
+	c, _, addr := realServer(t)
+	ctx := t.Context()
+	r := store.NewRequests(c, nil)
+	id := uniqueID(t)
+	owner, wrong := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+
+	if err := r.Create(ctx, id, owner, time.Minute); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := r.Reply(ctx, id, []byte("reply")); err != nil {
+		t.Fatalf("Reply() error = %v", err)
+	}
+	if err := r.Reply(ctx, id, []byte("again")); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("second Reply() error = %v, want ErrNotFound", err)
+	}
+	raw := redis.NewClient(&redis.Options{Addr: addr})
+	t.Cleanup(func() { _ = raw.Close() })
+	key := store.SecretKeyPrefix + "reply:" + id + ":" + base64.RawURLEncoding.EncodeToString(owner)
+	ttl, err := raw.PTTL(ctx, key).Result()
+	if err != nil {
+		t.Fatalf("PTTL error = %v", err)
+	}
+	if ttl <= 0 || ttl > time.Minute {
+		t.Errorf("PTTL = %v, want within (0, 1m]", ttl)
+	}
+	if _, err := r.Take(ctx, id, wrong); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Take() with a wrong hash error = %v, want ErrNotFound", err)
+	}
+	if ready, err := r.Check(ctx, id, owner); !ready || err != nil {
+		t.Errorf("Check() = %v, %v, want true, nil", ready, err)
+	}
+	if got, err := r.Take(ctx, id, owner); err != nil || string(got) != "reply" {
+		t.Errorf("Take() = %q, %v, want reply, nil", got, err)
 	}
 }
 
