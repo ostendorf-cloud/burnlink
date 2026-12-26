@@ -489,7 +489,10 @@ async function openWithoutSecurityChunk(page: Page, link: string, answer: (route
   const reader = await page.context().newPage()
   await reader.route('**/_nuxt/*.js', async (route) => {
     const response = await route.fetch()
-    if ((await response.text()).includes('security.title')) await answer(route)
+    // A full load drops what the old page was still loading: nothing is left to answer.
+    const script = await response.text().catch(() => null)
+    if (script === null) return
+    if (script.includes('security.title')) await answer(route)
     else await route.fulfill({ response })
   })
   await reader.goto(link)
