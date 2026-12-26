@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
@@ -483,18 +484,21 @@ test('a new deployment puts no link into the session storage', async ({ page }) 
   await expectNoLinkStored(reader, link)
 })
 
+// The file of the built security page. Its name is a hash, so it is found by its content.
+function securityChunk(): string {
+  const dir = new URL('../.output/public/_nuxt/', import.meta.url)
+  const found = readdirSync(dir).filter(
+    (name) => name.endsWith('.js') && readFileSync(new URL(name, dir), 'utf8').includes('security.title'),
+  )
+  expect(found).toHaveLength(1)
+  return found[0]!
+}
+
 // Opens the link in a new tab in which the chunk of the security page does not arrive. The chunk is
 // held back from the start: a prefetch would otherwise load it before the click.
 async function openWithoutSecurityChunk(page: Page, link: string, answer: (route: Route) => unknown) {
   const reader = await page.context().newPage()
-  await reader.route('**/_nuxt/*.js', async (route) => {
-    const response = await route.fetch()
-    // A full load drops what the old page was still loading: nothing is left to answer.
-    const script = await response.text().catch(() => null)
-    if (script === null) return
-    if (script.includes('security.title')) await answer(route)
-    else await route.fulfill({ response })
-  })
+  await reader.route(`**/_nuxt/${securityChunk()}`, answer)
   await reader.goto(link)
   await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
   return reader
