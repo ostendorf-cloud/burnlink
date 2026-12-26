@@ -14,6 +14,9 @@ export interface paths {
          * Store a ciphertext
          * @description The ciphertext is the payload the browser built, as standard base64 with padding. Its
          *     decoded size counts against the limit of `GET /api/v1/config`.
+         *
+         *     With `notify` the server tells the sender once when the secret is opened, by a webhook or
+         *     by a mail. Only a channel that `GET /api/v1/config` reports as on is accepted.
          */
         post: operations["createSecret"];
         delete?: never;
@@ -216,6 +219,43 @@ export interface components {
              * @example 3600
              */
             lifetimeSeconds?: number;
+            notify?: components["schemas"]["Notify"];
+        };
+        /** @description Exactly one of `webhook` and `mail`. */
+        Notify: {
+            webhook?: components["schemas"]["NotifyWebhook"];
+            mail?: components["schemas"]["NotifyMail"];
+        };
+        NotifyWebhook: {
+            /**
+             * @description `https`, printable ASCII, no user info, no fragment, no port or 443.
+             * @example https://hooks.example.com/x
+             */
+            url: string;
+            /**
+             * @description The signing secret, standard base64 of 24 to 64 bytes with an optional `whsec_` prefix. Without it the webhook is unsigned.
+             * @example whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+             */
+            secret?: string;
+            /**
+             * @description Sent with the webhook. No control characters.
+             * @example Database password
+             */
+            label?: string;
+        };
+        NotifyMail: {
+            /**
+             * @description One bare ASCII address, without a display name.
+             * @example me@example.com
+             */
+            address: string;
+        };
+        /** @description The notification channels the operator switched on. */
+        NotifyChannels: {
+            /** @example false */
+            webhook: boolean;
+            /** @example false */
+            mail: boolean;
         };
         CreateSecretResponse: {
             /** @example AAAAAAAAAAAAAAAAAAAAAA */
@@ -278,6 +318,7 @@ export interface components {
              */
             maxCiphertextBytes: number;
             lifetime: components["schemas"]["Lifetime"];
+            notify?: components["schemas"]["NotifyChannels"];
         };
         Lifetime: {
             /**
@@ -363,7 +404,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The ciphertext and an optional lifetime. */
+        /** @description The ciphertext, an optional lifetime and an optional notification. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateSecretRequest"];
