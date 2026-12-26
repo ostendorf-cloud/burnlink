@@ -1,0 +1,41 @@
+{
+  "about": "Golden vectors of sealed reply version 1. internal/payload and apps/app/app/utils/request-crypto.ts open every reply and, with both private keys, the link key and both ivs fixed, reproduce it byte for byte. The keys are public test data and protect nothing. Regenerate the public keys and the replies with: go test ./internal/payload -run TestRequestVectors -update",
+  "vectors": [
+    {
+      "name": "a text",
+      "ownerPrivateKey": "1112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+      "ownerPublicKey": "044c6336e3b8b3de771b613a1c7a1734834cd69c1a4f5ffecb240c63bc0ddb1574f6896c5d14ca44e0037791c2300333259a71b901e5258575d107e5b8ac48b424",
+      "ephemeralPrivateKey": "3132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
+      "ephemeralPublicKey": "040c7fcc321c77119203dbe79864907e4f0a01917789dea2d4731531a52a22e2bac1766d21e4617d72fbbef87d6edf2d8f80b526956e3c2c1701f16b7f311500c6",
+      "linkKey": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "payloadIv": "c0c1c2c3c4c5c6c7c8c9cacb",
+      "wrapIv": "d0d1d2d3d4d5d6d7d8d9dadb",
+      "content": {
+        "kind": "text",
+        "text": "correct horse battery staple ✓ äöü",
+        "name": "",
+        "mime": "",
+        "data": ""
+      },
+      "sealed": "AQQMf8wyHHcRkgPb55hkkH5PCgGRd4neotRzFTGlKiLiusF2bSHkYX1y+774fW7fLY+AtSaVbjwsFwHxa38xFQDG0NHS09TV1tfY2drbB7YItv/XnGq6xJeM9p5RH2d8D/j6A7+L/3n5zf2k2udjLiUXLK1PROhcQ502GjvUAQDAwcLDxMXGx8jJysstMDXQw8TJV88vLZGqL8pS52mkkkaqQF7QYLJAMRAoGQiU5SCl27v/u19aZFQ2xQ3enybub6ffAE+u6y/d2eBDtbHFv5k+yBOo0ZfrutuV6kUnlVGuF7QBHmwAeucJNDDDPVVGRqe6Xbjt1PcN/pIeRqLgM6VrkgMWKMZ79LX5tT+VdUyw10J12ZTgbejUf5kc4OHCVXFr4mpoJ6+z2gr20Fi/gVGyrev2sjGSOsca4MT7FA2UnUUfpy+7SmS4aUFrOfO0LlgIbCnn2LeVhtTITxup7hBeDCJ35C71wGVYM/4F/hMWvxiln2lCzttLJqMVex5i8yytJf7bm33osrk/+PTR1PuK3TeJnvc+hDx6NA=="
+    },
+    {
+      "name": "a file",
+      "ownerPrivateKey": "12131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "ownerPublicKey": "0446b993fcdcde5b1c9de62f479e5e22f31e1262987628992be28716d4fc292e48edab2f3a5446cbaff429557b1637592fdc0d9c9cca64977c1e2403f2998750d2",
+      "ephemeralPrivateKey": "32333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051",
+      "ephemeralPublicKey": "04b20f9751837580f219a9a5a2806a65c529812ccd73ff60d1b8280f8e13cbfe5ef0eb96c61b1f9bdc4f9c3ecec8b25a39b6536e7e354e35fe3713845bf7a4e010",
+      "linkKey": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "payloadIv": "e0e1e2e3e4e5e6e7e8e9eaeb",
+      "wrapIv": "f0f1f2f3f4f5f6f7f8f9fafb",
+      "content": {
+        "kind": "file",
+        "text": "",
+        "name": "notes.txt",
+        "mime": "text/plain",
+        "data": "ZnJvbSBhIGZpbGUA/w=="
+      },
+      "sealed": "AQSyD5dRg3WA8hmppaKAamXFKYEszXP/YNG4KA+OE8v+XvDrlsYbH5vcT5w+zsiyWjm2U25+NU41/jcThFv3pOAQ8PHy8/T19vf4+fr7Am/hqRSvWxkSsqAXD05lXmO0uA99T4f//H1w/f6kHE1aBKMb1uba/BzE7W+07D88AQDg4eLj5OXm5+jp6uuKWGHeXXYZn3sy5EqEk4YGQl7tFS6BsON1GGW57lXSh0bNZ+nXghku1s94sTGpL5GTXHqdnEmqQvVfAE2AnUXoNA422aWFrJeR/oVAZzRGYiAKUBKNEtGzxFXIUxRuYHU0vonj5aewoMJhaeOf/u5IcCm1p2kaUoVFSljzYkNWMcBgI9dcNSU2kNxVuKkF33utAFycskFrlUmcedwANaofJewvG/7q79HG4mV1zqy0qWgEMygdeRoR9/NiGOlULbUFbVKnJqK9sepM5KDUdaQkZJmof/Oen+9ATn8H2cTOcLDZO2rAZ6x1mb5upg5eOawqsQeLBEvDJzioRvSm7EWKHEhwatWvC4h4Nj4du3p73w=="
+    }
+  ]
+}
