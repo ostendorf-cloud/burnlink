@@ -41,7 +41,8 @@ task check
 ```
 
 Each check is its own task named `check:<name>`. CI runs one job per check, named like the check.
-Each job is a required status of `main`.
+Each job is a required status of `main`, except `goreleaser`
+and `release-build`.
 
 - `check:go-test` starts Valkey through Compose and runs the tests of the store against it
   (`STORE_TEST_ADDR`). Without that variable those tests are skipped.
