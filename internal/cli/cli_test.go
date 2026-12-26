@@ -182,6 +182,60 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
+// broken is a standard output that nothing can be written to.
+type broken struct{}
+
+func (broken) Write([]byte) (int, error) { return 0, errors.New("broken") }
+
+// TestRescue covers a secret that was opened and cannot go where it was meant to. It sets the
+// temporary directory, so it does not run in parallel.
+func TestRescue(t *testing.T) {
+	a := newAPI(t, 1000)
+	open := func(t *testing.T, link string) (int, string) {
+		t.Helper()
+		var stderr bytes.Buffer
+		code := cli.Run(context.Background(), []string{"open", "--no-passphrase"}, cli.Env{
+			Stdin:     strings.NewReader(link),
+			Stdout:    broken{},
+			Stderr:    &stderr,
+			LookupEnv: func(string) (string, bool) { return "", false },
+			Terminal:  &terminal{missing: true},
+		}, "1.2.3", "abc")
+		return code, stderr.String()
+	}
+	setTemp := func(t *testing.T, dir string) {
+		t.Helper()
+		t.Setenv("TMPDIR", dir)
+		t.Setenv("TMP", dir)
+	}
+
+	t.Run("saved to a temporary file", func(t *testing.T) {
+		link := create(t, a, invocation{stdin: "keep me\n"})
+		temp := t.TempDir()
+		setTemp(t, temp)
+		code, stderr := open(t, link)
+		files, err := filepath.Glob(filepath.Join(temp, "burnlink-*"))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("temporary files = %v, %v: %s", files, err, stderr)
+		}
+		if code != 1 || !strings.Contains(stderr, "The secret is saved in "+files[0]) {
+			t.Errorf("exit %d, %q", code, stderr)
+		}
+		if got := readFile(t, files[0]); got != "keep me\n" {
+			t.Errorf("temporary file = %q", got)
+		}
+	})
+
+	t.Run("lost without a temporary directory", func(t *testing.T) {
+		link := create(t, a, invocation{stdin: "keep me"})
+		setTemp(t, filepath.Join(t.TempDir(), "missing"))
+		code, stderr := open(t, link)
+		if code != 1 || !strings.Contains(stderr, "so it is lost") {
+			t.Errorf("exit %d, %q", code, stderr)
+		}
+	})
+}
+
 func TestRoundTrip(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t, 1000)

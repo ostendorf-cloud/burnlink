@@ -23,6 +23,9 @@ func main() {
 }
 
 func run() int {
+	// By default a write to a closed pipe on standard output ends the process. An opened secret
+	// is gone from the server then, so the write has to return its error and the secret be saved.
+	signal.Ignore(syscall.SIGPIPE)
 	// The first signal ends what waits and restores the terminal. After it the default action is
 	// back, so a second signal ends the process at once.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
