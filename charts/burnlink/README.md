@@ -43,6 +43,23 @@ kubectl --namespace burnlink create secret generic burnlink-valkey \
 
 The same value is the `requirepass` of Valkey. The API reads it from the file `/run/secrets/valkey/password` (`STORE_PASSWORD_FILE`), so it is not in the environment of the pod. A Valkey without a password needs no Secret: leave `valkey.existingSecret` empty.
 
+## Notifications
+
+A sender can ask to be told when a secret is opened, by webhook or by mail. Both are off. Name a channel in your privacy policy before you switch it on.
+
+```yaml
+api:
+  notifyWebhookEnabled: true
+  notifyMailEnabled: true
+smtp:
+  address: mail.example.com:587
+  from: burnlink <noreply@example.com>
+  username: burnlink
+  existingSecret: burnlink-smtp
+```
+
+The password of the mail server comes from the Secret in `smtp.existingSecret`, under the key `password` unless you set `smtp.existingSecretKey`. The API reads it from the file `/run/secrets/smtp/password`. An ACL user of Valkey needs the keys `notify:*` besides `secret:*`.
+
 ## The memory of Valkey
 
 Set these two settings on your Valkey:
@@ -95,11 +112,13 @@ Set the list to the range of the ingress controller or the proxy and to nothing 
 
 | Policy | Ingress | Egress |
 |---|---|---|
-| API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
+| API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. With webhooks on, port 443 to every address outside the private, shared, loopback and link-local ranges. With mail on, the port of `smtp.address` to `networkPolicySmtpTo`. |
 | App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
 | Docs | The same as the app. | DNS in `kube-system`. |
 
-`networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
+`networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. `api.notifyWebhookAllowPrivate` removes the private ranges from the exceptions of the webhook rule. `networkPolicySmtpTo` is required with mail and the policy on.
+
+A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
 
 ## Metrics
 
@@ -124,6 +143,9 @@ Kubernetes: `>=1.30.0-0`
 | api.image.tag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`). |
+| api.notifyMailEnabled | bool | `false` | Let a sender ask for a mail when a secret is opened (`NOTIFY_MAIL_ENABLED`). It needs `smtp.address` and `smtp.from`. Name it in your privacy policy first. |
+| api.notifyWebhookAllowPrivate | bool | `false` | Let a webhook go to the private networks, RFC 1918 and `fc00::/7` (`NOTIFY_WEBHOOK_ALLOW_PRIVATE`). Loopback, link-local and the metadata addresses stay refused. |
+| api.notifyWebhookEnabled | bool | `false` | Let a sender ask for a webhook when a secret is opened (`NOTIFY_WEBHOOK_ENABLED`). Name it in your privacy policy first. |
 | api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
 | api.rateLimitBurst | string | `""` | Requests one IPv4 address or one IPv6 /64 may send at once to one API pod (`RATE_LIMIT_BURST`). Empty uses the default of the server. |
 | api.rateLimitPer | string | `""` | Time in which that budget refills completely, for example `1m` (`RATE_LIMIT_PER`). Empty uses the default of the server. |
@@ -182,14 +204,21 @@ Kubernetes: `>=1.30.0-0`
 | ingressEnabled | bool | `false` | Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `docs.enabled` it creates one for `docs.host` too. |
 | ingressTls | string | `""` | Name of the TLS Secret of the host. Empty adds no TLS block. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
-| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, the app and the docs only DNS. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, and the targets of the notifications that are on. The app and the docs only DNS. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP ports (8080 and 3000), in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports (9090 and 9091), in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. The pod of `helm test` reaches the metrics port of the API in any case. |
+| networkPolicySmtpTo | list | `[]` | Peers the API may reach on the port of `smtp.address`, in the form of `NetworkPolicy` `to` entries. Required while `networkPolicyEnabled` and `api.notifyMailEnabled` are on. |
 | networkPolicyValkeyTo | list | `[]` | Peers the API may reach on the port of `valkey.address`, in the form of `NetworkPolicy` `to` entries, for example `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: valkey}}}]`. Required while `networkPolicyEnabled` is on. |
 | serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, one for the app and one for the docs. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
 | serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
 | serviceType | string | `"ClusterIP"` | Service type of the Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP. |
+| smtp.address | string | `""` | Address of the mail server as `host:port` (`SMTP_ADDR`). Required with `api.notifyMailEnabled`. |
+| smtp.existingSecret | string | `""` | Name of an existing Secret that holds the password of the mail server. The API reads it from a file (`SMTP_PASSWORD_FILE`). Set it together with `smtp.username`. |
+| smtp.existingSecretKey | string | `"password"` | Key of the password in that Secret. |
+| smtp.from | string | `""` | Sender of the mails, one address with or without a name (`SMTP_FROM`). Required with `api.notifyMailEnabled`. |
+| smtp.tls | string | `"starttls"` | How the connection is protected: `starttls`, `tls` or `none` (`SMTP_TLS`). |
+| smtp.username | string | `""` | User of the mail server (`SMTP_USERNAME`). Empty means no login. |
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
 | testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test` for the app, a small image with `curl`. The check of static-server calls only its own loopback address, so the test container requests the Service of the app with `curl`. |
 | testImage.tag | string | `"8.24.0"` | Tag of the test image. |

@@ -5,6 +5,10 @@
 {{- if not $valkeyTo }}
 {{- fail "set networkPolicyValkeyTo: the API needs egress to Valkey while the NetworkPolicy is on" }}
 {{- end }}
+{{- $smtpTo := .Values.networkPolicySmtpTo }}
+{{- if and .Values.api.notifyMailEnabled (not $smtpTo) }}
+{{- fail "set networkPolicySmtpTo: the API needs egress to the mail server while the NetworkPolicy is on" }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -50,4 +54,37 @@ spec:
       ports:
         - port: {{ include "burnlink.valkeyPort" . }}
           protocol: TCP
+    {{- if .Values.api.notifyWebhookEnabled }}
+    # A webhook goes to any public address. The server itself judges every connection again.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- if not .Values.api.notifyWebhookAllowPrivate }}
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              {{- end }}
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+        - ipBlock:
+            cidr: ::/0
+            except:
+              {{- if not .Values.api.notifyWebhookAllowPrivate }}
+              - fc00::/7
+              {{- end }}
+              - ::1/128
+              - fe80::/10
+      ports:
+        - port: 443
+          protocol: TCP
+    {{- end }}
+    {{- if .Values.api.notifyMailEnabled }}
+    - to:
+        {{- toYaml $smtpTo | nindent 8 }}
+      ports:
+        - port: {{ regexFind "[0-9]+$" (required "set smtp.address to the host:port of the mail server" .Values.smtp.address) }}
+          protocol: TCP
+    {{- end }}
 {{- end }}

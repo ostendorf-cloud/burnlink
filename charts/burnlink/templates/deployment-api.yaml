@@ -17,6 +17,9 @@ spec:
       annotations:
         # A change of the store settings restarts the pods. The Secret is not the chart's, so it has no checksum.
         checksum/valkey: {{ toJson .Values.valkey | sha256sum }}
+        {{- if .Values.api.notifyMailEnabled }}
+        checksum/smtp: {{ toJson .Values.smtp | sha256sum }}
+        {{- end }}
       labels:
         {{- include "burnlink.labels" $ctx | nindent 8 }}
     spec:
@@ -93,6 +96,33 @@ spec:
             - name: RATE_LIMIT_PER
               value: {{ . | quote }}
             {{- end }}
+            {{- if .Values.api.notifyWebhookEnabled }}
+            - name: NOTIFY_WEBHOOK_ENABLED
+              value: "true"
+            {{- if .Values.api.notifyWebhookAllowPrivate }}
+            - name: NOTIFY_WEBHOOK_ALLOW_PRIVATE
+              value: "true"
+            {{- end }}
+            {{- end }}
+            {{- if .Values.api.notifyMailEnabled }}
+            - name: NOTIFY_MAIL_ENABLED
+              value: "true"
+            - name: SMTP_ADDR
+              value: {{ required "set smtp.address to the host:port of the mail server" .Values.smtp.address | quote }}
+            - name: SMTP_FROM
+              value: {{ required "set smtp.from to the sender of the mails" .Values.smtp.from | quote }}
+            - name: SMTP_TLS
+              value: {{ .Values.smtp.tls | quote }}
+            {{- with .Values.smtp.username }}
+            - name: SMTP_USERNAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.smtp.existingSecret }}
+            # The password is read from a file, so it never sits in the environment.
+            - name: SMTP_PASSWORD_FILE
+              value: /run/secrets/smtp/password
+            {{- end }}
+            {{- end }}
             {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -114,18 +144,37 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if .Values.valkey.existingSecret }}
+          {{- $smtpSecret := and .Values.api.notifyMailEnabled .Values.smtp.existingSecret }}
+          {{- if or .Values.valkey.existingSecret $smtpSecret }}
           volumeMounts:
+            {{- if .Values.valkey.existingSecret }}
             - name: valkey-password
               mountPath: /run/secrets/valkey
               readOnly: true
+            {{- end }}
+            {{- if $smtpSecret }}
+            - name: smtp-password
+              mountPath: /run/secrets/smtp
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if .Values.valkey.existingSecret }}
+      {{- $smtpSecret := and .Values.api.notifyMailEnabled .Values.smtp.existingSecret }}
+      {{- if or .Values.valkey.existingSecret $smtpSecret }}
       volumes:
+        {{- if .Values.valkey.existingSecret }}
         - name: valkey-password
           secret:
             secretName: {{ .Values.valkey.existingSecret }}
             items:
               - key: {{ .Values.valkey.existingSecretKey }}
                 path: password
+        {{- end }}
+        {{- if $smtpSecret }}
+        - name: smtp-password
+          secret:
+            secretName: {{ .Values.smtp.existingSecret }}
+            items:
+              - key: {{ .Values.smtp.existingSecretKey }}
+                path: password
+        {{- end }}
       {{- end }}

@@ -45,6 +45,23 @@ kubectl --namespace burnlink create secret generic burnlink-valkey \
 
 The same value is the `requirepass` of Valkey. The API reads it from the file `/run/secrets/valkey/password` (`STORE_PASSWORD_FILE`), so it is not in the environment of the pod. A Valkey without a password needs no Secret: leave `valkey.existingSecret` empty.
 
+## Notifications
+
+A sender can ask to be told when a secret is opened, by webhook or by mail. Both are off. Name a channel in your privacy policy before you switch it on.
+
+```yaml
+api:
+  notifyWebhookEnabled: true
+  notifyMailEnabled: true
+smtp:
+  address: mail.example.com:587
+  from: burnlink <noreply@example.com>
+  username: burnlink
+  existingSecret: burnlink-smtp
+```
+
+The password of the mail server comes from the Secret in `smtp.existingSecret`, under the key `password` unless you set `smtp.existingSecretKey`. The API reads it from the file `/run/secrets/smtp/password`. An ACL user of Valkey needs the keys `notify:*` besides `secret:*`.
+
 ## The memory of Valkey
 
 Set these two settings on your Valkey:
@@ -97,11 +114,13 @@ Set the list to the range of the ingress controller or the proxy and to nothing 
 
 | Policy | Ingress | Egress |
 |---|---|---|
-| API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. |
+| API | 8080 from `networkPolicyIngressFrom` (empty allows every source). 9090 from `networkPolicyMetricsFrom` and from the pod of `helm test`. | DNS in `kube-system`. The port of `valkey.address` to `networkPolicyValkeyTo`. With webhooks on, port 443 to every address outside the private, shared, loopback and link-local ranges. With mail on, the port of `smtp.address` to `networkPolicySmtpTo`. |
 | App | 3000 from `networkPolicyIngressFrom` (empty allows every source) and from the pod of `helm test`. 9091 from `networkPolicyMetricsFrom`. | DNS in `kube-system`. |
 | Docs | The same as the app. | DNS in `kube-system`. |
 
-`networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
+`networkPolicyValkeyTo` is required with the policy on. The egress rule opens the port of `valkey.address`, and a NetworkPolicy matches the port of the pod. A Valkey Service whose port differs from its container port needs `valkey.address` with the container port, or a rule of your own. `api.notifyWebhookAllowPrivate` removes the private ranges from the exceptions of the webhook rule. `networkPolicySmtpTo` is required with mail and the policy on.
+
+A cluster needs a network plugin that enforces NetworkPolicy. Kubelet probes reach the pods from the node.
 
 ## Metrics
 
