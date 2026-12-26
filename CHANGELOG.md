@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+### Features
+
+- tell the sender once when a secret is opened ([#24](https://github.com/ostendorf-cloud/burnlink/pull/24))
+- **cli:** add burnlink, a command line client for secret links ([#23](https://github.com/ostendorf-cloud/burnlink/pull/23))
+- add a request link to receive a secret ([#21](https://github.com/ostendorf-cloud/burnlink/pull/21))
+
+### Bug Fixes
+
+- **app:** store the color mode only after a choice ([#26](https://github.com/ostendorf-cloud/burnlink/pull/26))
+- **app:** never store the key of a link, set no cookie before a choice ([#25](https://github.com/ostendorf-cloud/burnlink/pull/25))
+- **app:** keep the secret link out of the session storage ([#20](https://github.com/ostendorf-cloud/burnlink/pull/20))
+- stop the signature check when it could not check the commits ([#19](https://github.com/ostendorf-cloud/burnlink/pull/19))
+- write the German texts of the app and the docs again ([#18](https://github.com/ostendorf-cloud/burnlink/pull/18))
+- **api:** forget idle clients and keep to the contract ([#16](https://github.com/ostendorf-cloud/burnlink/pull/16))
+- **release:** stop on an unclear image lookup and a route without parent ([#15](https://github.com/ostendorf-cloud/burnlink/pull/15))
+- **app:** never spend or lose a link that cannot be shown ([#14](https://github.com/ostendorf-cloud/burnlink/pull/14))
+- **ratelimit:** count IPv6 per /64 and cap the memory of Valkey ([#12](https://github.com/ostendorf-cloud/burnlink/pull/12))
+
 ## v0.1.0 (2026-12-21)
 
 ### Features
