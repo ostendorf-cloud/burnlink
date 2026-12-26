@@ -51,6 +51,23 @@ describe('the calls of the page', () => {
     expect(request.credentials).toBe('omit')
   })
 
+  it('sends a notification only when one is asked for', async () => {
+    const bodies: unknown[] = []
+    const { api } = client(async (request) => {
+      bodies.push(await request.json())
+      return Response.json(
+        { id: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt: '2026-12-26T10:00:00Z' },
+        { status: 201 },
+      )
+    })
+    await storeSecret(api, new Uint8Array([1, 2, 3]))
+    await storeSecret(api, new Uint8Array([1, 2, 3]), 60, { mail: { address: 'me@example.com' } })
+    expect(bodies).toEqual([
+      { ciphertext: 'AQID' },
+      { ciphertext: 'AQID', lifetimeSeconds: 60, notify: { mail: { address: 'me@example.com' } } },
+    ])
+  })
+
   it('checks with HEAD and treats a 404 as gone', async () => {
     const { api, fetchMock } = client(() => new Response(null, { status: 404 }))
     await expect(checkSecret(api, 'AAAAAAAAAAAAAAAAAAAAAA')).rejects.toMatchObject({

@@ -28,6 +28,10 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
             <dd class="text-muted-foreground">{{ t('security.server.stores.text') }}</dd>
           </div>
           <div class="flex flex-col gap-1">
+            <dt class="text-sm font-medium">{{ t('security.server.notify.term') }}</dt>
+            <dd class="text-muted-foreground">{{ t('security.server.notify.text') }}</dd>
+          </div>
+          <div class="flex flex-col gap-1">
             <dt class="text-sm font-medium">{{ t('security.server.sees.term') }}</dt>
             <dd class="text-muted-foreground">{{ t('security.server.sees.text') }}</dd>
           </div>

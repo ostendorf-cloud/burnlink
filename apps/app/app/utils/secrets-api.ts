@@ -95,14 +95,19 @@ export async function getConfig(client: ApiClient): Promise<SecretConfig> {
   return data
 }
 
-/** storeSecret uploads a payload and returns the id the server chose. */
+/**
+ * storeSecret uploads a payload and returns the id the server chose. With notify the server tells
+ * the sender once when the secret is opened.
+ */
 export async function storeSecret(
   client: ApiClient,
   payload: Bytes,
   lifetimeSeconds?: number,
+  notify?: Schemas['Notify'],
 ): Promise<StoredSecret> {
   const body: Schemas['CreateSecretRequest'] = { ciphertext: encodeBase64(payload) }
   if (lifetimeSeconds !== undefined) body.lifetimeSeconds = lifetimeSeconds
+  if (notify !== undefined) body.notify = notify
   const { data } = await client.POST('/api/v1/secrets', { body })
   if (!data) throw new ApiError('internal', 500, 'No answer')
   return { id: data.id, expiresAt: new Date(data.expiresAt) }

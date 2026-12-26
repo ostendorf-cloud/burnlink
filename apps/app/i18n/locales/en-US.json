@@ -75,7 +75,39 @@
       "passphrase": "The recipient also needs the passphrase. Send it by another channel.",
       "label": "Secret link",
       "copy": "Copy link",
-      "copied": "Copied"
+      "copied": "Copied",
+      "notifyWebhook": "You asked to be notified by webhook when the secret is opened.",
+      "notifyMail": "You asked to be notified by mail when the secret is opened."
+    },
+    "notify": {
+      "advanced": "Advanced",
+      "channel": {
+        "label": "Notify me when the link is opened",
+        "none": "Do not notify",
+        "webhook": "By webhook",
+        "mail": "By mail"
+      },
+      "url": {
+        "label": "Webhook URL",
+        "hint": "An https URL on port 443. The server calls it once the secret is opened, and stores it readable until then or until the secret expires.",
+        "invalid": "Enter an https URL without a user name, without a # part and on port 443."
+      },
+      "secret": {
+        "label": "Signing secret (optional)",
+        "hint": "Standard Webhooks format: whsec_ followed by 24 to 64 bytes in base64. Leave it empty to send the webhook unsigned. The server stores it readable until the secret is opened or expires.",
+        "invalid": "Enter base64 of 24 to 64 bytes, with or without whsec_, or leave the field empty."
+      },
+      "name": {
+        "label": "Label (optional)",
+        "hint": "Sent with the webhook, up to 64 characters. The server stores it readable, so put nothing secret in it.",
+        "invalid": "Use at most 64 characters."
+      },
+      "address": {
+        "label": "Mail address",
+        "hint": "The server sends one mail with fixed text to this address once the secret is opened. It stores the address readable until then or until the secret expires.",
+        "invalid": "Enter one mail address, without a name or angle brackets."
+      },
+      "refused": "The server did not accept the notification. Check the URL or the mail address."
     }
   },
   "reveal": {
@@ -140,6 +172,10 @@
       "browser": {
         "term": "Your browser keeps",
         "text": "Your language in the cookie burnlink_locale and your color mode in its local storage. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
+      },
+      "notify": {
+        "term": "For a notification",
+        "text": "Only when the sender asks for one: the URL of the webhook with its signing secret and label, or the mail address. The server stores them readable, apart from the secret, and deletes them when the secret is opened, at the latest when it expires. A mail address also stays in its memory for up to an hour, to limit the number of mails."
       }
     },
     "link": {

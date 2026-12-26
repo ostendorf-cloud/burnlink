@@ -22,7 +22,15 @@ const lifetime = ref('')
 const sending = ref(false)
 const errorKey = ref('')
 const errorValues = ref<Record<string, string | number>>({})
-const link = ref<{ url: string; expiresAt: Date; passphrase: boolean } | null>(null)
+const notify = ref(emptyNotifyForm())
+const advanced = ref(false)
+const invalid = ref<NotifyField | null>(null)
+const link = ref<{
+  url: string
+  expiresAt: Date
+  passphrase: boolean
+  notify: NotifyForm['channel']
+} | null>(null)
 const copied = ref(false)
 const linkRegion = ref<HTMLElement | null>(null)
 
@@ -35,6 +43,12 @@ onMounted(async () => {
   } catch {
     config.value = null
   }
+})
+
+// The channels the server has on. A server that does not name them, or no config, means none.
+const channels = computed(() => {
+  const on = config.value?.notify
+  return on && (on.webhook || on.mail) ? on : null
 })
 
 const expires = computed(() =>
@@ -70,12 +84,23 @@ async function send() {
     file: file.value,
     passphrase: passphrase.value,
     lifetime: lifetime.value,
+    notify: { ...notify.value },
   }
   // The lock of the form takes the focus from the field in use.
   const focused = document.activeElement
   errorKey.value = ''
   link.value = null
   copied.value = false
+  // Before anything is encrypted. The wrong field opens its area and takes the focus.
+  invalid.value = checkNotify(form.notify)
+  if (invalid.value) {
+    advanced.value = true
+    // An area that was closed renders its fields a frame later.
+    await nextTick()
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    document.getElementById(`notify-${invalid.value}`)?.focus()
+    return
+  }
   if (!form.file && form.text === '') {
     fail(messageKey('share.error.empty'))
     return
@@ -104,18 +129,21 @@ async function send() {
       return
     }
     const seconds = form.lifetime ? Number(form.lifetime) : undefined
-    const stored = await storeSecret(await apiClient(), payload, seconds)
+    const stored = await storeSecret(await apiClient(), payload, seconds, notifyRequest(form.notify))
     const path = localePath({ name: 's' })
     link.value = {
       url: secretURL(window.location.origin, path, stored.id, linkKey),
       expiresAt: stored.expiresAt,
       passphrase: form.passphrase.length > 0,
+      notify: form.notify.channel,
     }
     // Nothing of the secret stays in the form once the link exists.
     text.value = ''
     file.value = null
     fileKey.value += 1
     passphrase.value = ''
+    notify.value = emptyNotifyForm()
+    advanced.value = false
     sending.value = false
     // The link is below the form: a keyboard user lands on it, ready to copy.
     await nextTick()
@@ -123,7 +151,12 @@ async function send() {
     field?.focus()
     field?.select()
   } catch (error) {
-    failFor(error)
+    // The server checks more than the page does, so it can refuse a target the page let through.
+    if (form.notify.channel && error instanceof ApiError && error.code === 'validation_failed') {
+      fail(messageKey('share.notify.refused'))
+    } else {
+      failFor(error)
+    }
   } finally {
     sending.value = false
     // No link: the form is open again, and the focus goes back to where it was.
@@ -160,7 +193,7 @@ async function copy() {
       <UiAlertDescription>{{ t('share.error.noWebCrypto') }}</UiAlertDescription>
     </UiAlert>
 
-    <form @submit.prevent="send">
+    <form novalidate @submit.prevent="send">
       <fieldset class="flex min-w-0 flex-col gap-5" :disabled="sending || !supported">
         <SecretContentFields v-model:text="text" v-model:file="file" :file-key="fileKey" />
 
@@ -180,6 +213,14 @@ async function copy() {
 
         <LifetimeSelect v-model="lifetime" :limits="config?.lifetime" />
 
+        <NotifyFields
+          v-if="channels"
+          v-model="notify"
+          v-model:open="advanced"
+          :channels="channels"
+          :invalid="invalid"
+        />
+
         <div>
           <UiButton type="submit">
             {{ sending ? t('share.sending') : t('share.submit') }}
@@ -196,6 +237,12 @@ async function copy() {
         </UiCardHeader>
         <UiCardContent class="flex flex-col gap-3">
           <p v-if="link.passphrase" class="text-sm text-muted-foreground">{{ t('share.link.passphrase') }}</p>
+          <p v-if="link.notify === 'webhook'" class="text-sm text-muted-foreground">
+            {{ t('share.link.notifyWebhook') }}
+          </p>
+          <p v-if="link.notify === 'mail'" class="text-sm text-muted-foreground">
+            {{ t('share.link.notifyMail') }}
+          </p>
           <UiField>
             <UiFieldLabel for="secret-link">{{ t('share.link.label') }}</UiFieldLabel>
             <UiInput id="secret-link" :model-value="link.url" readonly />
