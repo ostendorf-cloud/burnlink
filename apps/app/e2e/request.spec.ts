@@ -254,6 +254,7 @@ test('a file the browser cannot read sends nothing and leaves the link unused', 
   await button.click()
   await expect(writer.getByRole('alert')).toHaveText('The request failed. Try again.')
   await expect(writer.getByText('may be used up')).toHaveCount(0)
+  await expect(button).toBeFocused()
   expect((await calls(page)).reply).toBe(before.reply)
 })
 
@@ -267,4 +268,72 @@ test('a reply that fails on the way says that the link may be used up', async ({
   await button.click()
   await expect(writer.getByRole('alert')).toContainText('may be used up')
   await expect(writer.getByLabel('Secret text')).toHaveValue('kept')
+  await expect(button).toBeFocused()
+})
+
+test('the focus goes to what is left when the link is gone', async ({ page, context }) => {
+  const link = await requestLink(page)
+  const first = await sender(context, link)
+  const second = await sender(context, link)
+  await send(first, 'first')
+  second.removeAllListeners('console')
+  await second.getByLabel('Secret text').fill('second')
+  await second.getByRole('button', { name: 'Send secret' }).click()
+  await expect(second.getByRole('alert')).toBeFocused()
+  await second.getByRole('button', { name: 'Check the link again' }).click()
+  await expect(second.getByRole('alert')).toBeFocused()
+})
+
+test('the focus stays with the owner while creating and checking', async ({ page, context }) => {
+  const link = await requestLink(page)
+  const field = page.getByLabel('Request link', { exact: true })
+  await expect(field).toBeFocused()
+
+  const check = page.getByRole('button', { name: 'Check for a reply' })
+  await check.click()
+  await expect(page.getByText('No reply yet.')).toBeVisible()
+  await expect(check).toBeFocused()
+
+  // The aborted calls log a network error.
+  page.removeAllListeners('console')
+  await page.route('**/api/v1/requests/*/reply/check', (route) => route.abort())
+  await check.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(check).toBeFocused()
+  await page.unroute('**/api/v1/requests/*/reply/check')
+
+  await page.route('**/api/v1/requests', (route) => route.abort())
+  const create = page.getByRole('button', { name: 'Create request link' })
+  await create.click()
+  await expect(page.getByText('The request failed. Try again.')).toBeVisible()
+  await expect(create).toBeFocused()
+
+  await send(await sender(context, link), 'here')
+  await check.click()
+  await expect(page.getByRole('button', { name: 'Open reply' })).toBeFocused()
+})
+
+test('the focus stays with the owner when a reply does not open', async ({ page, context }) => {
+  await send(await sender(context, await requestLink(page)), 'here')
+  const check = page.getByRole('button', { name: 'Check for a reply' })
+  const open = page.getByRole('button', { name: 'Open reply' })
+  await check.click()
+  await expect(open).toBeFocused()
+
+  // The aborted call logs a network error.
+  page.removeAllListeners('console')
+  await page.route('**/api/v1/requests/*/reply/open', (route) => route.abort())
+  await open.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(check).toBeFocused()
+
+  // A reply that cannot be decrypted takes its request with it: the focus goes to the reason.
+  await page.unroute('**/api/v1/requests/*/reply/open')
+  await page.route('**/api/v1/requests/*/reply/open', (route) =>
+    route.fulfill({ json: { ciphertext: 'AAAA' }, headers: { 'access-control-allow-origin': '*' } }),
+  )
+  await check.click()
+  await open.click()
+  await expect(page.getByTestId('request')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toBeFocused()
 })

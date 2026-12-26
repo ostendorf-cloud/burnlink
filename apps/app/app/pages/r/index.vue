@@ -38,10 +38,11 @@ watch(mode, async (next) => {
   if (!moveFocus || next === 'checking') return
   moveFocus = false
   await nextTick()
-  const heading = region.value?.querySelector<HTMLElement>('h1, h2, h3')
-  if (heading) {
-    heading.setAttribute('tabindex', '-1')
-    heading.focus()
+  // The error view has no heading: the focus goes to its alert.
+  const start = region.value?.querySelector<HTMLElement>('h1, h2, h3, [role="alert"]')
+  if (start) {
+    start.setAttribute('tabindex', '-1')
+    start.focus()
   }
 })
 
@@ -151,6 +152,8 @@ async function send() {
     return
   }
   const current = generation
+  // The lock of the form takes the focus from the control in use.
+  const focused = document.activeElement
   sending.value = true
   try {
     // Nothing is sent yet: a failure here, such as a file the browser cannot read, leaves the link
@@ -186,7 +189,11 @@ async function send() {
     if (current !== generation) return
     sent()
   } finally {
-    if (current === generation) sending.value = false
+    if (current === generation) {
+      sending.value = false
+      // The form stays: the focus goes back to where it was. Another view takes the focus itself.
+      if (mode.value === 'ready') await returnFocus(() => focused)
+    }
   }
 }
 

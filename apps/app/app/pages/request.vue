@@ -41,6 +41,12 @@ const opened = ref<Opened[]>([])
 const leftKey = ref('')
 const repliesRegion = ref<HTMLElement | null>(null)
 
+// The ids by which the focus finds a control. "Check for a reply" and "Open reply" replace each other
+// and share one.
+const linkId = (id: string) => `request-${id}`
+const actionId = (id: string) => `request-action-${id}`
+const errorId = 'request-error'
+
 function toRow(record: RequestRecord): Row {
   return { record, busy: false, state: '', errorKey: '', copied: false }
 }
@@ -106,6 +112,9 @@ function time(milliseconds: number): string {
 
 async function create() {
   if (creating.value || !supported) return
+  // The lock of the form takes the focus from the control in use.
+  const focused = document.activeElement
+  let createdId = ''
   creating.value = true
   errorKey.value = ''
   try {
@@ -129,6 +138,7 @@ async function create() {
     }
     rows.value.unshift(toRow(record))
     loaded.value = true
+    createdId = record.id
   } catch (error) {
     errorKey.value =
       error instanceof ApiError && error.code !== 'unknown'
@@ -136,6 +146,17 @@ async function create() {
         : messageKey('errors.code.unknown')
   } finally {
     creating.value = false
+    // A keyboard user lands on the new link, ready to copy. Without one, back to where they were.
+    if (createdId) {
+      await nextTick()
+      const field = document.getElementById(linkId(createdId))
+      if (field instanceof HTMLInputElement) {
+        field.focus()
+        field.select()
+      }
+    } else {
+      await returnFocus(() => focused)
+    }
   }
 }
 
@@ -166,6 +187,7 @@ async function check(row: Row) {
     row.errorKey = failureKey(error, messageKey('request.error.unreachable'))
   } finally {
     row.busy = false
+    await returnFocus(() => document.getElementById(actionId(row.record.id)))
   }
 }
 
@@ -208,6 +230,9 @@ async function open(row: Row) {
     }
     if (!content) {
       errorKey.value = failure
+      // The button is gone with its record: the focus goes to what says why.
+      await nextTick()
+      document.getElementById(errorId)?.focus()
       return
     }
     // Never rendered by the browser: a download with a neutral type.
@@ -222,6 +247,8 @@ async function open(row: Row) {
     repliesRegion.value?.querySelector<HTMLElement>('h2')?.focus()
   } finally {
     row.busy = false
+    // The reply is still to be fetched: its button is there again.
+    await returnFocus(() => document.getElementById(actionId(id)))
   }
 }
 </script>
@@ -234,7 +261,7 @@ async function open(row: Row) {
       <p class="text-muted-foreground">{{ t('request.keep') }}</p>
     </div>
 
-    <UiAlert v-if="errorKey" variant="destructive" role="alert">
+    <UiAlert v-if="errorKey" :id="errorId" variant="destructive" role="alert" tabindex="-1">
       <UiAlertDescription>{{ t(errorKey) }}</UiAlertDescription>
     </UiAlert>
 
@@ -277,18 +304,29 @@ async function open(row: Row) {
             {{ t('request.list.once', { time: time(row.record.expiresAt) }) }}
           </p>
           <UiField>
-            <UiFieldLabel :for="`request-${row.record.id}`">{{ t('request.list.label') }}</UiFieldLabel>
-            <UiInput :id="`request-${row.record.id}`" :model-value="linkOf(row.record)" readonly />
+            <UiFieldLabel :for="linkId(row.record.id)">{{ t('request.list.label') }}</UiFieldLabel>
+            <UiInput :id="linkId(row.record.id)" :model-value="linkOf(row.record)" readonly />
           </UiField>
           <p v-if="row.state" class="text-sm" role="status">
             {{ row.state === 'ready' ? t('request.list.ready') : t('request.list.waiting') }}
           </p>
           <p v-if="row.errorKey" class="text-sm text-destructive" role="alert">{{ t(row.errorKey) }}</p>
           <div class="flex flex-wrap gap-3">
-            <UiButton v-if="row.state === 'ready'" :disabled="row.busy" @click="open(row)">
+            <UiButton
+              v-if="row.state === 'ready'"
+              :id="actionId(row.record.id)"
+              :disabled="row.busy"
+              @click="open(row)"
+            >
               {{ row.busy ? t('reveal.opening') : t('request.list.open') }}
             </UiButton>
-            <UiButton v-else variant="outline" :disabled="row.busy || !supported" @click="check(row)">
+            <UiButton
+              v-else
+              :id="actionId(row.record.id)"
+              variant="outline"
+              :disabled="row.busy || !supported"
+              @click="check(row)"
+            >
               {{ row.busy ? t('request.list.checking') : t('request.list.check') }}
             </UiButton>
             <UiButton variant="outline" @click="copy(row)">
