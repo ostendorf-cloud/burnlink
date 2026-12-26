@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: burnlink
+
+builds:
+  - id: burnlink
+    main: ./cmd/burnlink
+    binary: burnlink
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.revision={{ .ShortCommit }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # Named one by one: the default globs walk the whole tree, node_modules included, and can fail
+    # while pnpm install runs in parallel.
+    files: [CHANGELOG.md, LICENSE, README.md]
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+
+# Keyless. One signature covers every archive, because the file holds their checksums.
+signs:
+  - id: checksums
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, --yes, "--bundle=${signature}", "${artifact}"]
+
+# goreleaser cannot see the draft that release-me created. scripts/release.py attaches the files.
+release:
+  disable: true

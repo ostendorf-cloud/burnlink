@@ -18,6 +18,7 @@
     "label": "Fußzeile",
     "security": "So funktioniert es",
     "request": "Geheimnis anfordern",
+    "cli": "Kommandozeile",
     "docs": "Doku",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
@@ -256,5 +257,26 @@
       "noWebCrypto": "Dein Browser kann hier nicht verschlüsseln, weil WebCrypto fehlt. WebCrypto gibt es nur auf Seiten, die über HTTPS geladen wurden. Öffne diesen Link über HTTPS oder in einem aktuellen Browser."
     },
     "retry": "Link erneut prüfen"
+  },
+  "cli": {
+    "title": "burnlink auf der Kommandozeile",
+    "lead": "Mit dem Programm burnlink erstellst und öffnest du Links im Terminal. Es verschlüsselt und entschlüsselt auf deinem Rechner, im selben Format wie diese Seite.",
+    "install": {
+      "title": "Installieren",
+      "text": "Lade das Archiv für Linux, macOS oder Windows herunter und lege das Programm in deinen PATH.",
+      "link": "Neueste Version auf GitHub"
+    },
+    "create": {
+      "title": "Link erstellen",
+      "text": "Das Programm fragt nach dem Geheimnis oder liest es aus der Standardeingabe oder einer Datei. Danach gibt es den Link aus.",
+      "server": "Es verwendet burnlink.de. Für eine andere Installation gibst du mit --server deren Adresse an."
+    },
+    "open": {
+      "title": "Link öffnen",
+      "text": "Das Programm fragt nach dem Link und öffnet das Geheimnis sofort. Der Server löscht es im selben Schritt.",
+      "passphrase": "Ist das Geheimnis mit einer Passphrase geschützt, fragt das Programm danach. Beende es vorher nicht, denn nur das Programm hat das Geheimnis dann noch."
+    },
+    "docs": "Alle Befehle und Optionen in der Doku",
+    "back": "Zurück zur Startseite"
   }
 }

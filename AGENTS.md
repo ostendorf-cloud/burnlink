@@ -9,6 +9,8 @@ once, a Nuxt page in `apps/app` is the interface.
   are generated from it: run `task generate`.
 - `cmd/server` and `internal/` are the API. The handlers are written by hand: the answers of the
   secret endpoints are fixed to the byte.
+- `cmd/burnlink` with `internal/cli` and `internal/client` is the command line program, a client of
+  the API. `.goreleaser.yaml` builds its archives.
 - `internal/payload` and `apps/app/app/utils/crypto.ts` are the two sides of one format. The
   constants are in `internal/payload/format.json`, the vectors in `testdata/format`. The sealed
   reply of a request link is a second format, with `request-crypto.ts` and

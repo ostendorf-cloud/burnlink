@@ -45,8 +45,10 @@ tasks:
       - check:go-lint
       - check:go-test
       - check:go-vuln
+      - check:goreleaser
       - check:image-build
       - check:image-run
+      - check:release-build
       - check:web-build
       - check:web-e2e
       - check:web-format
@@ -174,6 +176,16 @@ tasks:
     desc: Known vulnerabilities in the Go dependencies
     cmds:
       - govulncheck ./...
+
+  check:goreleaser:
+    desc: The settings of goreleaser are valid
+    cmds:
+      - goreleaser check
+
+  check:release-build:
+    desc: Builds the archives of the command line program and their checksums into dist/, without signing
+    cmds:
+      - goreleaser release --snapshot --clean --skip=sign
 
   check:image-build:
     desc: Builds the container images
@@ -319,9 +331,15 @@ tasks:
   build:
     desc: Build every component
     deps:
+      - build:cli
       - build:docs
       - build:server
       - build:web
+
+  build:cli:
+    desc: Build the command line program into bin/
+    cmds:
+      - go build -trimpath -ldflags "-X main.version={{.VERSION}} -X main.revision={{.REVISION}}" -o bin/burnlink ./cmd/burnlink
 
   build:server:
     desc: Build the server binary into bin/
@@ -437,8 +455,13 @@ tasks:
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
 
+  release:assets:
+    desc: Build and sign the archives of the command line program at RELEASE_TAG and attach them to its draft release. Needs ATTEST_DIR. Runs only in the release workflow.
+    cmds:
+      - python scripts/release.py assets
+
   release:publish:
-    desc: Make the draft release public once its images and its chart are published. Runs only in the release workflow.
+    desc: Make the draft release public once its images, its chart and its archives are published. Runs only in the release workflow.
     cmds:
       - python scripts/release.py publish
 

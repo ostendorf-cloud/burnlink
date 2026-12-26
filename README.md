@@ -46,6 +46,30 @@ task up      # builds the images and starts Valkey, the API, the app and the doc
 
 Open <http://localhost:3000>, and the docs on <http://localhost:3100>. `task down` stops everything. `task dev` runs the API, the web app and the docs with reload instead.
 
+## ⌨️ Command line
+
+The program `burnlink` creates and opens links from a terminal. It encrypts and decrypts on your computer, in the same format as the web app. Each release after 0.1.0 has one archive per system on the [release page](https://github.com/ostendorf-cloud/burnlink/releases/latest): `burnlink_<os>_<arch>.tar.gz` for `linux` and `darwin`, `burnlink_windows_<arch>.zip` for Windows, with `amd64` or `arm64` as `<arch>`. Unpack it and put the program on your `PATH`.
+
+Verify a download with `cosign` 3 or newer and the GitHub CLI `gh`. Put the version without the leading `v` in place of `<version>`.
+
+```sh
+cosign verify-blob burnlink_<version>_checksums.txt \
+  --bundle burnlink_<version>_checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/ostendorf-cloud/burnlink/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --ignore-missing --check burnlink_<version>_checksums.txt
+gh attestation verify burnlink_<os>_<arch>.tar.gz --repo ostendorf-cloud/burnlink
+```
+
+The first command proves that the release workflow made the checksums file, the second that your archive is listed in it and the third that a workflow of this repository built the archive. A release can lack the attestation, because a failed one does not stop the release.
+
+```sh
+burnlink create < secret.txt   # prints the link
+burnlink open                  # asks for the link
+```
+
+All commands and flags are on the docs page [Command line](https://docs.burnlink.de/en-US/reference/command-line).
+
 ## ☸️ Kubernetes
 
 The Helm chart `charts/burnlink` runs both images on one host: `/api` goes to the API and every other path to the app. It needs a Valkey that you run, and an ingress controller or a Gateway that routes `/api`. Each [release](https://github.com/ostendorf-cloud/burnlink/releases) publishes the chart as an OCI artifact next to the images, with the same version. Put that version in place of `<version>`, without the leading `v`.
