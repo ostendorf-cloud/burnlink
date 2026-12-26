@@ -17,6 +17,7 @@
   "footer": {
     "label": "Fußzeile",
     "security": "So funktioniert es",
+    "request": "Geheimnis anfordern",
     "docs": "Doku",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
@@ -125,7 +126,7 @@
       "title": "Welche Daten anfallen",
       "stores": {
         "term": "Der Server speichert",
-        "text": "Das verschlüsselte Geheimnis, so wie es ankommt, eine ID aus 16 Zufallsbytes und den Zeitpunkt, zu dem das Geheimnis abläuft. Wie lange ein Link gilt, wird beim Erstellen festgelegt. Standardmäßig sind eine Minute bis sieben Tage möglich, und ohne Auswahl sind es 24 Stunden. Der Betreiber kann diese Grenzen ändern."
+        "text": "Das verschlüsselte Geheimnis, so wie es ankommt, eine ID aus 16 Zufallsbytes und den Zeitpunkt, zu dem das Geheimnis abläuft. Wie lange ein Link gilt, wird beim Erstellen festgelegt. Standardmäßig sind eine Minute bis sieben Tage möglich, und ohne Auswahl sind es 24 Stunden. Der Betreiber kann diese Grenzen ändern. Bei einem Anfrage-Link speichert er die ID, einen Hash des Tokens, die Ablaufzeit und nach dem Eintreffen die verschlüsselte Antwort."
       },
       "sees": {
         "term": "Der Server sieht",
@@ -137,7 +138,7 @@
       },
       "browser": {
         "term": "Dein Browser speichert",
-        "text": "Deine Sprache im Cookie burnlink_locale und deinen Farbmodus im lokalen Speicher. Besuche werden nicht gezählt, und Dritte erfahren nichts davon."
+        "text": "Deine Sprache im Cookie burnlink_locale und deinen Farbmodus im lokalen Speicher. Besuche werden nicht gezählt, und Dritte erfahren nichts davon. Wenn du Anfrage-Links erstellst, liegen deren private Schlüssel und Tokens in seiner Datenbank (IndexedDB)."
       }
     },
     "link": {
@@ -188,6 +189,72 @@
       "referrer": "Die API sendet Referrer-Policy: no-referrer und static-server sendet same-origin. Keine andere Website erfährt deshalb einen Pfad mit einer ID.",
       "logs": "Beim Laden der Seite wird keine ID übertragen, deshalb steht im Protokoll von static-server auch keine. Erst danach ruft die Seite die API auf, mit der ID im Pfad. Im Protokoll der API steht nur das Muster der Route, nie eine ID oder ein Geheimtext. Ein Proxy vor der API könnte den Pfad aber protokollieren.",
       "cache": "Die API sendet bei jeder Antwort no-store. Das HTML der Seite ist für jeden Pfad gleich und enthält weder ID noch Schlüssel noch Geheimnis. Deshalb darf static-server dafür no-cache senden."
+    },
+    "request": {
+      "title": "Anfrage-Links",
+      "key": "Für jeden Anfrage-Link erzeugt der Browser ein eigenes Schlüsselpaar. Der öffentliche Schlüssel steht im Link hinter dem #. Der private Schlüssel liegt in diesem Browser und lässt sich von keinem Skript exportieren.",
+      "seal": "Wer antwortet, verschlüsselt das Geheimnis wie gewohnt im Browser. Dessen Schlüssel wird mit ECDH P-256, HKDF-SHA-256 und AES-256-GCM für den öffentlichen Schlüssel verschlüsselt.",
+      "once": "Ein Anfrage-Link nimmt eine Antwort an. Sie lässt sich nur einmal öffnen, bis die Anfrage abläuft, und nur mit einem Token aus dem Browser, der den Link erstellt hat. Der Server speichert davon nur einen Hash.",
+      "lost": "Werden die Daten der Website in diesem Browser gelöscht, von dir oder vom Browser selbst, kann niemand die Antwort lesen.",
+      "swapped": "Die Seite erkennt nicht, von wem ein Anfrage-Link stammt. Wer den Link unterwegs austauscht, bekommt das Geheimnis. Frag im Zweifel auf einem anderen Weg nach.",
+      "anyone": "Jeder, der den Link hat, kann die eine Antwort senden. Die Seite zeigt nicht, von wem sie kommt."
     }
+  },
+  "request": {
+    "title": "Ein Geheimnis anfordern",
+    "lead": "Erstelle einen Link und schicke ihn an jemanden, der ein Geheimnis für dich hat. Es wird dort im Browser verschlüsselt, und nur dieser Browser kann es lesen.",
+    "keep": "Der private Schlüssel bleibt in diesem Browser. Wenn du die Daten dieser Website löschst oder ein anderes Gerät verwendest, kannst du die Antwort nicht lesen.",
+    "submit": "Anfrage-Link erstellen",
+    "creating": "Link wird erstellt",
+    "list": {
+      "title": "Anfrage-Links in diesem Browser",
+      "empty": "In diesem Browser gibt es noch keinen Anfrage-Link. Erstelle einen mit dem Button oben.",
+      "once": "Schicke diesen Link an eine Person. Er nimmt eine Antwort an und gilt bis {time}.",
+      "label": "Anfrage-Link",
+      "check": "Nach Antwort sehen",
+      "checking": "Wird geprüft",
+      "waiting": "Noch keine Antwort.",
+      "ready": "Eine Antwort ist da. Du kannst sie nur einmal öffnen.",
+      "open": "Antwort öffnen"
+    },
+    "reply": {
+      "title": "Antwort",
+      "text": "Kopiere oder speichere die Antwort jetzt. Sie lässt sich nicht noch einmal anzeigen."
+    },
+    "error": {
+      "noWebCrypto": "Dein Browser kann hier keinen Schlüssel erzeugen, weil WebCrypto fehlt. WebCrypto gibt es nur auf Seiten, die über HTTPS geladen wurden. Öffne diese Seite über HTTPS oder in einem aktuellen Browser.",
+      "save": "Dein Browser konnte den privaten Schlüssel nicht speichern, deshalb gibt es keinen Link. Erlaube dieser Website, Daten zu speichern, oder verwende einen anderen Browser.",
+      "load": "Die Anfrage-Links dieses Browsers ließen sich nicht lesen. Erlaube dieser Website, Daten zu speichern, und lade die Seite neu.",
+      "gone": "Es gibt keine Antwort zum Öffnen. Die Anfrage ist unbekannt oder abgelaufen, oder die Antwort wurde schon geöffnet.",
+      "rateLimited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut.",
+      "unreachable": "Der Server war nicht erreichbar. Versuche es erneut, sobald die Verbindung wieder steht.",
+      "openFailed": "Der Server war nicht erreichbar. Sieh noch einmal nach einer Antwort. Ist keine mehr da, ist sie verloren, vielleicht durch diesen Versuch.",
+      "unsupported": "Diese Antwort nutzt ein Format, das diese Seite nicht kennt. Der Server hat sie schon gelöscht.",
+      "damaged": "Die Antwort ließ sich nicht entschlüsseln. Der Server hat sie schon gelöscht, sie ist also verloren.",
+      "left": "Du hast diese Seite verlassen, deshalb wird die Antwort nicht mehr angezeigt. Sie lässt sich nicht noch einmal anzeigen."
+    }
+  },
+  "reply": {
+    "title": "Ein Geheimnis senden",
+    "lead": "Mit diesem Link bittet dich jemand um ein Geheimnis. Dein Browser verschlüsselt es für den Browser, in dem der Link erstellt wurde. Der Link nimmt eine Antwort an.",
+    "submit": "Geheimnis senden",
+    "checking": {
+      "title": "Link wird geprüft",
+      "text": "Die Seite fragt beim Server nach, ob der Link noch eine Antwort annimmt."
+    },
+    "sent": {
+      "title": "Geheimnis gesendet",
+      "text": "Nur der Browser, in dem der Link erstellt wurde, kann es lesen. Du kannst diese Seite schließen."
+    },
+    "error": {
+      "title": "Das Geheimnis lässt sich nicht senden",
+      "noKey": "In diesem Link fehlt ein gültiger Schlüssel. Rufe den Link genau so auf, wie du ihn bekommen hast, mit dem ganzen Teil nach dem #.",
+      "gone": "Der Link ist unbekannt, abgelaufen oder schon verwendet. Bitte um einen neuen.",
+      "rateLimited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut.",
+      "unreachable": "Der Server war nicht erreichbar. Versuche es erneut, sobald die Verbindung wieder steht.",
+      "maybeUsed": "Das Geheimnis ist vielleicht nicht angekommen, und der Link ist vielleicht verbraucht. Versuche es erneut. Meldet die Seite dann, dass der Link schon verwendet ist, bitte um einen neuen.",
+      "noWebCrypto": "Dein Browser kann hier nicht verschlüsseln, weil WebCrypto fehlt. WebCrypto gibt es nur auf Seiten, die über HTTPS geladen wurden. Öffne diesen Link über HTTPS oder in einem aktuellen Browser."
+    },
+    "retry": "Link erneut prüfen"
   }
 }

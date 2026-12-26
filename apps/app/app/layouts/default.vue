@@ -50,6 +50,9 @@ const sourceUrl = 'https://github.com/ostendorf-cloud/burnlink'
         <NuxtLink :to="localePath('/security')" class="underline-offset-4 hover:underline">{{
           t('footer.security')
         }}</NuxtLink>
+        <NuxtLink :to="localePath('/request')" class="underline-offset-4 hover:underline">{{
+          t('footer.request')
+        }}</NuxtLink>
         <a
           v-if="docsUrl"
           :href="docsUrl"

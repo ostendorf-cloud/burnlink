@@ -19,6 +19,15 @@ export class MissingKeyError extends Error {
   }
 }
 
+/** isLinkId reports whether text is an id: the canonical base64url of exactly 16 bytes. */
+export function isLinkId(text: string): boolean {
+  try {
+    return decodeBase64url(text).length === ID_BYTES
+  } catch {
+    return false
+  }
+}
+
 /** secretURL builds the link a sender shares. The path is the localized path of the page. */
 export function secretURL(origin: string, path: string, id: string, linkKey: Bytes): string {
   return `${origin}${path}#${id}.${encodeBase64url(linkKey)}`
@@ -34,14 +43,12 @@ export function linkFromFragment(fragment: string): { id: string; key: Bytes } {
   const parts = fragment.split('.')
   if (parts.length !== 2) throw new MissingKeyError()
   const [id, encodedKey] = parts as [string, string]
-  let idBytes: Bytes
   let key: Bytes
   try {
-    idBytes = decodeBase64url(id)
     key = decodeBase64url(encodedKey)
   } catch {
     throw new MissingKeyError()
   }
-  if (idBytes.length !== ID_BYTES || key.length !== KEY_BYTES) throw new MissingKeyError()
+  if (!isLinkId(id) || key.length !== KEY_BYTES) throw new MissingKeyError()
   return { id, key }
 }

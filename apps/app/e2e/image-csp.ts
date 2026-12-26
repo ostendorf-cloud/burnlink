@@ -44,7 +44,8 @@ try {
 
   const other = await context.newPage()
   watch(other)
-  for (const path of ['/de-DE/', '/en-US/security', '/de-DE/security']) {
+  // The request pages load without a call that changes anything: the image runs with a small burst.
+  for (const path of ['/de-DE/', '/en-US/security', '/de-DE/security', '/en-US/request', '/de-DE/request']) {
     await other.goto(at(path))
     await other.getByRole('heading', { level: 1 }).waitFor()
   }
