@@ -10,8 +10,9 @@ once, a Nuxt page in `apps/app` is the interface.
 - `cmd/server` and `internal/` are the API. The handlers are written by hand: the answers of the
   secret endpoints are fixed to the byte.
 - `internal/payload` and `apps/app/app/utils/crypto.ts` are the two sides of one format. The
-  constants are in `internal/payload/format.json`, the vectors in `testdata/format`. Read
-  `decisions/` before changing either.
+  constants are in `internal/payload/format.json`, the vectors in `testdata/format`. The sealed
+  reply of a request link is a second format, with `request-crypto.ts` and
+  `internal/payload/request-format.json`. Read `decisions/` before changing either.
 - `apps/docs` is the docs site on the duxt layer, built from `docs/` (English) and `docs/de/` (German)
   and from `api/openapi.yaml`. Both languages carry a prefix: `/en-US` and `/de-DE`. Write a page in
   both languages.
@@ -29,8 +30,8 @@ once, a Nuxt page in `apps/app` is the interface.
 - The skills of `ostendorf-cloud-skills` apply. A decision record in `decisions/` wins over a
   skill in this repository.
 - A secret, a key, a passphrase or an id never goes into a log, a metric label or an error text.
-- Every answer under `/api/v1/secrets` keeps its fixed shape: one `404` for everything that is
-  not available, `no-store` and `no-referrer` on all of them.
+- Every answer under `/api/v1/secrets` and `/api/v1/requests` keeps its fixed shape: one `404`
+  for everything that is not available, `no-store` and `no-referrer` on all of them.
 - Every source file starts with an SPDX line. Text in the interface lives in
   `apps/app/i18n/locales`, in English and German.
 
@@ -46,3 +47,7 @@ once, a Nuxt page in `apps/app` is the interface.
 - recipient, sender: word around them ("wer den Link bekommt"), never both genders side by side
 - salt: das Salt
 - another channel: "auf einem anderen Weg"
+- request link: der Anfrage-Link
+- to request a secret: "ein Geheimnis anfordern"
+- reply: die Antwort
+- private key: der private Schlüssel
