@@ -20,6 +20,7 @@ var refused = mustPrefixes(
 	"240.0.0.0/4",     // reserved, includes the broadcast address
 	"64:ff9b::/96",    // NAT64
 	"64:ff9b:1::/48",  // local use NAT64
+	"2001::/32",       // Teredo, embeds an IPv4 address
 	"2001:db8::/32",   // documentation
 	"2002::/16",       // 6to4, embeds an IPv4 address
 )

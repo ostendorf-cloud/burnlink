@@ -64,6 +64,7 @@ func TestAllowed(t *testing.T) {
 		{"255.255.255.255", false, false},
 		{"64:ff9b::7f00:1", false, false},
 		{"2002:7f00:1::", false, false},
+		{"2001:0:4136:e378:8000:63bf:3fff:fdd2", false, false},
 		{"2001:db8::1", false, false},
 	} {
 		addr := netip.MustParseAddr(tt.addr)
