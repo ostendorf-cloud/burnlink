@@ -60,8 +60,9 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   expect((await state(reader)).calls.open).toBe(1)
   // The key is gone from the address bar.
   expect(reader.url()).not.toContain('#')
-  // The server redirects the address of a page to the one with a slash.
-  expect(new URL(reader.url()).pathname).toBe('/en-US/s/')
+  // The server redirected to the address with a slash. The router then writes the address of its
+  // route, without one, a moment after the reveal.
+  await expect(reader).toHaveURL(/\/en-US\/s$/)
   expect(appPaths.length).toBeGreaterThan(0)
   for (const path of appPaths) expect(path).not.toContain(id)
 
