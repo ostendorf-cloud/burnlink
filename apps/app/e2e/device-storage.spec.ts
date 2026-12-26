@@ -39,23 +39,27 @@ const pages = [
   },
 ]
 
+// The server redirects the address of a page to the one with a slash. The browser keeps the fragment.
+const withSlash = (url: string) => url.replace(/\/(s|r|request)(?=#|$)/, '/$1/')
+
 for (const { path, key, heading, address } of pages) {
   test(`${path}: the first page does not load, and a reload brings it back`, async ({ page }) => {
     const target = await address(page)
+    const served = withSlash(target)
     const reader = await page.context().newPage()
     const chunk = `**/_nuxt/${pageChunk(key)}`
     await reader.route(chunk, (route) => route.fulfill({ status: 404 }))
     await reader.goto(target)
     await expect(reader.getByRole('heading', { name: 'This page did not load' })).toBeVisible()
     await reader.waitForLoadState('networkidle')
-    expect(reader.url()).toBe(target)
+    expect(reader.url()).toBe(served)
     expect(await kept(reader)).toEqual(nothing)
     await expect(reader.getByRole('button', { name: /^Language:/ })).toHaveCount(0)
 
     await reader.unroute(chunk)
     await reader.getByRole('button', { name: 'Reload the page' }).click()
     await expect(reader.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
-    expect(reader.url()).toBe(target)
+    expect(reader.url()).toBe(served)
     expect(await kept(reader)).toEqual(nothing)
     if (path === '/s') {
       await reader.getByRole('button', { name: 'Reveal the secret' }).click()
@@ -81,24 +85,27 @@ for (const { path, key, heading, address } of pages) {
     expect(await kept(reader)).toEqual(nothing)
     await reader.goBack()
     await expect(reader.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
-    expect(reader.url()).toBe(target)
+    expect(reader.url()).toBe(withSlash(target))
   })
 }
 
 test('the color mode is stored only after a choice', async ({ page }) => {
   await page.goto('/en-US/')
-  const mode = page.getByRole('button', { name: /^Color mode:/ })
-  await expect(mode).toHaveAccessibleName(/^Color mode: System/)
+  const mode = page.getByRole('button', { name: 'Color mode' })
+  const choose = async (name: string) => {
+    await mode.click()
+    await page.getByRole('menuitemradio', { name }).click()
+  }
   await page.waitForLoadState('networkidle')
   expect(await kept(page)).toEqual(nothing)
 
   for (const value of ['light', 'dark']) {
-    await mode.click()
+    await choose(value === 'light' ? 'Light' : 'Dark')
     await expect.poll(async () => (await kept(page)).local).toEqual({ 'ui-color-mode': value })
   }
   await page.reload()
-  await expect(mode).toHaveAccessibleName(/^Color mode: Dark/)
-  await mode.click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await choose('System')
   await expect.poll(() => kept(page)).toEqual(nothing)
 })
 
@@ -116,10 +123,7 @@ test.describe('a German browser', () => {
     await page.getByRole('button', { name: /^Sprache:/ }).click()
     await page.getByRole('menuitemradio', { name: 'English' }).click()
     await expect(page.getByRole('heading', { name: 'Share a secret' })).toBeVisible()
-    const cookies = await page.context().cookies()
-    expect(cookies).toMatchObject([
-      { name: 'burnlink_locale', value: 'en-US', path: '/', secure: true, sameSite: 'Lax' },
-    ])
+    await expect.poll(() => kept(page)).toEqual({ ...nothing, local: { 'ui-locale': 'en-US' } })
     await page.goto('/')
     await expect(page).toHaveURL(/\/en-US\/?$/)
   })

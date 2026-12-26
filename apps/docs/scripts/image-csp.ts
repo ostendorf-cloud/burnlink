@@ -124,6 +124,10 @@ try {
     .getByText(/passphrase/i)
     .first()
     .waitFor({ timeout: 10_000 })
+
+  // The site sets no cookie, also not for the language.
+  const cookies = await page.context().cookies()
+  if (cookies.length > 0) problems.push(`cookies were set: ${cookies.map((c) => c.name).join(', ')}`)
 } catch (error) {
   problems.push(`the check failed: ${error instanceof Error ? error.message : String(error)}`)
 } finally {

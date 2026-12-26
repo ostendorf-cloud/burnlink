@@ -55,6 +55,71 @@ spec:
             - name: STATIC_SERVER_VAR_PRIVACY_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- /* A switch writes "true" only when it is on: the image takes any text as on. */}}
+            {{- if .Values.app.privacySelfHosting }}
+            - name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+              value: "true"
+            {{- end }}
+            {{- if .Values.app.privacyHetznerHosting }}
+            - name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING
+              value: "true"
+            {{- end }}
+            {{- if .Values.app.privacyCloudflare }}
+            - name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE
+              value: "true"
+            {{- end }}
+            {{- if .Values.app.privacyHetznerMail }}
+            - name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
+              value: "true"
+            {{- end }}
+            {{- with .Values.app.operator.name }}
+            - name: STATIC_SERVER_VAR_OPERATOR_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.street }}
+            - name: STATIC_SERVER_VAR_OPERATOR_STREET
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.postalCode }}
+            - name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.city }}
+            - name: STATIC_SERVER_VAR_OPERATOR_CITY
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.email }}
+            - name: STATIC_SERVER_VAR_OPERATOR_EMAIL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.country }}
+            - name: STATIC_SERVER_VAR_OPERATOR_COUNTRY
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.phone }}
+            - name: STATIC_SERVER_VAR_OPERATOR_PHONE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.representative }}
+            - name: STATIC_SERVER_VAR_OPERATOR_REPRESENTATIVE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.register }}
+            - name: STATIC_SERVER_VAR_OPERATOR_REGISTER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.vatId }}
+            - name: STATIC_SERVER_VAR_OPERATOR_VAT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.contentResponsible }}
+            - name: STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.operator.dataProtection }}
+            - name: STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION
+              value: {{ . | quote }}
+            {{- end }}
             {{- with include "burnlink.docsUrl" . }}
             - name: STATIC_SERVER_VAR_DOCS_URL
               value: {{ . | quote }}

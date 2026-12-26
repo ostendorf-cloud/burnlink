@@ -4,9 +4,10 @@ import { Flame } from '@lucide/vue'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
+const { languages, language, languageName } = useLanguage()
 
-// The imprint and the privacy policy are hosted by the operator elsewhere, and so are the docs. Their
-// addresses are run-time settings: without one, the link is left out.
+// The imprint, the privacy policy and the docs are run-time settings: without an address, the link
+// is left out.
 const imprintUrl = ref('')
 const privacyUrl = ref('')
 const docsUrl = ref('')
@@ -17,77 +18,55 @@ onMounted(async () => {
   docsUrl.value = loaded.docsUrl
 })
 const sourceUrl = 'https://github.com/ostendorf-cloud/burnlink'
+const year = new Date().getFullYear()
 </script>
 
 <template>
   <div class="flex min-h-dvh flex-col">
     <SkipLink />
-    <header class="border-b">
-      <div class="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
-        <NuxtLink
-          :to="localePath('/')"
-          class="flex items-center gap-2 rounded-sm text-lg font-semibold focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
+    <CustomSiteHeader
+      v-model="language"
+      container-class="max-w-2xl"
+      :home-to="localePath('/')"
+      :home-label="t('app.name')"
+      :nav-label="t('nav.label')"
+      :locales="languages"
+      :language-label="t('preferences.languageNow', { name: languageName })"
+      :theme-label="t('preferences.theme')"
+      :light-label="t('theme.light')"
+      :dark-label="t('theme.dark')"
+      :system-label="t('theme.system')"
+    >
+      <template #logo>
+        <span class="flex items-center gap-2 text-lg font-semibold">
           <Flame class="size-5 text-primary" aria-hidden="true" />
           {{ t('app.name') }}
-        </NuxtLink>
-        <div class="flex items-center gap-1">
-          <LocaleMenu />
-          <ColorModeButton />
-        </div>
-      </div>
-    </header>
+        </span>
+      </template>
+    </CustomSiteHeader>
 
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-2xl flex-1 px-4 py-8 outline-none">
       <slot />
     </main>
 
-    <footer class="border-t">
-      <nav
-        :aria-label="t('footer.label')"
-        class="mx-auto flex max-w-2xl flex-wrap gap-x-4 gap-y-1 px-4 py-4 text-sm text-muted-foreground"
-      >
-        <NuxtLink :to="localePath('/security')" class="underline-offset-4 hover:underline">{{
-          t('footer.security')
-        }}</NuxtLink>
-        <NuxtLink :to="localePath('/request')" class="underline-offset-4 hover:underline">{{
-          t('footer.request')
-        }}</NuxtLink>
-        <NuxtLink :to="localePath('/cli')" class="underline-offset-4 hover:underline">{{
-          t('footer.cli')
-        }}</NuxtLink>
-        <a
-          v-if="docsUrl"
-          :href="docsUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="underline-offset-4 hover:underline"
-          >{{ t('footer.docs') }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
-        >
-        <a
-          v-if="imprintUrl"
-          :href="imprintUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="underline-offset-4 hover:underline"
-          >{{ t('footer.imprint') }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
-        >
-        <a
-          v-if="privacyUrl"
-          :href="privacyUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="underline-offset-4 hover:underline"
-          >{{ t('footer.privacy') }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
-        >
-        <a
-          :href="sourceUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="underline-offset-4 hover:underline"
-          >{{ t('footer.source') }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
-        >
-      </nav>
-    </footer>
+    <CustomSiteFooter
+      container-class="max-w-2xl"
+      :copyright="t('footer.copyright', { year })"
+      :repository-url="sourceUrl"
+      :docs-url="docsUrl"
+      :imprint-url="imprintUrl"
+      :privacy-url="privacyUrl"
+      :repository-label="t('footer.source')"
+      :docs-label="t('footer.docs')"
+      :imprint-label="t('footer.imprint')"
+      :privacy-label="t('footer.privacy')"
+      :links-label="t('footer.label')"
+      :legal-label="t('footer.legal')"
+      :links="[
+        { to: localePath('/security'), label: t('footer.security') },
+        { to: localePath('/request'), label: t('footer.request') },
+        { to: localePath('/cli'), label: t('footer.cli') },
+      ]"
+    />
   </div>
 </template>

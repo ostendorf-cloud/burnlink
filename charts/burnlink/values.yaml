@@ -105,10 +105,44 @@ app:
   behindTlsProxy: true
   # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
   logLevel: "info"
-  # -- Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty hides the link in the footer.
+  # -- Address of the imprint (`STATIC_SERVER_VAR_IMPRINT_URL`): the page `/imprint` of this app, for example `https://<host>/imprint`, or a page of your own. Empty hides the link in the footer.
   imprintUrl: ""
-  # -- Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer.
+  # -- Address of the privacy policy (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty hides the link in the footer.
   privacyUrl: ""
+  # -- Show the block of the privacy page on hosting on your own hardware in Germany (`STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`).
+  privacySelfHosting: false
+  # -- Show the block on a server rented from Hetzner Online GmbH in Germany or Finland. It wins over `app.privacySelfHosting` (`STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING`).
+  privacyHetznerHosting: false
+  # -- Show the block on delivery through the proxy of Cloudflare (`STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE`).
+  privacyCloudflare: false
+  # -- Add the paragraph on your own mail server on a server rented from Hetzner to the contact block (`STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL`).
+  privacyHetznerMail: false
+  # The operator of the imprint and the privacy page. Plain ASCII, at most 200 characters each. The pages show their text only with name, street, postalCode, city and email. These values alone add no link: set `app.imprintUrl` and `app.privacyUrl`.
+  operator:
+    # -- Operator: name (`STATIC_SERVER_VAR_OPERATOR_NAME`).
+    name: ""
+    # -- Operator: street (`STATIC_SERVER_VAR_OPERATOR_STREET`).
+    street: ""
+    # -- Operator: postal code (`STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE`).
+    postalCode: ""
+    # -- Operator: city (`STATIC_SERVER_VAR_OPERATOR_CITY`).
+    city: ""
+    # -- Operator: email address (`STATIC_SERVER_VAR_OPERATOR_EMAIL`).
+    email: ""
+    # -- Operator: country, shown in the English text (`STATIC_SERVER_VAR_OPERATOR_COUNTRY`).
+    country: ""
+    # -- Operator: phone number (`STATIC_SERVER_VAR_OPERATOR_PHONE`).
+    phone: ""
+    # -- Operator: representative (`STATIC_SERVER_VAR_OPERATOR_REPRESENTATIVE`).
+    representative: ""
+    # -- Operator: register entry (`STATIC_SERVER_VAR_OPERATOR_REGISTER`).
+    register: ""
+    # -- Operator: VAT ID (`STATIC_SERVER_VAR_OPERATOR_VAT_ID`).
+    vatId: ""
+    # -- Operator: person responsible for the content (`STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE`).
+    contentResponsible: ""
+    # -- Operator: data protection contact (`STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION`).
+    dataProtection: ""
   # -- Address of the docs (`STATIC_SERVER_VAR_DOCS_URL`), for the link in the footer. Empty means `https://<docs.host>` while `docs.enabled` is on and `docs.host` is set, and no link otherwise.
   docsUrl: ""
   # -- More environment variables of the app, in the form of a container `env` list. An entry may use `valueFrom`.
@@ -146,9 +180,9 @@ docs:
   behindTlsProxy: true
   # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
   logLevel: "info"
-  # -- Address of the imprint on the central legal site (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means `app.imprintUrl`.
+  # -- Address of the imprint (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means `app.imprintUrl`.
   imprintUrl: ""
-  # -- Address of the privacy policy on the central legal site (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means `app.privacyUrl`.
+  # -- Address of the privacy policy (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means `app.privacyUrl`.
   privacyUrl: ""
   # -- More environment variables of the docs, in the form of a container `env` list. An entry may use `valueFrom`.
   extraEnv: []

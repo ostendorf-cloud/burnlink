@@ -49,6 +49,11 @@ try {
     await other.goto(at(path))
     await other.getByRole('heading', { level: 1 }).waitFor()
   }
+  // The legal pages show their text with the made up operator of compose.yaml.
+  for (const path of ['/en-US/imprint/', '/de-DE/imprint/', '/en-US/privacy/', '/de-DE/privacy/']) {
+    await other.goto(at(path))
+    await other.getByText('Example Operator').first().waitFor()
+  }
 } catch (error) {
   problems.push(String(error))
 } finally {

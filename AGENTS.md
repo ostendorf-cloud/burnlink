@@ -32,6 +32,8 @@ once, `apps/app` (Nuxt) is the interface.
 - No secret, key, passphrase, id or notification target goes into a log, metric label or error.
 - Every answer under `/api/v1/secrets` and `/api/v1/requests` keeps its fixed shape: one `404`
   for everything that is not available, `no-store` and `no-referrer` on all of them.
+- The own text of the privacy page is `apps/app/app/legal/privacy.ts`. Change it with the data the app or the
+  API handles. It is content with all rights reserved (`NOTICE`), so it has no SPDX line.
 - Every source file starts with an SPDX line. Text in the interface lives in
   `apps/app/i18n/locales`, in English and German.
 

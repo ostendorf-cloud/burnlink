@@ -23,6 +23,11 @@
       "type": "integer",
       "minimum": 0
     },
+    "operatorValue": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9 \\-_.,:@/+()!?#~*]*$"
+    },
     "duration": {
       "type": "string",
       "pattern": "^([0-9]+d|([0-9]+(h|m|s))+)?$"
@@ -132,6 +137,28 @@
         "logLevel": { "$ref": "#/definitions/logLevel" },
         "imprintUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
         "privacyUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "privacySelfHosting": { "type": "boolean" },
+        "privacyHetznerHosting": { "type": "boolean" },
+        "privacyCloudflare": { "type": "boolean" },
+        "privacyHetznerMail": { "type": "boolean" },
+        "operator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "$ref": "#/definitions/operatorValue" },
+            "street": { "$ref": "#/definitions/operatorValue" },
+            "postalCode": { "$ref": "#/definitions/operatorValue" },
+            "city": { "$ref": "#/definitions/operatorValue" },
+            "email": { "$ref": "#/definitions/operatorValue" },
+            "country": { "$ref": "#/definitions/operatorValue" },
+            "phone": { "$ref": "#/definitions/operatorValue" },
+            "representative": { "$ref": "#/definitions/operatorValue" },
+            "register": { "$ref": "#/definitions/operatorValue" },
+            "vatId": { "$ref": "#/definitions/operatorValue" },
+            "contentResponsible": { "$ref": "#/definitions/operatorValue" },
+            "dataProtection": { "$ref": "#/definitions/operatorValue" }
+          }
+        },
         "docsUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
         "extraEnv": { "$ref": "#/definitions/extraEnv" },
         "resources": { "type": "object" },

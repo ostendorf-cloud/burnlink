@@ -60,7 +60,9 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   expect((await state(reader)).calls.open).toBe(1)
   // The key is gone from the address bar.
   expect(reader.url()).not.toContain('#')
-  expect(new URL(reader.url()).pathname).toBe('/en-US/s')
+  // The server redirected to the address with a slash. The router then writes the address of its
+  // route, without one, a moment after the reveal.
+  await expect(reader).toHaveURL(/\/en-US\/s$/)
   expect(appPaths.length).toBeGreaterThan(0)
   for (const path of appPaths) expect(path).not.toContain(id)
 
@@ -153,6 +155,9 @@ test('the page of a secret asks search engines to stay away', async ({ page }) =
   const robots = await (await page.request.get('/robots.txt')).text()
   expect(robots).toContain('Disallow: /de-DE/s$')
   expect(robots).toContain('Disallow: /en-US/s$')
+  for (const path of ['/de-DE/s/', '/en-US/s/', '/de-DE/r/', '/en-US/r/']) {
+    expect(robots.split('\n')).toContain(`Disallow: ${path}`)
+  }
   // A plain prefix rule would also block the security page.
   expect(robots).not.toContain('/de-DE/security')
   expect(robots.split('\n')).not.toContain('Disallow: /de-DE/s')
@@ -177,9 +182,8 @@ test('the language and the color mode can be switched', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
 
-  const mode = page.getByRole('button', { name: /^Farbmodus:/ })
-  await mode.click()
-  await mode.click()
+  await page.getByRole('button', { name: 'Farbmodus' }).click()
+  await page.getByRole('menuitemradio', { name: 'Dunkel' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
 })
 
@@ -187,15 +191,16 @@ test('the security page and the legal links are there', async ({ page }) => {
   await page.goto('/en-US/security')
   await expect(page.getByRole('heading', { name: 'How a secret stays secret' })).toBeVisible()
   await expect(page.getByText('600,000 iterations')).toBeVisible()
-  const footer = page.getByRole('navigation', { name: 'Footer' })
-  await expect(footer.getByRole('link', { name: /^Imprint/ })).toHaveAttribute(
+  const legal = page.getByRole('navigation', { name: 'Legal' })
+  await expect(legal.getByRole('link', { name: 'Imprint' })).toHaveAttribute(
     'href',
     'https://legal.example/imprint',
   )
-  await expect(footer.getByRole('link', { name: /^Privacy/ })).toHaveAttribute(
+  await expect(legal.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
     'href',
     'https://legal.example/privacy',
   )
+  const footer = page.getByRole('navigation', { name: 'Footer' })
   await expect(footer.getByRole('link', { name: /^Docs/ })).toHaveAttribute(
     'href',
     'https://docs.example.com',
@@ -217,8 +222,7 @@ test('without addresses the footer leaves out the legal links', async ({ page })
   const footer = page.getByRole('navigation', { name: 'Footer' })
   await expect(footer.getByRole('link', { name: /^How it works/ })).toBeVisible()
   await expect(footer.getByRole('link', { name: /^Source on GitHub/ })).toBeVisible()
-  await expect(footer.getByRole('link', { name: /^Imprint/ })).toHaveCount(0)
-  await expect(footer.getByRole('link', { name: /^Privacy/ })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Legal' })).toHaveCount(0)
   await expect(footer.getByRole('link', { name: /^Docs/ })).toHaveCount(0)
 })
 
@@ -272,7 +276,7 @@ test('without WebCrypto nothing is taken or sent', async ({ page }) => {
   await reader.goto(link)
   await expect(reader.getByText('This browser cannot decrypt here')).toBeVisible()
   await expect(reader.getByRole('button', { name: 'Reveal the secret' })).toHaveCount(0)
-  expect(reader.url()).toBe(link)
+  expect(reader.url()).toBe(link.replace('/s#', '/s/#'))
   expect((await state(reader)).calls.open).toBe(before)
 
   await page.goto('/en-US/')
@@ -516,7 +520,7 @@ test('a page that fails to load puts no link into the session storage', async ({
     if (request.isNavigationRequest()) missing = false
   })
   await reader.getByRole('link', { name: 'How it works' }).click()
-  await expect(reader).toHaveURL(/\/en-US\/security$/)
+  await expect(reader).toHaveURL(/\/en-US\/security\/$/)
   await expect(reader.getByRole('heading', { level: 1 })).toBeVisible()
   await expectNoLinkStored(reader, link)
 })

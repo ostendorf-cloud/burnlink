@@ -4,6 +4,8 @@
 // never reaches this file.
 import { ApiError, createApiClient, type ApiClient, type Schemas } from '@burnlink/api-client'
 
+import type { Operator } from '#ui/operator'
+
 import { decodeBase64, encodeBase64, type Bytes } from './crypto'
 
 export type SecretConfig = Schemas['Config']
@@ -22,9 +24,44 @@ export interface RuntimeSettings {
   privacyUrl: string
   /** The address of the documentation, or an empty string for no link. */
   docsUrl: string
+  /** The operator of the imprint and the privacy page. A value that is not set is an empty string. */
+  operator: Required<Operator>
+  /** The blocks of the privacy page about the deployment. An empty string leaves one out. */
+  privacySelfHosting: string
+  privacyHetznerHosting: string
+  privacyCloudflare: string
+  privacyHetznerMail: string
 }
 
-const none: RuntimeSettings = { apiUrl: '', imprintUrl: '', privacyUrl: '', docsUrl: '' }
+const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** The settings of the fields of /config.json, each missing or wrong one as an empty string. */
+function fromFields(fields: Record<string, unknown>): RuntimeSettings {
+  return {
+    apiUrl: text(fields.api_url),
+    imprintUrl: linkAddress(fields.imprint_url),
+    privacyUrl: linkAddress(fields.privacy_url),
+    docsUrl: linkAddress(fields.docs_url),
+    operator: {
+      name: text(fields.operator_name),
+      street: text(fields.operator_street),
+      postalCode: text(fields.operator_postal_code),
+      city: text(fields.operator_city),
+      email: text(fields.operator_email),
+      country: text(fields.operator_country),
+      phone: text(fields.operator_phone),
+      representative: text(fields.operator_representative),
+      register: text(fields.operator_register),
+      vatId: text(fields.operator_vat_id),
+      contentResponsible: text(fields.operator_content_responsible),
+      dataProtection: text(fields.operator_data_protection),
+    },
+    privacySelfHosting: text(fields.privacy_self_hosting),
+    privacyHetznerHosting: text(fields.privacy_hetzner_hosting),
+    privacyCloudflare: text(fields.privacy_cloudflare),
+    privacyHetznerMail: text(fields.privacy_hetzner_mail),
+  }
+}
 
 /** A link address counts only as an absolute http or https URL, so no other scheme reaches an href. */
 function linkAddress(value: unknown): string {
@@ -38,10 +75,10 @@ function linkAddress(value: unknown): string {
 }
 
 /**
- * Reads /config.json, which static-server writes from its settings STATIC_SERVER_VAR_API_URL,
- * STATIC_SERVER_VAR_IMPRINT_URL, STATIC_SERVER_VAR_PRIVACY_URL and STATIC_SERVER_VAR_DOCS_URL. The
- * file is optional: without it, in development and in the image without these settings, the page
- * calls its own origin and shows no imprint, privacy and docs links.
+ * Reads /config.json, which static-server writes from its settings STATIC_SERVER_VAR_*, see
+ * build/app/static-server.yaml. The file is optional: without it, in development and in the image
+ * without these settings, the page calls its own origin, shows no imprint, privacy and docs links,
+ * and its legal pages have no operator.
  */
 export async function loadSettings(
   doFetch: typeof fetch = (...args) => fetch(...args),
@@ -49,26 +86,12 @@ export async function loadSettings(
   try {
     const response = await doFetch('/config.json', { cache: 'no-store' })
     if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) {
-      return { ...none }
+      return fromFields({})
     }
     const body: unknown = await response.json()
-    const fields =
-      typeof body === 'object' && body !== null
-        ? (body as {
-            api_url?: unknown
-            imprint_url?: unknown
-            privacy_url?: unknown
-            docs_url?: unknown
-          })
-        : {}
-    return {
-      apiUrl: typeof fields.api_url === 'string' ? fields.api_url : '',
-      imprintUrl: linkAddress(fields.imprint_url),
-      privacyUrl: linkAddress(fields.privacy_url),
-      docsUrl: linkAddress(fields.docs_url),
-    }
+    return fromFields(typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
   } catch {
-    return { ...none }
+    return fromFields({})
   }
 }
 

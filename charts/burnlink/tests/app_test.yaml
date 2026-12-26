@@ -35,6 +35,73 @@ tests:
       - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_IMPRINT_URL")].value', value: "https://legal.example/imprint" }
       - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_URL")].value', value: "https://legal.example/privacy" }
 
+  - it: sets no operator and no privacy block without values
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_NAME")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_STREET")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_CITY")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_EMAIL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_COUNTRY")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_PHONE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_REPRESENTATIVE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_REGISTER")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_VAT_ID")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION")]' }
+
+  - it: passes every value of the operator and every privacy block that is on
+    set:
+      app.privacySelfHosting: true
+      app.privacyHetznerHosting: true
+      app.privacyCloudflare: true
+      app.privacyHetznerMail: true
+      app.operator.name: "Example Operator"
+      app.operator.street: "Example Street 1"
+      app.operator.postalCode: "12345"
+      app.operator.city: "Example City"
+      app.operator.email: "legal@example.com"
+      app.operator.country: "Exampleland"
+      app.operator.phone: "+49 000 0000000"
+      app.operator.representative: "Example Representative"
+      app.operator.register: "Example Register HRB 0000"
+      app.operator.vatId: "DE000000000"
+      app.operator.contentResponsible: "Example Editor"
+      app.operator.dataProtection: "privacy@example.com"
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING")].value', value: "true" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING")].value', value: "true" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE")].value', value: "true" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL")].value', value: "true" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_NAME")].value', value: "Example Operator" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_STREET")].value', value: "Example Street 1" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE")].value', value: "12345" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_CITY")].value', value: "Example City" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_EMAIL")].value', value: "legal@example.com" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_COUNTRY")].value', value: "Exampleland" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_PHONE")].value', value: "+49 000 0000000" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_REPRESENTATIVE")].value', value: "Example Representative" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_REGISTER")].value', value: "Example Register HRB 0000" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_VAT_ID")].value', value: "DE000000000" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE")].value', value: "Example Editor" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION")].value', value: "privacy@example.com" }
+
+  - it: writes nothing for a privacy block that is off
+    set:
+      app.privacySelfHosting: false
+      app.privacyHetznerHosting: false
+      app.privacyCloudflare: false
+      app.privacyHetznerMail: false
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL")]' }
+
   - it: passes the address of the docs
     set:
       app.docsUrl: https://docs.example.com/en-US

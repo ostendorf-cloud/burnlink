@@ -1,20 +1,64 @@
 # SPDX-License-Identifier: Apache-2.0
-mode: spa
+# A site, not a single page app: every page and language has its file, the addresses without a language
+# have the start page, and an unknown path answers 404 with 404.html, which is the app shell.
+mode: site
 
 variables:
   # The origin of the API, when it is not the origin of the page. Empty means the page calls its own
   # origin, where a proxy routes /api to the API.
   api_url: {type: url}
-  # The address of the imprint on the central legal site. Empty hides the link in the footer.
+  # The address of the imprint, the page /imprint of this app or a page of your own. Empty hides the
+  # link in the footer.
   imprint_url: {type: url}
-  # The address of the privacy policy on the central legal site. Empty hides the link in the footer.
+  # The address of the privacy policy, with the same rule.
   privacy_url: {type: url}
   # The address of the documentation site. Empty hides the link in the footer.
   docs_url: {type: url}
+  # The blocks of the privacy page about the deployment. Any text turns one on, also "false".
+  privacy_self_hosting: {type: text}
+  privacy_hetzner_hosting: {type: text}
+  privacy_cloudflare: {type: text}
+  privacy_hetzner_mail: {type: text}
+  # The operator, for the imprint and the privacy page. ASCII only. The pages show their text only
+  # with the name, the street, the postal code, the city and the email address.
+  operator_name: {type: text}
+  operator_street: {type: text}
+  operator_postal_code: {type: text}
+  operator_city: {type: text}
+  operator_email: {type: text}
+  operator_country: {type: text}
+  operator_phone: {type: text}
+  operator_representative: {type: text}
+  operator_register: {type: text}
+  operator_vat_id: {type: text}
+  operator_content_responsible: {type: text}
+  operator_data_protection: {type: text}
 
 runtime_config:
   path: /config.json
-  variables: [api_url, imprint_url, privacy_url, docs_url]
+  variables:
+    [
+      api_url,
+      imprint_url,
+      privacy_url,
+      docs_url,
+      privacy_self_hosting,
+      privacy_hetzner_hosting,
+      privacy_cloudflare,
+      privacy_hetzner_mail,
+      operator_name,
+      operator_street,
+      operator_postal_code,
+      operator_city,
+      operator_email,
+      operator_country,
+      operator_phone,
+      operator_representative,
+      operator_register,
+      operator_vat_id,
+      operator_content_responsible,
+      operator_data_protection,
+    ]
 
 csp:
   # The calls of the page. 'self' is always allowed, so the page may call its own origin.

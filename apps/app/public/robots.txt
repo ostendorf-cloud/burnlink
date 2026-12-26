@@ -3,3 +3,7 @@ Disallow: /de-DE/s$
 Disallow: /en-US/s$
 Disallow: /de-DE/r$
 Disallow: /en-US/r$
+Disallow: /de-DE/s/
+Disallow: /en-US/s/
+Disallow: /de-DE/r/
+Disallow: /en-US/r/

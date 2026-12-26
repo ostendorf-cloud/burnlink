@@ -24,8 +24,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     window.location.assign(router.resolve(to).href)
   })
 
-  // The language detection navigates to the start page once the app is mounted. That would take the
-  // link out of the address, and a reload could not bring it back.
+  // The i18n module navigates once more when the app starts, also after the first navigation failed.
+  // That would take the link out of the address, and a reload could not bring it back.
   router.beforeEach((_to, from) => {
     if (failed.value && from === START_LOCATION) return false
   })
