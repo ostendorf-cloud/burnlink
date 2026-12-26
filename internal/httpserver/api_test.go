@@ -125,6 +125,7 @@ func newEnv(t *testing.T, opts options) *env {
 	logger := slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, nil))
 	h, err := secrets.New(secrets.Config{
 		Vault:           vault,
+		Inbox:           store.NewRequests(cs, c.Now),
 		MaxBytes:        maxBytes,
 		LifetimeMin:     time.Minute,
 		LifetimeMax:     7 * 24 * time.Hour,
@@ -979,7 +980,7 @@ func TestAPanicIs500(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
 	m := metrics.New()
 	h, err := secrets.New(secrets.Config{
-		Vault: panicVault{}, MaxBytes: 10, LifetimeMin: time.Second, LifetimeMax: time.Hour, LifetimeDefault: time.Minute,
+		Vault: panicVault{}, Inbox: store.NewRequests(&countingStore{Store: memstore.New()}, nil), MaxBytes: 10, LifetimeMin: time.Second, LifetimeMax: time.Hour, LifetimeDefault: time.Minute,
 		Limiter: ratelimit.New(10, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil), Logger: logger,
 	})
 	if err != nil {
@@ -1020,6 +1021,13 @@ func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
 		"POST /api/v1/secrets/{id}/open": {http.StatusOK, `"ciphertext"`},
 		"GET /api/v1/config":             {http.StatusOK, `"maxCiphertextBytes"`},
 		"GET /api/v1/version":            {http.StatusOK, `"goVersion"`},
+		"POST /api/v1/requests":          {http.StatusCreated, `"token"`},
+		// The id of this test names a secret and no request, so the handlers of a request answer
+		// with the refusal. The log of the call names the route.
+		"HEAD /api/v1/requests/{id}":             {http.StatusNotFound, ""},
+		"POST /api/v1/requests/{id}/reply":       {http.StatusNotFound, `"not_found"`},
+		"POST /api/v1/requests/{id}/reply/check": {http.StatusNotFound, `"not_found"`},
+		"POST /api/v1/requests/{id}/reply/open":  {http.StatusNotFound, `"not_found"`},
 	}
 	spec, err := gen.GetSpec()
 	if err != nil {
@@ -1039,12 +1047,20 @@ func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := ""
-			if method == http.MethodPost {
+			switch {
+			case path == "/api/v1/requests":
+				body = `{}`
+			case strings.HasSuffix(path, "/reply/check"), strings.HasSuffix(path, "/reply/open"):
+				body = `{"token":"BBBBBBBBBBBBBBBBBBBBBB"}`
+			case method == http.MethodPost:
 				body = `{"ciphertext":"AAAA"}`
 			}
 			res := e.do(method, strings.ReplaceAll(path, "{id}", id), body, jsonHeaders)
 			if res.Status != w.status || !strings.Contains(res.Body, w.body) {
 				t.Errorf("%s = %d %q, want %d with %s", operation, res.Status, res.Body, w.status, w.body)
+			}
+			if logged := `"route":"` + path + `"`; !strings.Contains(e.log.String(), logged) {
+				t.Errorf("%s: the log lacks %s", operation, logged)
 			}
 		}
 	}

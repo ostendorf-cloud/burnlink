@@ -118,6 +118,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config) error {
 	m := metrics.New()
 	handler, err := secrets.New(secrets.Config{
 		Vault:           vault,
+		Inbox:           store.NewRequests(backend, nil),
 		MaxBytes:        cfg.Secrets.MaxBytes,
 		LifetimeMin:     cfg.Secrets.LifetimeMin,
 		LifetimeMax:     cfg.Secrets.LifetimeMax,

@@ -14,7 +14,7 @@ import (
 	"github.com/ostendorf-cloud/burnlink/internal/store"
 )
 
-const requestID = "BBBBBBBBBBBBBBBBBBBBBB"
+const requestID = "BBBBBBBBBBBBBBBBBBBBBA"
 
 var (
 	ownerHash = bytes.Repeat([]byte{1}, 32)
