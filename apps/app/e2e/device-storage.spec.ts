@@ -3,14 +3,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pageChunk } from './page-chunk'
 
-// What the browser keeps, without the two entries that hold nothing of the visit: the color mode of
-// the UI library, and the empty scroll positions of vue-router.
+// What the browser keeps, without the empty scroll positions of vue-router, which hold nothing of the
+// visit.
 async function kept(page: Page) {
   const { local, session } = await page.evaluate(() => ({
     local: { ...window.localStorage } as Record<string, string>,
     session: { ...window.sessionStorage } as Record<string, string>,
   }))
-  delete local['ui-color-mode']
   if (session['vue-router:scroll'] === '{}') delete session['vue-router:scroll']
   return { local, session, cookies: await page.context().cookies() }
 }
@@ -85,6 +84,23 @@ for (const { path, key, heading, address } of pages) {
     expect(reader.url()).toBe(target)
   })
 }
+
+test('the color mode is stored only after a choice', async ({ page }) => {
+  await page.goto('/en-US/')
+  const mode = page.getByRole('button', { name: /^Color mode:/ })
+  await expect(mode).toHaveAccessibleName(/^Color mode: System/)
+  await page.waitForLoadState('networkidle')
+  expect(await kept(page)).toEqual(nothing)
+
+  for (const value of ['light', 'dark']) {
+    await mode.click()
+    await expect.poll(async () => (await kept(page)).local).toEqual({ 'ui-color-mode': value })
+  }
+  await page.reload()
+  await expect(mode).toHaveAccessibleName(/^Color mode: Dark/)
+  await mode.click()
+  await expect.poll(() => kept(page)).toEqual(nothing)
+})
 
 test.describe('a German browser', () => {
   test.use({ locale: 'de-DE' })

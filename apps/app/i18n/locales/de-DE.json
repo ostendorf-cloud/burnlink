@@ -176,7 +176,7 @@
       },
       "browser": {
         "term": "Dein Browser speichert",
-        "text": "Deinen Farbmodus im lokalen Speicher und, sobald du eine Sprache auswählst, diese Sprache im Cookie burnlink_locale. Besuche werden nicht gezählt, und Dritte erfahren nichts davon. Wenn du Anfrage-Links erstellst, liegen deren private Schlüssel und Tokens in seiner Datenbank (IndexedDB)."
+        "text": "Einen hellen oder dunklen Farbmodus im lokalen Speicher und eine Sprache im Cookie burnlink_locale, beides erst, wenn du es auswählst. Besuche werden nicht gezählt, und Dritte erfahren nichts davon. Wenn du Anfrage-Links erstellst, liegen deren private Schlüssel und Tokens in seiner Datenbank (IndexedDB)."
       },
       "notify": {
         "term": "Für eine Benachrichtigung",
