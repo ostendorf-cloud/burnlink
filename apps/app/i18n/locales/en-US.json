@@ -176,7 +176,7 @@
       },
       "browser": {
         "term": "Your browser keeps",
-        "text": "Your color mode in its local storage and, once you choose a language, that language in the cookie burnlink_locale. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
+        "text": "A light or dark color mode in its local storage and a language in the cookie burnlink_locale, each only once you choose it. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
       },
       "notify": {
         "term": "For a notification",
