@@ -15,6 +15,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 COPY apps ./apps
 COPY packages ./packages
 COPY internal/payload/format.json internal/payload/format.json
+COPY internal/payload/request-format.json internal/payload/request-format.json
 # The app is built once. The base path is a placeholder of static-server, which writes the real
 # path into the pages when the container starts (STATIC_SERVER_PUBLIC_URL). The address of the API
 # is not part of the build: without a setting the page calls its own origin.

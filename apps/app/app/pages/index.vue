@@ -6,8 +6,6 @@ const { t, locale } = useI18n()
 const localePath = useLocalePath()
 useHead({ title: () => t('share.title') })
 
-const PRESETS = [300, 3600, 86400, 604800]
-
 // Both languages share one page instance, so a language switch keeps what was typed, the chosen file
 // and the created link.
 definePageMeta({ key: 'share' })
@@ -39,23 +37,6 @@ onMounted(async () => {
   }
 })
 
-function describe(seconds: number): string {
-  if (seconds % 86400 === 0) return t('share.lifetime.days', { count: seconds / 86400 })
-  if (seconds % 3600 === 0) return t('share.lifetime.hours', { count: seconds / 3600 })
-  if (seconds % 60 === 0) return t('share.lifetime.minutes', { count: seconds / 60 })
-  return t('share.lifetime.seconds', { count: seconds })
-}
-
-const lifetimeOptions = computed(() => {
-  const limits = config.value?.lifetime
-  if (!limits) return []
-  const seconds = new Set<number>([limits.defaultSeconds])
-  for (const preset of PRESETS) {
-    if (preset >= limits.minSeconds && preset <= limits.maxSeconds) seconds.add(preset)
-  }
-  return [...seconds].sort((a, b) => a - b).map((value) => ({ value: String(value), label: describe(value) }))
-})
-
 const expires = computed(() =>
   link.value
     ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
@@ -63,10 +44,6 @@ const expires = computed(() =>
       )
     : '',
 )
-
-function onFileChange(event: Event) {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
-}
 
 function fail(key: string, values: Record<string, string | number> = {}) {
   errorKey.value = key
@@ -185,22 +162,7 @@ async function copy() {
 
     <form @submit.prevent="send">
       <fieldset class="flex min-w-0 flex-col gap-5" :disabled="sending || !supported">
-        <UiField>
-          <UiFieldLabel for="secret-text">{{ t('share.text.label') }}</UiFieldLabel>
-          <UiTextarea
-            id="secret-text"
-            v-model="text"
-            rows="6"
-            :disabled="Boolean(file)"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </UiField>
-
-        <UiField>
-          <UiFieldLabel for="secret-file">{{ t('share.file.label') }}</UiFieldLabel>
-          <UiInput id="secret-file" :key="fileKey" type="file" @change="onFileChange" />
-        </UiField>
+        <SecretContentFields v-model:text="text" v-model:file="file" :file-key="fileKey" />
 
         <UiField>
           <UiFieldLabel for="secret-passphrase">{{ t('share.passphrase.label') }}</UiFieldLabel>
@@ -216,14 +178,7 @@ async function copy() {
           }}</UiFieldDescription>
         </UiField>
 
-        <UiField v-if="lifetimeOptions.length > 0">
-          <UiFieldLabel for="secret-lifetime">{{ t('share.lifetime.label') }}</UiFieldLabel>
-          <UiNativeSelect id="secret-lifetime" v-model="lifetime">
-            <UiNativeSelectOption v-for="option in lifetimeOptions" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </UiNativeSelectOption>
-          </UiNativeSelect>
-        </UiField>
+        <LifetimeSelect v-model="lifetime" :limits="config?.lifetime" />
 
         <div>
           <UiButton type="submit">

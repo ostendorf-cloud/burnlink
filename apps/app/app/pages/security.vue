@@ -98,6 +98,20 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
     </section>
 
     <section class="flex flex-col gap-3 rounded-lg border p-5">
+      <h2 class="text-lg font-semibold">{{ t('security.request.title') }}</h2>
+      <div>
+        <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
+          <li>{{ t('security.request.key') }}</li>
+          <li>{{ t('security.request.seal') }}</li>
+          <li>{{ t('security.request.once') }}</li>
+          <li>{{ t('security.request.lost') }}</li>
+          <li>{{ t('security.request.swapped') }}</li>
+          <li>{{ t('security.request.anyone') }}</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.hardening.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">

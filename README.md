@@ -21,7 +21,7 @@
 
 ## ✨ What it is
 
-burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores only the encrypted result. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step.
+burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores only the encrypted result. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step. You can also ask for a secret: a request link takes one reply, which only the browser that made the link can read.
 
 - **The server cannot read your secret.** The key lives in the part of the link after the `#`, which a browser never sends to a server.
 - **A preview does not burn the link.** The page asks the server whether the secret is still there, which takes nothing. It opens the secret only when the reader presses the button.
@@ -68,11 +68,12 @@ The page encrypts in the browser with WebCrypto: a 32 byte link key goes through
 | The ciphertext and its size in blocks of 256 bytes | The plaintext |
 | The id and the expiry | The link key and the passphrase |
 | The browser of a request while it runs, and the address until `RATE_LIMIT_PER` after the last request | The name and the type of a file |
+| For a request link: the id, a hash of the token of the owner, the expiry and the sealed reply | The private key of a request link |
 
 What the server guarantees:
 
 - Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls, at most one gets it. When the reply is lost on the way, nobody may have received it. An old copy of the store that is restored can bring an opened link back, so do not back up the store.
-- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer.
+- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token.
 - Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. A request needs the JSON content type, and a request from another site gets `403`.
 - The log holds the route of a request and no id and no address.

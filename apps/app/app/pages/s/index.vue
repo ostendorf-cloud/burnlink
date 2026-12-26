@@ -345,23 +345,7 @@ function show(result: Content) {
     <template v-else>
       <h1 class="text-2xl font-semibold">{{ t('reveal.done.title') }}</h1>
       <p class="text-muted-foreground">{{ t('reveal.done.text') }}</p>
-      <pre
-        v-if="content?.type === 'text'"
-        role="region"
-        :aria-label="t('reveal.done.textLabel')"
-        tabindex="0"
-        class="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-sm break-words whitespace-pre-wrap"
-        data-testid="revealed-text"
-        >{{ content.text }}</pre>
-      <p v-else-if="content?.type === 'file'">
-        <a
-          :href="downloadUrl"
-          :download="safeName(content.name)"
-          class="text-primary underline underline-offset-4"
-          data-testid="revealed-file"
-          >{{ t('reveal.done.download', { name: safeName(content.name) }) }}</a
-        >
-      </p>
+      <RevealedContent :content="content" :download-url="downloadUrl" />
     </template>
   </div>
 </template>

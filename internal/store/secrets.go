@@ -20,8 +20,9 @@ var ErrExists = errors.New("store: id already exists")
 // indistinguishable refusal. Never add a second sentinel for one cause.
 var ErrNotFound = errors.New("store: not found")
 
-// SecretKeyPrefix is put in front of every id Secrets stores, so a secret id
-// never reaches a key of another kind that may share the store later.
+// SecretKeyPrefix is put in front of every id Secrets stores. Requests keeps
+// its keys below it too, so one ACL rule covers both. A secret id holds no
+// colon, so it never names a key of a request or a reply.
 const SecretKeyPrefix = "secret:"
 
 // Backend is what Secrets needs from a store: the Store primitives plus a
@@ -47,7 +48,7 @@ type Backend interface {
 // API layer's job. The API layer must still validate ids: the prefix keeps a
 // secret id out of other features' keys, it does not make any id safe.
 //
-// Every key is SecretKeyPrefix plus the id.
+// Every key of a secret is SecretKeyPrefix plus the id.
 type Secrets struct {
 	backend Backend
 }

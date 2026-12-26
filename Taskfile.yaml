@@ -153,6 +153,7 @@ tasks:
       - for:
           - {pkg: ./internal/secrets, target: FuzzValidID}
           - {pkg: ./internal/secrets, target: FuzzCreateBody}
+          - {pkg: ./internal/secrets, target: FuzzReplyBody}
         cmd: go test {{.ITEM.pkg}} -run '^$' -fuzz '^{{.ITEM.target}}$' -fuzztime={{.FUZZTIME}}
 
   check:go-lint:

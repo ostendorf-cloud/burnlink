@@ -138,7 +138,7 @@ export function decodeBase64(text: unknown): Bytes {
 
 // ---------- keys ----------
 
-function concat(...parts: Uint8Array[]): Bytes {
+export function concatBytes(...parts: Uint8Array[]): Bytes {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
   let offset = 0
   for (const p of parts) {
@@ -176,7 +176,7 @@ async function deriveKey(
         256,
       ),
     )
-    ikm = concat(linkKey, stretched)
+    ikm = concatBytes(linkKey, stretched)
     stretched.fill(0)
     hkdfSalt = salt
   }
@@ -293,7 +293,7 @@ export async function encryptSecret(content: ContentInput, linkKey: Bytes, passp
   const rand = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n))
   const salt = hasPassphrase ? rand(SALT_BYTES) : null
   const iv = rand(IV_BYTES)
-  const header = concat(
+  const header = concatBytes(
     new Uint8Array([VERSION, hasPassphrase ? FLAG_PASSPHRASE : 0]),
     salt ?? new Uint8Array(0),
     iv,
@@ -304,7 +304,7 @@ export async function encryptSecret(content: ContentInput, linkKey: Bytes, passp
     await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: header, tagLength: 128 }, key, plaintext),
   )
   plaintext.fill(0)
-  return concat(header, ciphertext)
+  return concatBytes(header, ciphertext)
 }
 
 /** decryptSecret returns the content, or throws a DecryptError. */

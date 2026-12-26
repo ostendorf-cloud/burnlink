@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "curve": "P-256",
+  "publicKeyBytes": 65,
+  "sharedSecretBytes": 32,
+  "ivBytes": 12,
+  "tagBytes": 16,
+  "hkdf": {
+    "hash": "SHA-256",
+    "info": "burnlink.de request v1 aes-256-gcm"
+  }
+}

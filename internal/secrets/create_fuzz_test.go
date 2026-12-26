@@ -51,7 +51,7 @@ func FuzzCreateBody(f *testing.F) {
 	}
 	vault := &recordingVault{}
 	h, err := secrets.New(secrets.Config{
-		Vault: vault, MaxBytes: 4096, LifetimeMin: time.Minute, LifetimeMax: 7 * 24 * time.Hour, LifetimeDefault: 24 * time.Hour,
+		Vault: vault, Inbox: &recordingInbox{}, MaxBytes: 4096, LifetimeMin: time.Minute, LifetimeMax: 7 * 24 * time.Hour, LifetimeDefault: 24 * time.Hour,
 		Limiter: ratelimit.New(1_000_000, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil),
 		Build: gen.Version{Version: "x"},
 	})

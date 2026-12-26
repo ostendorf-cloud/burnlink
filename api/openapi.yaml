@@ -14,20 +14,22 @@ info:
 
     - Every answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
     - An error is `application/problem+json` with a stable `code`.
-    - A secret that is unknown, expired, already opened or malformed gets one answer: `404` with
-      a fixed body. So does every other method or path under `/api/v1/secrets/`. The answer has
-      no request id in its body.
+    - A secret, request or reply that is unknown, expired, used up or malformed gets one answer:
+      `404` with a fixed body. So does a wrong token, and every other method or path under
+      `/api/v1/secrets/` and `/api/v1/requests/`. The answer has no request id in its body.
     - A request with a body must send `Content-Type: application/json`.
     - A request the browser marks as cross site (`Sec-Fetch-Site: cross-site`, or an `Origin`
       of another site) gets `403`.
-    - The rate limit counts per client address, an IPv6 address by its /64 prefix, across the three
-      secret endpoints. Each API process counts on its own.
+    - The rate limit counts per client address, an IPv6 address by its /64 prefix, across the
+      secret and the request endpoints. Each API process counts on its own.
     - A lifetime outside the bounds of `GET /api/v1/config` gets `400` and is never clamped.
 servers:
   - url: https://burnlink.de
     description: Production. The API and the web app share one host.
 tags:
   - name: secrets
+  - name: requests
+    description: A request link takes one reply, which only its owner can open, once.
   - name: service
 
 paths:
@@ -99,6 +101,134 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
+  /api/v1/requests:
+    post:
+      operationId: createRequest
+      tags: [requests]
+      summary: Open a request for one reply
+      description: |
+        Returns the id for the request link and the token that opens the reply. The id allows one
+        reply and never reading it. The server stores a hash of the token.
+      requestBody:
+        required: true
+        description: An optional lifetime. Send `{}` for the default.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRequestRequest" }
+      responses:
+        "201":
+          description: The request is open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateRequestResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/requests/{id}:
+    head:
+      operationId: checkRequest
+      tags: [requests]
+      summary: Ask whether a request still accepts a reply
+      description: Takes nothing.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: A reply is accepted. No body.
+        "404": { $ref: "#/components/responses/NotAvailable" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/requests/{id}/reply:
+    post:
+      operationId: sendReply
+      tags: [requests]
+      summary: Send the one reply
+      description: |
+        The ciphertext is the sealed reply the browser built. Its decoded size counts against the
+        limit of `GET /api/v1/config`. A body that is refused does not use the request up. When the
+        server answers `500` or the answer is lost, the request may be used up without a reply.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        description: The sealed reply.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SendReplyRequest" }
+      responses:
+        "204":
+          description: The reply is stored. The request is used up.
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/NotAvailable" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/requests/{id}/reply/check:
+    post:
+      operationId: checkReply
+      tags: [requests]
+      summary: Ask whether the reply is there
+      description: |
+        Takes nothing. While the request is open the answer is `waiting`, and the token is not
+        checked. Once a reply is there, only its token gets `ready`.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        description: The token of the owner.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReplyTokenRequest" }
+      responses:
+        "200":
+          description: The state of the request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplyStateResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/NotAvailable" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/requests/{id}/reply/open:
+    post:
+      operationId: openReply
+      tags: [requests]
+      summary: Hand the reply out and delete it
+      description: One atomic step. Of any number of calls at most one gets `200`. A wrong token takes nothing.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        description: The token of the owner.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReplyTokenRequest" }
+      responses:
+        "200":
+          description: The sealed reply. It is gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenReplyResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/NotAvailable" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+
   /api/v1/config:
     get:
       operationId: getConfig
@@ -131,6 +261,12 @@ components:
       required: true
       description: 22 characters of base64url, the canonical encoding of 16 random bytes.
       schema: { type: string, example: AAAAAAAAAAAAAAAAAAAAAA }
+    RequestId:
+      name: id
+      in: path
+      required: true
+      description: 22 characters of base64url, the canonical encoding of 16 random bytes.
+      schema: { type: string, example: AAAAAAAAAAAAAAAAAAAAAA }
 
   responses:
     Problem:
@@ -140,8 +276,8 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     NotAvailable:
       description: |
-        The one answer for a secret that is unknown, expired, already opened or malformed. A fixed
-        body, the same bytes every time.
+        The one answer for a secret, request or reply that is unknown, expired, used up or
+        malformed, and for a wrong token. A fixed body, the same bytes every time.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -174,6 +310,58 @@ components:
         ciphertext:
           type: string
           description: Standard base64 with padding.
+    CreateRequestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        lifetimeSeconds:
+          type: integer
+          format: int64
+          description: Within the bounds of the config. The default applies without it.
+          example: 3600
+    CreateRequestResponse:
+      type: object
+      required: [id, token, expiresAt]
+      properties:
+        id: { type: string, example: AAAAAAAAAAAAAAAAAAAAAA }
+        token:
+          type: string
+          description: 22 characters of base64url. It opens the reply.
+          example: AAAAAAAAAAAAAAAAAAAAAA
+        expiresAt:
+          type: string
+          format: date-time
+          description: The request and its reply end here.
+    SendReplyRequest:
+      type: object
+      additionalProperties: false
+      required: [ciphertext]
+      properties:
+        ciphertext:
+          type: string
+          description: The sealed reply, standard base64 with padding. Not empty.
+          example: AQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    ReplyTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, example: AAAAAAAAAAAAAAAAAAAAAA }
+    ReplyStateResponse:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [waiting, ready]
+          example: waiting
+    OpenReplyResponse:
+      type: object
+      required: [ciphertext]
+      properties:
+        ciphertext:
+          type: string
+          description: The sealed reply, standard base64 with padding.
     Config:
       type: object
       required: [maxCiphertextBytes, lifetime]
