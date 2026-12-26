@@ -26,6 +26,11 @@
     "newTab": "(opens in a new tab)"
   },
   "errors": {
+    "load": {
+      "title": "This page did not load",
+      "text": "A part of the page is missing. Reload the page to try again. The address stays the same.",
+      "reload": "Reload the page"
+    },
     "page": {
       "title": "This page does not exist",
       "text": "The address is not valid. Check that the link was copied completely.",
@@ -171,7 +176,7 @@
       },
       "browser": {
         "term": "Your browser keeps",
-        "text": "Your language in the cookie burnlink_locale and your color mode in its local storage. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
+        "text": "Your color mode in its local storage and, once you choose a language, that language in the cookie burnlink_locale. No third party sees a visit, and nothing counts it. If you create request links, their private keys and tokens stay in its database (IndexedDB)."
       },
       "notify": {
         "term": "For a notification",

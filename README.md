@@ -27,7 +27,7 @@ burnlink is the service behind burnlink.de. You type a secret or attach a file, 
 - **A preview does not burn the link.** The page asks the server whether the secret is still there, which takes nothing. It opens the secret only when the reader presses the button.
 - **A passphrase adds a second factor.** The recipient needs it besides the link, and the server never has it.
 - **A file works as well as a text.** The name and the type of the file are encrypted with it.
-- **No tracking.** No third party sees a visit, the page sets no cookie except your language, and nothing counts a visit.
+- **No tracking.** No third party sees a visit, nothing counts a visit, and the page sets no cookie until you choose a language. That one cookie remembers your choice.
 
 Other one time secret services make the same promise. The difference here is that the whole thing is small enough to read and to run yourself: one API of a few packages, one static page, one Valkey.
 

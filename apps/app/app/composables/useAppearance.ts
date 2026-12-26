@@ -7,6 +7,13 @@ export type ColorMode = (typeof colorModes)[number]
 export function useAppearance() {
   const { locale, locales, setLocale } = useI18n()
   const colorMode = useColorMode()
+  // Written only by a choice. The language detection of the first visit reads it.
+  const chosen = useCookie('burnlink_locale', {
+    path: '/',
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
+    secure: !import.meta.dev,
+  })
 
   const languages = computed(() =>
     locales.value.map((item) => ({ code: item.code, name: item.name ?? item.code })),
@@ -14,6 +21,7 @@ export function useAppearance() {
   const language = computed({
     get: () => locale.value as string,
     set: (code: string) => {
+      chosen.value = code
       void setLocale(code as typeof locale.value)
     },
   })
