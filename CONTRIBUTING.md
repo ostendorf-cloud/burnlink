@@ -11,14 +11,17 @@ The commit hook needs `python3` on the path.
 
 ## Run it locally
 
-You need a container engine with Compose for Valkey. Set `COMPOSE="docker compose"` when you use
+You need a container engine with Compose for Valkey and Mailpit. Set `COMPOSE="docker compose"` when you use
 Docker. The default is `podman compose`.
 
 ```sh
-task dev     # Valkey through Compose, the API, the web app and the docs, all with reload
-task up      # build the images and run Valkey, the API, the app and the docs
+task dev     # Valkey and Mailpit through Compose, the API, the web app and the docs, all with reload
+task up      # build the images and run Valkey, Mailpit, the API, the app and the docs
 task down    # stop
 ```
+
+Both notification channels are on locally. Mailpit takes every mail and shows it on
+<http://localhost:8025>.
 
 `task dev` serves the app on <http://localhost:3000>, the docs on <http://localhost:3100>, the API on
 `http://localhost:8080` and the metrics on `http://localhost:9090`. The root of the docs leads to

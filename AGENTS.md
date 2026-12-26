@@ -1,37 +1,36 @@
 # burnlink
 
-A one time secret service. The browser encrypts, the Go API stores the ciphertext and hands it out
-once, a Nuxt page in `apps/app` is the interface.
+A one time secret service: the browser encrypts, the Go API stores the ciphertext and hands it out
+once, `apps/app` (Nuxt) is the interface.
 
 ## Layout
 
-- `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts`
-  are generated from it: run `task generate`.
-- `cmd/server` and `internal/` are the API. The handlers are written by hand: the answers of the
-  secret endpoints are fixed to the byte.
-- `cmd/burnlink` with `internal/cli` and `internal/client` is the command line program, a client of
-  the API. `.goreleaser.yaml` builds its archives.
+- `api/openapi.yaml` is the contract. `task generate` writes `internal/api/gen` and
+  `packages/api-client/src/schema.d.ts` from it.
+- `cmd/server` and `internal/` are the API, with hand written handlers: the answers of the secret
+  endpoints are fixed to the byte.
+- `cmd/burnlink`, `internal/cli` and `internal/client` are the command line client;
+  `.goreleaser.yaml` builds it.
 - `internal/payload` and `apps/app/app/utils/crypto.ts` are the two sides of one format. The
-  constants are in `internal/payload/format.json`, the vectors in `testdata/format`. The sealed
-  reply of a request link is a second format, with `request-crypto.ts` and
-  `internal/payload/request-format.json`. Read `decisions/` before changing either.
-- `apps/docs` is the docs site on the duxt layer, built from `docs/` (English) and `docs/de/` (German)
-  and from `api/openapi.yaml`. Both languages carry a prefix: `/en-US` and `/de-DE`. Write a page in
-  both languages.
-- `build/<image>/Containerfile` builds the images (`api`, `app`, `docs`). `compose.yaml` is the local environment.
+  constants are in `internal/payload/format.json`, the vectors in `testdata/format`. A sealed
+  request reply has its own: `request-crypto.ts`, `internal/payload/request-format.json`. Read
+  `decisions/` before changing either.
+- `apps/docs` builds the docs (duxt) from `docs/` (English), `docs/de/` (German) and the contract,
+  below `/en-US` and `/de-DE`. Write every page in both.
+- `build/<image>/Containerfile` builds `api`, `app`, `docs`. `compose.yaml` runs them locally.
 - `scripts/` holds the Python of the checks and the release, `tests/` its tests.
 
 ## Work
 
-- `task dev` runs Valkey from Compose, the API, the web app and the docs, all with reload.
-- `task up` runs the four built images. `task check` runs every check, `task fmt` formats.
+- `task dev` runs everything with reload, `task up` the built images, `task check` every check,
+  `task fmt` formats.
 - Tools come from `mise.toml`. Run Python scripts and tests through `mise exec`.
 
 ## Rules
 
 - The skills of `ostendorf-cloud-skills` apply. A decision record in `decisions/` wins over a
   skill in this repository.
-- A secret, a key, a passphrase or an id never goes into a log, a metric label or an error text.
+- No secret, key, passphrase, id or notification target goes into a log, metric label or error.
 - Every answer under `/api/v1/secrets` and `/api/v1/requests` keeps its fixed shape: one `404`
   for everything that is not available, `no-store` and `no-referrer` on all of them.
 - Every source file starts with an SPDX line. Text in the interface lives in
@@ -52,4 +51,5 @@ once, a Nuxt page in `apps/app` is the interface.
 - request link: der Anfrage-Link
 - to request a secret: "ein Geheimnis anfordern"
 - reply: die Antwort
+- notification: die Benachrichtigung
 - private key: der private Schlüssel
