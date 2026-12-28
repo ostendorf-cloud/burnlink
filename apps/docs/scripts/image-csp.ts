@@ -6,7 +6,7 @@
 // origin.
 //
 // Usage: node scripts/image-csp.ts <site url>
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 
 const siteUrl = process.argv[2]
 if (!siteUrl) {
@@ -77,14 +77,23 @@ try {
 
   // The links to the imprint and the privacy policy come from the settings of the running image.
   // The file server writes them into the HTML, and the footer shows them without a script.
-  await page.goto(at('/en-US/guides/use-a-passphrase'), { waitUntil: 'networkidle' })
-  for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
-    if (!href) continue
-    await page
-      .locator(`footer a[href="${href}"]`)
-      .first()
-      .waitFor({ timeout: 10_000 })
-      .catch(() => problems.push(`the footer has no link to ${href}`))
+  const html = await browser.newPage({ javaScriptEnabled: false })
+  for (const locale of ['de-DE', 'en-US']) {
+    const url = at(`/${locale}/guides/use-a-passphrase`)
+    for (const view of [html, page]) {
+      await view.goto(url, { waitUntil: 'networkidle' })
+      const footer = view.locator('footer')
+      const version = process.env.VERSION
+      const release = footer.getByRole('link', { name: `Version ${version}`, exact: true })
+      await expect(release).toHaveAttribute(
+        'href',
+        `https://github.com/ostendorf-cloud/burnlink/releases/tag/v${version}`,
+      )
+      await expect(footer.getByText(`v${version}`, { exact: true }).filter({ visible: true })).toHaveCount(1)
+      for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
+        if (href) await expect(footer.locator(`a[href="${href}"]`)).toBeVisible()
+      }
+    }
   }
 
   // The icon link has to carry the base path. Below /docs, the address /favicon.svg answers 200 with
