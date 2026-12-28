@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { displayName } from '../../shared/brand'
+
 const { t, n } = useI18n()
 const localePath = useLocalePath()
 useHead({ title: () => t('security.title') })
@@ -53,7 +55,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
         <p class="overflow-x-auto font-mono text-sm">{{ linkShape }}</p>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
           <li>{{ t('security.link.key') }}</li>
-          <li>{{ t('security.link.fragment') }}</li>
+          <li>{{ t('security.link.fragment', { name: displayName }) }}</li>
           <li>{{ t('security.link.whole') }}</li>
         </ul>
       </div>
@@ -136,7 +138,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
           <li>{{ t('security.limits.history') }}</li>
           <li>{{ t('security.limits.weak') }}</li>
           <li>{{ t('security.limits.server') }}</li>
-          <li>{{ t('security.limits.ends') }}</li>
+          <li>{{ t('security.limits.ends', { name: displayName }) }}</li>
           <li>{{ t('security.limits.visible') }}</li>
         </ul>
       </div>

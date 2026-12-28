@@ -3,6 +3,7 @@
 import { Flame } from '@lucide/vue'
 
 import { footerVersion } from '../../../version'
+import { displayName } from '../../shared/brand'
 
 const { t } = useI18n()
 const { burnlinkVersion } = useAppConfig()
@@ -34,7 +35,7 @@ const year = new Date().getFullYear()
       v-model="language"
       container-class="max-w-2xl"
       :home-to="localePath('/')"
-      :home-label="t('app.name')"
+      :home-label="displayName"
       :nav-label="t('nav.label')"
       :locales="languages"
       :language-label="t('preferences.languageNow', { name: languageName })"
@@ -46,7 +47,7 @@ const year = new Date().getFullYear()
       <template #logo>
         <span class="flex items-center gap-2 text-lg font-semibold">
           <Flame class="size-5 text-primary" aria-hidden="true" />
-          {{ t('app.name') }}
+          {{ displayName }}
         </span>
       </template>
     </CustomSiteHeader>
@@ -58,7 +59,7 @@ const year = new Date().getFullYear()
     <CustomSiteFooter
       :version="version"
       container-class="max-w-2xl"
-      :copyright="t('footer.copyright', { year })"
+      :copyright="t('footer.copyright', { year, name: displayName })"
       :repository-url="sourceUrl"
       :docs-url="docsUrl"
       :imprint-url="imprintUrl"

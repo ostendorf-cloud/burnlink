@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  checkCopy,
   checkFamilies,
   compareLocales,
   findCalledKeys,
@@ -185,5 +186,45 @@ describe('findFixedText', () => {
 
   it('allows marks without letters', () => {
     expect(findFixedText('A.vue', wrap('<p>#{{ n }} · {{ m }}</p>'))).toEqual([])
+  })
+})
+
+describe.each(['en-US', 'de-DE'])('public copy in %s', (name) => {
+  const landing = findUsage(["t('shared.title')", 't(`control.${state}`)'], ['shared.title'])
+  it.each([
+    'burnlink',
+    'Try burnlink!',
+    'burnlink-Link',
+    'burnlink.de (burnlink)',
+    'burnlink open, then burnlink.',
+  ])('rejects %s', (text) => {
+    expect(checkCopy(locale(name, { 'security.text': text }), landing)).toEqual([
+      { kind: 'product-name', where: name, detail: 'security.text' },
+    ])
+  })
+  it.each([
+    ['share.form.pending', 'Use MiSe.'],
+    ['footer.link', 'TASK check'],
+    ['shared.title', 'Build Burnlink from source'],
+    ['control.ready', 'Aus dem Quellcode bauen'],
+    ['nav.label', 'Kompiliere Burnlink aus dem Quelltext'],
+    ['share.title', 'Compiled from the source code'],
+  ])('rejects setup in %s', (key, text) => {
+    expect(checkCopy(locale(name, { [key]: text }), landing)).toEqual([
+      { kind: 'landing-setup', where: name, detail: key },
+    ])
+  })
+  it('allows technical names and contributor instructions off the landing page', () => {
+    expect(
+      checkCopy(
+        locale(name, {
+          'share.title': 'Burnlink-Link {name} promise multitask',
+          'security.info': 'burnlink.de v1 aes-256-gcm, burnlink-requests, https://example.org/burnlink',
+          'cli.example': 'burnlink create --file report.pdf, burnlink open, burnlink --help',
+          'contributing.setup': 'Use mise and task to build from source',
+        }),
+        landing,
+      ),
+    ).toEqual([])
   })
 })

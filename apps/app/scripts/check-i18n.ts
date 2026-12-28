@@ -6,6 +6,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as contract from '@burnlink/api-client/enums'
 import {
+  checkCopy,
   checkFamilies,
   compareLocales,
   findFixedText,
@@ -59,7 +60,21 @@ const usage = findUsage(
   sourceKeys,
   families.map((family) => family.prefix),
 )
+const landingFiles = new Set([
+  'app/app.vue',
+  'app/layouts/default.vue',
+  'app/pages/index.vue',
+  'app/components/LifetimeSelect.vue',
+  'app/components/NotifyFields.vue',
+  'app/components/SecretContentFields.vue',
+  'app/components/SkipLink.vue',
+])
+const landing = findUsage(
+  sources.filter((_, index) => landingFiles.has(relative(root, codeFiles[index]!))),
+  sourceKeys,
+)
 const findings: Finding[] = [
+  ...locales.flatMap((locale) => checkCopy(locale, landing)),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -76,6 +91,8 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  'product-name': 'Write the product name as Burnlink',
+  'landing-setup': 'Developer tools or source build on the landing page',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',
