@@ -129,3 +129,14 @@ func TestOpenSendsAnEmptyObjectAndNoOrigin(t *testing.T) {
 		t.Errorf("request = %q, want %q", request, want)
 	}
 }
+
+func TestServiceName(t *testing.T) {
+	for err, want := range map[error]string{
+		client.ErrNotBurnlink: "the answer is not from a Burnlink API",
+		client.ErrLink:        "this is not a Burnlink link. Use the link exactly as it was shared, including everything after the #",
+	} {
+		if err.Error() != want {
+			t.Errorf("got %q, want %q", err, want)
+		}
+	}
+}

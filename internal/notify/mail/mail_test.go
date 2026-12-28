@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
+	"mime"
 	"mime/quotedprintable"
 	"net"
 	"net/http/httptest"
@@ -180,11 +181,15 @@ func TestTheMail(t *testing.T) {
 	if id := m.Header.Get("Message-Id"); len(id) != len("<@example.com>")+32 {
 		t.Errorf("Message-ID = %q", id)
 	}
+	decoded, err := new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject"))
+	if err != nil || decoded != "Your Burnlink link was opened / Dein Burnlink-Link wurde aufgerufen" {
+		t.Errorf("unexpected subject %q (%v)", decoded, err)
+	}
 	body, err := io.ReadAll(quotedprintable.NewReader(m.Body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"has been opened", "wurde geöffnet", "Time: 2026-12-26 09:05 UTC", "you can ignore it", "kannst du sie ignorieren"} {
+	for _, want := range []string{"A Burnlink link", "Ein Burnlink-Link", "has been opened", "wurde geöffnet", "Time: 2026-12-26 09:05 UTC", "you can ignore it", "kannst du sie ignorieren"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("the body lacks %q:\n%s", want, body)
 		}
