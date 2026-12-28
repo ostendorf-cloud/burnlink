@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { legalUrls, siteUrl } from './site'
+import { legalUrls, siteLocales, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
 // it finds it, so the address carries the base path. The image build sets a placeholder for it,
@@ -11,14 +11,28 @@ const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 // docs folder at the root of the repository.
 export default defineNuxtConfig({
   appConfig: {
+    burnlinkVersion: process.env.VERSION ?? '',
     duxt: { logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` } },
   },
 
   compatibilityDate: '2026-12-01',
-  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
+  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference', '@ostendorf-cloud/ui'],
+  // Duxt registers its own Ui controls. Only import the version from the shared layer.
+  hooks: {
+    'components:dirs'(dirs) {
+      for (const dir of dirs) {
+        if (typeof dir !== 'string' && dir.path.endsWith('/@ostendorf-cloud/ui/app/components')) {
+          dir.pattern = 'custom/CustomAppVersion.vue'
+        }
+      }
+    },
+  },
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   telemetry: false,
+
+  // Allow the preview images to render even on a busy build host.
+  ogImage: { security: { renderTimeout: 120_000 } },
 
   // The brand tokens, loaded after the layer.
   css: ['~/assets/css/main.css'],
@@ -43,6 +57,7 @@ export default defineNuxtConfig({
   // Both languages carry a prefix in their address, /en-US and /de-DE. The root of the site has no
   // language and leads to /en-US (app/pages/index.vue).
   i18n: {
+    locales: siteLocales.map((code) => ({ code, language: code, file: code + '.json' })),
     strategy: 'prefix',
     defaultLocale: 'en-US',
     baseUrl: siteUrl,

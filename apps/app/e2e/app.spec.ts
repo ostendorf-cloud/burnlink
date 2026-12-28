@@ -214,6 +214,29 @@ test('an address of the old site is not found', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible()
 })
 
+test('the unlinked development label follows the language without legal links', async ({ page }) => {
+  await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: api } }))
+  await page.goto('/en-US/')
+  const footer = page.getByRole('contentinfo')
+  await expect(footer.locator('[aria-hidden="true"]').filter({ hasText: /^Development$/ })).toBeVisible()
+  await expect(footer.getByRole('link', { name: 'Development' })).toHaveCount(0)
+  await toGerman(page)
+  const legal = page.getByRole('navigation', { name: 'Rechtliches' })
+  await expect(legal.locator('[aria-hidden="true"]').filter({ hasText: /^Entwicklung$/ })).toBeVisible()
+  await expect(legal.getByRole('link')).toHaveCount(0)
+})
+
+for (const field of ['imprint_url', 'privacy_url']) {
+  test(`only the configured ${field} accompanies the version`, async ({ page }) => {
+    const url = 'https://legal.example/page'
+    await page.route('**/config.json', (route) => route.fulfill({ json: { [field]: url } }))
+    await page.goto('/en-US/security')
+    const legal = page.getByRole('navigation', { name: 'Legal' })
+    await expect(legal.getByRole('link')).toHaveAttribute('href', url)
+    await expect(legal.locator('[aria-hidden="true"]').filter({ hasText: /^Development$/ })).toBeVisible()
+  })
+}
+
 test('without addresses the footer leaves out the legal links', async ({ page }) => {
   await page.route('**/config.json', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
@@ -222,7 +245,7 @@ test('without addresses the footer leaves out the legal links', async ({ page })
   const footer = page.getByRole('navigation', { name: 'Footer' })
   await expect(footer.getByRole('link', { name: /^How it works/ })).toBeVisible()
   await expect(footer.getByRole('link', { name: /^Source on GitHub/ })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Legal' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Legal' }).getByRole('link')).toHaveCount(0)
   await expect(footer.getByRole('link', { name: /^Docs/ })).toHaveCount(0)
 })
 

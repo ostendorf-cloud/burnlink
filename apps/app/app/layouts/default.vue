@@ -2,7 +2,13 @@
 <script setup lang="ts">
 import { Flame } from '@lucide/vue'
 
+import { footerVersion } from '../../../version'
+
 const { t } = useI18n()
+const { burnlinkVersion } = useAppConfig()
+const version = computed(() =>
+  footerVersion(burnlinkVersion, t('footer.development'), (value) => t('footer.version', { value })),
+)
 const localePath = useLocalePath()
 const { languages, language, languageName } = useLanguage()
 
@@ -50,6 +56,7 @@ const year = new Date().getFullYear()
     </main>
 
     <CustomSiteFooter
+      :version="version"
       container-class="max-w-2xl"
       :copyright="t('footer.copyright', { year })"
       :repository-url="sourceUrl"
