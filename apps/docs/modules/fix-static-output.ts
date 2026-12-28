@@ -7,7 +7,7 @@ import {
   removeUnprefixedRedirects,
   writeRootRedirect,
 } from '../build/sitemap-alternates'
-import { firstPage, siteLocales } from '../site'
+import { displayName, firstPage, siteLocales } from '../site'
 
 // The sitemap module lists a sitemap for every language of the theme and knows only some of the
 // alternate links. After the prerender the sitemaps get the languages of the site and the
@@ -27,7 +27,7 @@ export default defineNuxtModule({
         const publicDir = nitro.options.output.publicDir
         await removePreviews(publicDir)
         await removeUnprefixedRedirects(publicDir, [...siteLocales])
-        await writeRootRedirect(publicDir, siteLocales[0], firstPage, 'burnlink')
+        await writeRootRedirect(publicDir, siteLocales[0], firstPage, displayName)
       })
     })
   },

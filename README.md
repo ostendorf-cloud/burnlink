@@ -3,7 +3,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
-    <img src=".github/assets/wordmark.svg" alt="burnlink" height="48">
+    <img src=".github/assets/wordmark.svg" alt="Burnlink" height="48">
   </picture>
 </h1>
 
@@ -21,7 +21,7 @@
 
 ## ✨ What it is
 
-burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores only the encrypted result. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step. You can also ask for a secret: a request link takes one reply, which only the browser that made the link can read.
+Burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores only the encrypted result. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step. You can also ask for a secret: a request link takes one reply, which only the browser that made the link can read.
 
 - **The server cannot read your secret.** The key lives in the part of the link after the `#`, which a browser never sends to a server.
 - **A preview does not burn the link.** The page asks the server whether the secret is still there, which takes nothing. It opens the secret only when the reader presses the button.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+export const displayName = 'Burnlink'
+
 // The public address of the documentation site, with its path. Canonical links, hreflang and the
 // pages of the sitemap carry it. The image is built once with a placeholder of static-server,
 // which writes the real origin and path when the container starts. A build without the variable
