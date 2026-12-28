@@ -18,6 +18,8 @@
     "dark": "Dunkel"
   },
   "footer": {
+    "version": "Version {value}",
+    "development": "Entwicklung",
     "label": "Fußzeile",
     "security": "So funktioniert es",
     "request": "Geheimnis anfordern",

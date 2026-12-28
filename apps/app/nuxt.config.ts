@@ -5,6 +5,7 @@ import { defaultLocale, locales } from './locales'
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   ssr: false,
+  appConfig: { burnlinkVersion: process.env.VERSION ?? '' },
   devtools: { enabled: false },
   telemetry: false,
 

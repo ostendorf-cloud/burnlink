@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { siteLocales } from '../site.ts'
+import { firstPage, siteLocales } from '../site.ts'
 import { unprefixedLinks, unprefixedSitemapAddresses } from './output-check-lib.ts'
 import { reportIsClean, runReport } from './report.ts'
 
@@ -24,6 +24,21 @@ function files(dir: string, suffix: string): string[] {
 
 const report = runReport()
 let ok = reportIsClean('docs-links', report)
+if (!process.env.VERSION || process.env.VERSION === 'dev') {
+  for (const locale of locales) {
+    const page = join(publicDir, locale, firstPage, 'index.html')
+    const footer = readFileSync(page, 'utf8').match(/<footer\b[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? ''
+    const label = locale === 'de-DE' ? 'Entwicklung' : 'Development'
+    const unlinked = footer.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, '')
+    if (
+      !unlinked.includes(`aria-hidden="true">${label}</span>`) ||
+      footer.includes('/burnlink/releases/tag/')
+    ) {
+      console.error(`docs-links: missing unlinked ${label} in ${locale}`)
+      ok = false
+    }
+  }
+}
 
 for (const page of files(publicDir, '.html')) {
   for (const href of unprefixedLinks(readFileSync(page, 'utf8'), locales)) {

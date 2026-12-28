@@ -5,7 +5,7 @@
 // and reveals it, so the calls to the API go through the policy of the image as well.
 //
 // Usage: node e2e/image-csp.ts <app url>
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 
 const appUrl = process.argv[2]
 if (!appUrl) {
@@ -20,6 +20,19 @@ const at = (path: string) => new URL(path, appUrl).href
 const browser = await chromium.launch()
 try {
   const context = await browser.newContext()
+  const checkVersion = async (page: import('@playwright/test').Page) => {
+    const legal = page.getByRole('navigation', { name: /^(Legal|Rechtliches)$/ })
+    const version = process.env.VERSION
+    const release = legal.getByRole('link', { name: `Version ${version}`, exact: true })
+    await expect(release).toHaveAttribute(
+      'href',
+      `https://github.com/ostendorf-cloud/burnlink/releases/tag/v${version}`,
+    )
+    await expect(legal.getByText(`v${version}`, { exact: true }).filter({ visible: true })).toHaveCount(1)
+    for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
+      await expect(legal.locator(`a[href="${href}"]`)).toBeVisible()
+    }
+  }
   const watch = (page: import('@playwright/test').Page) => {
     page.on('console', (message) => {
       if (message.type() === 'error') problems.push(`console error: ${message.text()}`)
@@ -30,6 +43,7 @@ try {
   const sender = await context.newPage()
   watch(sender)
   await sender.goto(at('/en-US/'))
+  await checkVersion(sender)
   await sender.getByLabel('Secret text').fill(secret)
   await sender.getByRole('button', { name: 'Create link' }).click()
   const link = await sender.getByLabel('Secret link').inputValue()
@@ -48,6 +62,7 @@ try {
   for (const path of ['/de-DE/', '/en-US/security', '/de-DE/security', '/en-US/request', '/de-DE/request']) {
     await other.goto(at(path))
     await other.getByRole('heading', { level: 1 }).waitFor()
+    await checkVersion(other)
   }
   // The legal pages show their text with the made up operator of compose.yaml.
   for (const path of ['/en-US/imprint/', '/de-DE/imprint/', '/en-US/privacy/', '/de-DE/privacy/']) {

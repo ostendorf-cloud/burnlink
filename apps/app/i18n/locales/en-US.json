@@ -18,6 +18,8 @@
     "dark": "Dark"
   },
   "footer": {
+    "version": "Version {value}",
+    "development": "Development",
     "label": "Footer",
     "security": "How it works",
     "request": "Request a secret",

@@ -5,6 +5,7 @@ import socket
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -247,6 +248,21 @@ class ApiProblemsTest(unittest.TestCase):
 
 
 class ComposeCommandTest(unittest.TestCase):
+    def test_build_and_both_browser_checks_share_the_release(self) -> None:
+        steps = image_run.real_steps("podman compose")
+        with patch("image_run.subprocess.run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(steps.up(), 0)
+            self.assertTrue(steps.browser())
+        build, app, docs = run.call_args_list
+        self.assertIn("--build", build.args[0])
+        self.assertIn("e2e/image-csp.ts", app.args[0])
+        self.assertIn("scripts/image-csp.ts", docs.args[0])
+        version = build.kwargs["env"]["VERSION"]
+        self.assertRegex(version, r"^\d+\.\d+\.\d+-rc\.\d+$")
+        for check in (app, docs):
+            self.assertEqual(check.kwargs["env"]["VERSION"], version)
+
     def test_splits_the_command_and_adds_project_and_profile(self) -> None:
         self.assertEqual(
             image_run.compose_command("podman compose", "p1"),
