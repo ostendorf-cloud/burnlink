@@ -9,6 +9,7 @@ const languages = [
     code: 'en-US',
     imprint: 'Imprint',
     privacy: 'Privacy policy',
+    docsTheme: /ui-color-mode.*only after you choose/i,
     missing: 'This installation has no operator details set.',
     notFound: 'This page does not exist',
     hosting: 'Hosting on our own hardware',
@@ -25,6 +26,7 @@ const languages = [
     code: 'de-DE',
     imprint: 'Impressum',
     privacy: 'Datenschutzerklärung',
+    docsTheme: /ui-color-mode.*erst wenn Sie.*wählen/i,
     missing: 'Für diese Installation sind keine Angaben zum Betreiber hinterlegt.',
     notFound: 'Diese Seite gibt es nicht',
     hosting: 'Hosting auf eigener Hardware',
@@ -116,6 +118,7 @@ for (const language of languages) {
     await page.goto(`/${language.code}/privacy`)
     await expect(page.getByRole('heading', { level: 1, name: language.privacy })).toBeVisible()
     await expect(page.getByText('Example Street 1').first()).toBeVisible()
+    await expect(page.locator('#docs').getByText(language.docsTheme)).toBeVisible()
     for (const name of language.sections) {
       await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
     }

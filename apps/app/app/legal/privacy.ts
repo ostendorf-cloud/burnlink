@@ -71,7 +71,7 @@ export const privacySections: Record<LegalLocale, Record<(typeof sectionIds)[num
         'Die Dokumentation von burnlink kann unter einer eigenen Adresse erreichbar sein und verweist dann auf diese Datenschutzerklärung. Sie setzt keine Cookies. Ihr Browser speichert dort im lokalen Speicher:',
         [
           '„duxt:recent-pages“: Adressen und Titel der zuletzt besuchten Seiten der Dokumentation',
-          '„nuxt-color-mode“: die Farbdarstellung, vor einer Wahl „system“',
+          '„ui-color-mode“: die Farbdarstellung, erst wenn Sie eine wählen',
           '„duxt:announcements“: welche Hinweise Sie geschlossen haben, zunächst eine leere Liste',
           'Einträge, die mit „content_collection_“ und „content_checksum_“ beginnen, sobald Sie die Suche nutzen: eine Kopie des Suchverzeichnisses und ihre Prüfsumme',
         ],
@@ -136,7 +136,7 @@ export const privacySections: Record<LegalLocale, Record<(typeof sectionIds)[num
         'The documentation of burnlink can be available at an address of its own and then links to this privacy policy. It sets no cookies. There your browser stores in its local storage:',
         [
           '"duxt:recent-pages": addresses and titles of the pages of the documentation you visited last',
-          '"nuxt-color-mode": the color scheme, "system" before a choice',
+          '"ui-color-mode": the color scheme, only after you choose one',
           '"duxt:announcements": which notices you closed, at first an empty list',
           'entries that start with "content_collection_" and "content_checksum_", once you use the search: a copy of the search index and its checksum',
         ],
