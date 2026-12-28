@@ -438,7 +438,7 @@ func TestNothingIsTakenWhenTheCommandCannotRun(t *testing.T) {
 		"missing passphrase file": {invocation{stdin: link}, []string{"--passphrase-file", "/nonexistent/x"}, 1, "--passphrase-file"},
 		"empty passphrase file":   {invocation{stdin: link}, []string{"--passphrase-file", writeFile(t, "p", "\n")}, 2, "empty"},
 		"existing output":         {invocation{stdin: link, terminal: ask()}, []string{"--output", existing}, 1, "was not opened"},
-		"bad link":                {invocation{stdin: link[:len(link)-1], terminal: ask()}, nil, 1, "not a burnlink link"},
+		"bad link":                {invocation{stdin: link[:len(link)-1], terminal: ask()}, nil, 1, "not a Burnlink link"},
 		"no terminal":             {invocation{stdin: link}, nil, 2, "was not opened"},
 		"both passphrase flags":   {invocation{stdin: link}, []string{"--passphrase-file", existing, "--no-passphrase"}, 2, "not both"},
 		"bad API address":         {invocation{stdin: link}, []string{"--no-passphrase", "--api-url", ""}, 2, "--api-url"},

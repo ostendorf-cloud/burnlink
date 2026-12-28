@@ -103,7 +103,34 @@ test.describe('an address without a language', () => {
   }
 })
 
+const setup = /\b(mise|task)\b|from (the )?source|aus (dem )?quell(code|text|en)/i
+
+test('the language selector names the product', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  await page.goto('/')
+  await expect(page).toHaveTitle('Burnlink')
+  await expect(page.getByRole('heading')).toHaveText('Burnlink')
+  await expect(page.locator('body')).not.toContainText(setup)
+  await page.close()
+})
+
+async function expectBrand(page: Page) {
+  const home = page.getByRole('link', { name: 'Burnlink', exact: true })
+  await expect(home).toBeVisible()
+  await expect(home).toHaveText('Burnlink')
+  await expect(page.locator('footer')).toContainText(/© \d{4} Burnlink/)
+}
+
 for (const language of languages) {
+  test(`the ${language.code} home and CLI guide distinguish the service and executable`, async ({ page }) => {
+    await page.goto(`/${language.code}/`)
+    const title = language.code === 'en-US' ? 'Share a secret' : 'Ein Geheimnis teilen'
+    await expect(page).toHaveTitle(title + ' - Burnlink')
+    await expectBrand(page)
+    await expect(page.locator('body')).not.toContainText(setup)
+    await page.goto(`/${language.code}/cli`)
+    await expect(page.locator('main p code').first()).toHaveText('burnlink')
+  })
   test(`${language.code}: an unknown path answers 404 with the not-found page`, async ({ page }) => {
     const response = await page.goto(`/${language.code}/nope`)
     expect(response?.status()).toBe(404)
@@ -112,13 +139,16 @@ for (const language of languages) {
 
   test(`${language.code}: the legal pages show the operator and every own section`, async ({ page }) => {
     await page.goto(`/${language.code}/imprint`)
+    await expectBrand(page)
     await expect(page.getByRole('heading', { level: 1, name: language.imprint })).toBeVisible()
     await expect(page.getByText('Example Street 1').first()).toBeVisible()
 
     await page.goto(`/${language.code}/privacy`)
+    await expectBrand(page)
     await expect(page.getByRole('heading', { level: 1, name: language.privacy })).toBeVisible()
     await expect(page.getByText('Example Street 1').first()).toBeVisible()
     await expect(page.locator('#docs').getByText(language.docsTheme)).toBeVisible()
+    await expect(page.locator('#docs')).toContainText('Burnlink')
     for (const name of language.sections) {
       await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
     }
@@ -146,7 +176,7 @@ for (const language of languages) {
   })
 }
 
-for (const width of [360, 768, 1280]) {
+for (const width of [360, 768, 1280, 1440]) {
   for (const scheme of ['light', 'dark'] as const) {
     test(`at ${width} pixels, ${scheme}: no sideways scrolling and a silent console`, async ({ page }) => {
       const messages: string[] = []
@@ -160,7 +190,7 @@ for (const width of [360, 768, 1280]) {
       await page.emulateMedia({ colorScheme: scheme })
       await page.setViewportSize({ width, height: 800 })
       for (const { code } of languages) {
-        for (const path of ['', '/security', '/imprint', '/privacy']) {
+        for (const path of ['', '/cli', '/security', '/imprint', '/privacy']) {
           await page.goto(`/${code}${path}`)
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           if (path === '/privacy') await expect(page.getByRole('heading', { level: 2 }).last()).toBeVisible()

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { displayName } from '../site'
+
 // Everything the theme shows is data. The pages come from the docs folder at the root of the
 // repository, German pages from docs/de, the API reference from api/openapi.yaml. The files of the
 // logo are set in nuxt.config.ts, because their address carries the base path of the site.
 export default defineAppConfig({
   duxt: {
-    title: 'burnlink',
-    organization: { name: 'burnlink', url: 'https://burnlink.de' },
-    logo: { alt: 'burnlink' },
+    title: displayName,
+    organization: { name: displayName, url: 'https://burnlink.de' },
+    logo: { alt: displayName },
     locales: ['en-US', 'de-DE'],
     sourceOptions: { defaultLocale: 'en-US' },
     sources: [

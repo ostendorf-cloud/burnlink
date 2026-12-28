@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { displayName } from '../../shared/brand'
+
 const { t } = useI18n()
 const localePath = useLocalePath()
-useHead({ title: () => t('cli.title') })
+useHead({ title: () => t('cli.title', { name: displayName }) })
 
 // The docs are a run-time setting: without an address, the link is left out.
 const docsUrl = ref('')
@@ -11,6 +13,7 @@ onMounted(async () => {
 })
 
 // Commands, the same in every language.
+const executable = 'burnlink'
 const createCommands = 'burnlink create\nburnlink create --file report.pdf --lifetime 1h'
 const openCommand = 'burnlink open'
 const releaseUrl = 'https://github.com/ostendorf-cloud/burnlink/releases/latest'
@@ -19,8 +22,12 @@ const releaseUrl = 'https://github.com/ostendorf-cloud/burnlink/releases/latest'
 <template>
   <div class="flex flex-col gap-6">
     <div class="flex flex-col gap-2">
-      <h1 class="text-2xl font-semibold">{{ t('cli.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('cli.lead') }}</p>
+      <h1 class="text-2xl font-semibold">{{ t('cli.title', { name: displayName }) }}</h1>
+      <i18n-t keypath="cli.lead" tag="p" class="text-muted-foreground" scope="global">
+        <template #executable>
+          <code>{{ executable }}</code>
+        </template>
+      </i18n-t>
     </div>
 
     <section class="flex flex-col gap-3 rounded-lg border p-5">

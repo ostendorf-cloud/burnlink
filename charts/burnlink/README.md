@@ -1,6 +1,6 @@
 # burnlink
 
-The burnlink API, web app and docs. Valkey is not part of the chart.
+The Burnlink API, web app and docs. Valkey is not part of the chart.
 
 **Homepage:** <https://github.com/ostendorf-cloud/burnlink>
 

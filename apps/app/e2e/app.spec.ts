@@ -418,7 +418,7 @@ test('a language switch before the reveal keeps the link usable', async ({ page 
   await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
   await expect(reader.getByTestId('revealed-text')).toHaveText('revealed in German')
 
-  await reader.getByRole('link', { name: 'burnlink' }).click()
+  await reader.getByRole('link', { name: 'Burnlink' }).click()
   await expect(reader.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
   await reader.goBack()
   await expect(reader).toHaveURL(/\/de-DE\/s\/?$/)
@@ -471,7 +471,7 @@ test('the session storage never holds a link that was not revealed', async ({ pa
   await toGerman(reader)
   await expectNoLinkStored(reader, link)
 
-  await reader.getByRole('link', { name: 'burnlink' }).click()
+  await reader.getByRole('link', { name: 'Burnlink' }).click()
   await expect(reader.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
   await expectNoLinkStored(reader, link)
 
@@ -490,7 +490,7 @@ test('the session storage holds no link after a reveal', async ({ page }) => {
   await expect(reader.getByTestId('revealed-text')).toHaveText('revealed and not stored')
   await expectNoLinkStored(reader, link)
 
-  await reader.getByRole('link', { name: 'burnlink' }).click()
+  await reader.getByRole('link', { name: 'Burnlink' }).click()
   await expect(reader.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
   await expectNoLinkStored(reader, link)
 })
@@ -553,7 +553,7 @@ test('the command line page is linked in the footer only, in both languages', as
   await expect(page.locator('a[href$="/cli"]')).toHaveCount(1)
   await page.getByRole('contentinfo').getByRole('link', { name: 'Command line' }).click()
   await expect(page).toHaveURL(/\/en-US\/cli$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'burnlink on the command line' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Burnlink on the command line' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Latest release on GitHub' })).toHaveAttribute(
     'href',
     'https://github.com/ostendorf-cloud/burnlink/releases/latest',
@@ -564,7 +564,7 @@ test('the command line page is linked in the footer only, in both languages', as
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 
   await page.goto('/de-DE/cli')
-  await expect(page.getByRole('heading', { level: 1, name: 'burnlink auf der Kommandozeile' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Burnlink auf der Kommandozeile' })).toBeVisible()
 })
 
 // The config of a server with these channels. Without them it is the config of an older server.

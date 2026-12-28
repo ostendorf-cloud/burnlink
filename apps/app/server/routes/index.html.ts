@@ -1,3 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-export default defineEventHandler((event) => startPageFor(event, 'burnlink'))
+import { displayName } from '../../shared/brand'
+
+export default defineEventHandler((event) => startPageFor(event, displayName))

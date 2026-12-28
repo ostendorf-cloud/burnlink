@@ -16,6 +16,8 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'product-name'
+  | 'landing-setup'
 
 export interface Finding {
   kind: FindingKind
@@ -254,5 +256,36 @@ export function findFixedText(file: string, source: string): Finding[] {
     for (const child of node.children ?? []) visit(child)
   }
   visit(root)
+  return findings
+}
+
+// Match just the technical occurrence so another name in the sentence is still checked.
+const technicalName =
+  /https?:\/\/[^\s<>"'(),]+|\bburnlink\.[a-z]{2,}\b|\bburnlink-(?:requests|cli)\b|\bburnlink(?=\s+(?:create\b|open\b|version\b|--[\w-]+))|@burnlink\/[\w-]+/g
+const landingFamily = /^(?:share|a11y|nav|preferences|theme|footer|errors)\./
+const tools = /\b(?:mise|task)\b/i
+
+function mentionsSourceBuild(text: string): boolean {
+  const english = /\bfrom\s+(?:the\s+)?source\b/i.test(text) && /\b(?:build\w*|built|compil\w*)\b/i.test(text)
+  const german =
+    /\baus\s+(?:(?:dem|den)\s+)?quell(?:code|text|en)\b/i.test(text) &&
+    /\b(?:bau\w*|gebaut|kompilier\w*|erstell\w*)\b/i.test(text)
+  return english || german
+}
+
+export function checkCopy(locale: Locale, landing: Usage): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, text] of Object.entries(locale.messages)) {
+    if (/\bburnlink\b/.test(text.replace(technicalName, ' '))) {
+      findings.push({ kind: 'product-name', where: locale.name, detail: key })
+    }
+    const onLanding =
+      landingFamily.test(key) ||
+      landing.literals.has(key) ||
+      [...landing.prefixes].some((prefix) => key.startsWith(prefix))
+    if (onLanding && (tools.test(text) || mentionsSourceBuild(text))) {
+      findings.push({ kind: 'landing-setup', where: locale.name, detail: key })
+    }
+  }
   return findings
 }

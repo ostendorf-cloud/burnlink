@@ -23,7 +23,7 @@ const (
 
 // Why a link or an address is refused. The texts are fixed: what was refused is never repeated.
 var (
-	ErrLink    = errors.New("this is not a burnlink link. Use the link exactly as it was shared, including everything after the #")
+	ErrLink    = errors.New("this is not a Burnlink link. Use the link exactly as it was shared, including everything after the #")
 	ErrAddress = errors.New("not an address like https://burnlink.example. Only https is used, and http for localhost")
 )
 

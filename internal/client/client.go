@@ -46,7 +46,7 @@ var (
 	// ErrConnectionLost means the request may have arrived, but no full answer came back.
 	ErrConnectionLost = errors.New("the connection was lost after the request was sent")
 	// ErrNotBurnlink means the answer is not one of the burnlink API.
-	ErrNotBurnlink = errors.New("the answer is not from a burnlink API")
+	ErrNotBurnlink = errors.New("the answer is not from a Burnlink API")
 	// ErrRejected means the burnlink API answered with an error.
 	ErrRejected = errors.New("the server refused the request")
 )

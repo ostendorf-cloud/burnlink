@@ -1,6 +1,8 @@
 // Content, all rights reserved. See NOTICE.
 
-// The sections of the privacy page that only burnlink has. The German text is the binding one. They
+import { displayName } from '../../shared/brand'
+
+// The sections of the privacy page that only Burnlink has. The German text is the binding one. They
 // describe what the app, the API and the docs store: change them with that data.
 
 export const sectionIds = ['storage', 'link', 'secrets', 'notification', 'limits', 'docs'] as const
@@ -68,7 +70,7 @@ export const privacySections: Record<LegalLocale, Record<(typeof sectionIds)[num
     docs: {
       title: 'Dokumentation',
       blocks: [
-        'Die Dokumentation von burnlink kann unter einer eigenen Adresse erreichbar sein und verweist dann auf diese Datenschutzerklärung. Sie setzt keine Cookies. Ihr Browser speichert dort im lokalen Speicher:',
+        `Die Dokumentation von ${displayName} kann unter einer eigenen Adresse erreichbar sein und verweist dann auf diese Datenschutzerklärung. Sie setzt keine Cookies. Ihr Browser speichert dort im lokalen Speicher:`,
         [
           '„duxt:recent-pages“: Adressen und Titel der zuletzt besuchten Seiten der Dokumentation',
           '„ui-color-mode“: die Farbdarstellung, erst wenn Sie eine wählen',
@@ -133,7 +135,7 @@ export const privacySections: Record<LegalLocale, Record<(typeof sectionIds)[num
     docs: {
       title: 'Documentation',
       blocks: [
-        'The documentation of burnlink can be available at an address of its own and then links to this privacy policy. It sets no cookies. There your browser stores in its local storage:',
+        `The documentation of ${displayName} can be available at an address of its own and then links to this privacy policy. It sets no cookies. There your browser stores in its local storage:`,
         [
           '"duxt:recent-pages": addresses and titles of the pages of the documentation you visited last',
           '"ui-color-mode": the color scheme, only after you choose one',

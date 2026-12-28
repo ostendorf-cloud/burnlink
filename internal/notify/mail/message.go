@@ -25,19 +25,21 @@ const (
 	maxNameBytes      = 200
 )
 
+const displayName = "Burnlink"
+
 // subject is plain ASCII, so it needs no encoding.
-const subject = "Your burnlink link was opened / Dein burnlink-Link wurde aufgerufen"
+const subject = "Your " + displayName + " link was opened / Dein " + displayName + "-Link wurde aufgerufen"
 
 // text is the whole mail, in English and then in German, because the language of the reader is not
 // known. Nothing in it comes from a sender.
-const text = `A burnlink link for which this address was entered has been opened.
+const text = `A ` + displayName + ` link for which this address was entered has been opened.
 Time: %[1]s
 
 If you did not ask for this message, you can ignore it.
 
 --
 
-Ein burnlink-Link, für den diese Adresse eingetragen wurde, wurde geöffnet.
+Ein ` + displayName + `-Link, für den diese Adresse eingetragen wurde, wurde geöffnet.
 Zeitpunkt: %[1]s
 
 Wenn du diese Nachricht nicht angefordert hast, kannst du sie ignorieren.

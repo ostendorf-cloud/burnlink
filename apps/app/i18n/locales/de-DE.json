@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "burnlink"
-  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -29,7 +26,7 @@
     "privacy": "Datenschutz",
     "source": "Quellcode auf GitHub",
     "legal": "Rechtliches",
-    "copyright": "© {year} burnlink",
+    "copyright": "© {year} {name}",
     "newTab": "(öffnet in einem neuen Tab)"
   },
   "imprint": {
@@ -202,7 +199,7 @@
     "link": {
       "title": "Was im Link steht",
       "key": "Nach dem # stehen die ID des Geheimnisses und der Schlüssel, getrennt durch einen Punkt. Der Schlüssel besteht aus 32 Bytes aus dem Zufallsgenerator des Browsers.",
-      "fragment": "Den Teil nach dem # sendet ein Browser nie an einen Server. Beim Laden der Seite erfährt deshalb kein Server die ID oder den Schlüssel. Den Schlüssel bekommt burnlink auch später nicht.",
+      "fragment": "Den Teil nach dem # sendet ein Browser nie an einen Server. Beim Laden der Seite erfährt deshalb kein Server die ID oder den Schlüssel. Den Schlüssel bekommt {name} auch später nicht.",
       "whole": "Wer den ganzen Link hat, kann das Geheimnis lesen. Schicke ihn deshalb nur an eine Person."
     },
     "crypto": {
@@ -237,7 +234,7 @@
       "history": "Beim Laden der Seite landet der ganze Link samt Schlüssel im Browserverlauf. Nach dem Öffnen entfernt die Seite den Schlüssel aus der Adresszeile, aber nicht aus diesem Eintrag im Verlauf. Solange das Geheimnis nicht geöffnet wurde, kann es jeder öffnen, der Zugriff auf diesen Browser hat. Danach ist der Link verbraucht.",
       "weak": "Eine schwache Passphrase lässt sich offline erraten, wenn jemand den Link und die gespeicherten Daten hat.",
       "server": "Der Server kann ein gespeichertes Geheimnis nicht lesen, aber er liefert den Code, der es verschlüsselt. Wer den Server übernimmt, könnte diesen Code verändern. Die Verschlüsselung im Browser ist deshalb nur so sicher wie die Auslieferung der Seite.",
-      "ends": "burnlink schützt das Geheimnis nur zwischen dem Formular und dem Öffnen. Woher es vorher kam und wer danach auf den Bildschirm schaut, liegt außerhalb davon.",
+      "ends": "{name} schützt das Geheimnis nur zwischen dem Formular und dem Öffnen. Woher es vorher kam und wer danach auf den Bildschirm schaut, liegt außerhalb davon.",
       "visible": "Der Server weiß, dass ein Geheimnis erstellt und geöffnet wurde, kennt aber den Inhalt nicht."
     },
     "hardening": {
@@ -316,8 +313,8 @@
     "retry": "Link erneut prüfen"
   },
   "cli": {
-    "title": "burnlink auf der Kommandozeile",
-    "lead": "Mit dem Programm burnlink erstellst und öffnest du Links im Terminal. Es verschlüsselt und entschlüsselt auf deinem Rechner, im selben Format wie diese Seite.",
+    "title": "{name} auf der Kommandozeile",
+    "lead": "Mit dem Programm {executable} erstellst und öffnest du Links im Terminal. Es verschlüsselt und entschlüsselt auf deinem Rechner, im selben Format wie diese Seite.",
     "install": {
       "title": "Installieren",
       "text": "Lade das Archiv für Linux, macOS oder Windows herunter und lege das Programm in deinen PATH.",
