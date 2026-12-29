@@ -30,5 +30,5 @@ The footer of the app links to {{ . }}.
 {{- end }}
 {{- if not .Values.api.trustedProxies }}
 
-api.trustedProxies is empty, so the API takes the address of the connection as the address of the client. Behind a proxy or an ingress controller every client then shares one rate limit. Set api.trustedProxies to the range of the proxy.
+api.trustedProxies is empty, so the API takes the address of the connection as the address of the client. On each API pod, clients behind the same proxy IPv4 address or IPv6 /64 share a rate limit. Set api.trustedProxies to the range of the proxy.
 {{- end }}

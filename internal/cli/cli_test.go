@@ -9,11 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -658,4 +661,42 @@ func oldPayload(t *testing.T, name string) old {
 		o.passphrase, o.text = "correct horse battery staple", "a secret that needed a passphrase"
 	}
 	return o
+}
+
+func TestDocumentedFlags(t *testing.T) {
+	t.Parallel()
+	// Each example starts a section with its command. Compare its rows with Cobra's help.
+	row := regexp.MustCompile("(?m)^\\| `(--[a-z-]+)` \\|")
+	for _, command := range []string{"create", "open"} {
+		help := run(t, invocation{}, "help", command)
+		if help.code != 0 {
+			t.Fatalf("help %s: exit %d", command, help.code)
+		}
+		var want []string
+		for line := range strings.SplitSeq(help.stdout, "\n") {
+			if fields := strings.Fields(line); len(fields) > 0 && strings.HasPrefix(fields[0], "--") {
+				want = append(want, fields[0])
+			}
+		}
+		slices.Sort(want)
+		for _, path := range []string{"04.reference/6.command-line.md", "de/04.reference/6.command-line.md"} {
+			data, err := fs.ReadFile(os.DirFS("../../docs"), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, section, ok := strings.Cut(string(data), "\n```sh\nburnlink "+command)
+			if !ok {
+				t.Fatalf("%s: missing %s example", path, command)
+			}
+			section, _, _ = strings.Cut(section, "\n## ")
+			var got []string
+			for _, match := range row.FindAllStringSubmatch(section, -1) {
+				got = append(got, match[1])
+			}
+			slices.Sort(got)
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("%s %s flags (-help +docs):\n%s", path, command, diff)
+			}
+		}
+	}
 }

@@ -8,18 +8,23 @@ info:
     url: https://www.apache.org/licenses/LICENSE-2.0
   description: |
     The API of burnlink.de, a one-time secret link. The server stores a ciphertext once and hands
-    it out once. It never sees a key, a passphrase or a plaintext.
+    it out once. It never receives the secret's decryption key, passphrase or plaintext.
+    It stores optional notification details separately in plain text until retrieval or expiry.
 
     ## Conventions
 
     - Every answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
     - An error is `application/problem+json` with a stable `code`.
     - A secret, request or reply that is unknown, expired, used up or malformed gets one answer:
-      `404` with a fixed body. So does a wrong token, and every other method or path under
-      `/api/v1/secrets/` and `/api/v1/requests/`. The answer has no request id in its body.
-    - A request with a body must send `Content-Type: application/json`.
-    - A request the browser marks as cross site (`Sec-Fetch-Site: cross-site`, or an `Origin`
-      of another site) gets `403`.
+      `404` with a fixed body. HEAD responses have no body. A wrong token gets the same 404,
+      except that checking an unanswered request returns `waiting` for any well-formed token.
+      The handlers under `/api/v1/secrets/` and `/api/v1/requests/` return 404 for unknown
+      methods and paths. For an Origin in `ALLOWED_ORIGINS`, the API answers OPTIONS with a
+      nonempty `Access-Control-Request-Method` header before routing. This CORS preflight
+      returns `204` even for an unknown path.
+    - Every POST needs `Content-Type: application/json`, even when opening a secret.
+    - A POST with `Sec-Fetch-Site: cross-site` gets `403`. If present, `Origin` must match
+      the API host and port or appear in `ALLOWED_ORIGINS`.
     - The rate limit counts per client address, an IPv6 address by its /64 prefix, across the
       secret and the request endpoints. Each API process counts on its own.
     - A lifetime outside the bounds of `GET /api/v1/config` gets `400` and is never clamped.
@@ -42,8 +47,8 @@ paths:
         The ciphertext is the payload the browser built, as standard base64 with padding. Its
         decoded size counts against the limit of `GET /api/v1/config`.
 
-        With `notify` the server tells the sender once when the secret is opened, by a webhook or
-        by a mail. Only a channel that `GET /api/v1/config` reports as on is accepted.
+        With `notify` the server tries to send a webhook or email on retrieval. Delivery can fail.
+        Only a channel that `GET /api/v1/config` reports as on is accepted.
       requestBody:
         required: true
         description: The ciphertext, an optional lifetime and an optional notification.
@@ -180,8 +185,7 @@ paths:
       tags: [requests]
       summary: Ask whether the reply is there
       description: |
-        Takes nothing. While the request is open the answer is `waiting`, and the token is not
-        checked. Once a reply is there, only its token gets `ready`.
+        Takes nothing. While the request is open any well-formed token gets `waiting`. Once a reply is there, only its token gets `ready`.
       parameters:
         - $ref: "#/components/parameters/RequestId"
       requestBody:
@@ -280,7 +284,8 @@ components:
     NotAvailable:
       description: |
         The one answer for a secret, request or reply that is unknown, expired, used up or
-        malformed, and for a wrong token. A fixed body, the same bytes every time.
+        malformed. A wrong token also gets this answer unless the check returns `waiting`.
+        The body is fixed. HEAD sends no body.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }

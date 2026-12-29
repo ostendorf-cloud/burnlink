@@ -8,7 +8,7 @@
 
 ## Install
 
-The chart is an OCI artifact. Install it from `oci://ghcr.io/ostendorf-cloud/charts/burnlink`. Pick a version from the [releases](https://github.com/ostendorf-cloud/burnlink/releases), which name the chart and the images with the same number. The chart needs a Valkey that you run. It ships none.
+The chart is an OCI artifact. Install it from `oci://ghcr.io/ostendorf-cloud/charts/burnlink`. Pick a version from the [releases](https://github.com/ostendorf-cloud/burnlink/releases), which name the chart and the images with the same number. Use Kubernetes 1.30 or later and supply Valkey. Replace `<version>` with the release number without the leading `v`. Save the example below as `values.yaml` and adapt the hosts, Secret and proxy networks before installing.
 
 ```sh
 helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
@@ -47,7 +47,7 @@ The same value is the `requirepass` of Valkey. The API reads it from the file `/
 
 ## Notifications
 
-A sender can ask to be told when a secret is opened, by webhook or by mail. Both are off. Name a channel in your privacy policy before you switch it on.
+A sender can ask to be told when a secret is opened, by webhook or by mail. Both are off by default. The API stores the target separately in plain text until retrieval or expiry. Delivery can fail. Name a channel in your privacy policy before you switch it on.
 
 ```yaml
 api:
@@ -77,7 +77,7 @@ Do not back up this Valkey, and do not restore an old copy of it: a link that wa
 
 ## One host, two paths
 
-The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so the API has no CORS list and the app has no address of the API. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
+The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so this deployment needs no CORS configuration. Keep request paths out of proxy logs because API paths can contain secret and request IDs. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
 
 - `ingressEnabled` creates an Ingress for `host` with these two paths.
 - `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
@@ -102,7 +102,7 @@ The DNS record of the docs host and the visibility of the package `burnlink-docs
 
 ## Trusted proxies
 
-The rate limit counts requests per client address, an IPv6 address by its /64 prefix. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Behind an ingress controller all clients then share one budget.
+The rate limit counts requests per client address, an IPv6 address by its /64 prefix. `api.trustedProxies` lists the networks of the proxies in front of the API, for example the pod range of the ingress controller. The API reads the client address from `X-Forwarded-For` only for a request that comes from one of these networks. The list is empty by default, so the API trusts no proxy and counts the address of the connection. Clients behind the same proxy address then share one budget.
 
 Each API pod counts on its own. With `api.replicas` above 1 a client gets the budget once for each pod, and a new pod starts with a full one.
 
