@@ -3,6 +3,7 @@
 package config_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -336,4 +337,84 @@ func TestDocumentedSettings(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestDocumentedLimits(t *testing.T) {
+	t.Parallel()
+	const (
+		mib   = 1 << 20
+		size  = 64 * mib
+		burst = 100000
+		days  = 30
+		hours = 24
+	)
+	for _, limit := range []struct {
+		name, min, max, below, above string
+	}{
+		{"SECRET_MAX_BYTES", "1", fmt.Sprint(size), "0", fmt.Sprint(size + 1)},
+		{"RATE_LIMIT_BURST", "1", fmt.Sprint(burst), "0", fmt.Sprint(burst + 1)},
+		{"RATE_LIMIT_PER", "1s", fmt.Sprintf("%dh", hours), "999ms", fmt.Sprintf("%dh1ms", hours)},
+		{"SECRET_LIFETIME_MIN", "1s", fmt.Sprintf("%dd", days), "0s", fmt.Sprintf("%dh1s", days*24)},
+	} {
+		load := func(value string) error {
+			env := withStore(map[string]string{limit.name: value})
+			if limit.name == "SECRET_LIFETIME_MIN" {
+				env["SECRET_LIFETIME_MAX"] = value
+				env["SECRET_LIFETIME_DEFAULT"] = value
+			}
+			_, err := config.Load(lookup(env))
+			return err
+		}
+		for _, value := range []string{limit.min, limit.max} {
+			if err := load(value); err != nil {
+				t.Errorf("%s rejected %s: %v", limit.name, value, err)
+			}
+		}
+		for _, value := range []string{limit.below, limit.above} {
+			if err := load(value); err == nil || !strings.Contains(err.Error(), limit.name) {
+				t.Errorf("expected %s to reject %s, got %v", limit.name, value, err)
+			}
+		}
+	}
+
+	defaults, err := config.Load(lookup(withStore(nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("../payload/format.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var format struct {
+		PadBlock int `json:"padBlock"`
+	}
+	if err := json.Unmarshal(data, &format); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(path string, claims ...string) {
+		t.Helper()
+		page, err := fs.ReadFile(os.DirFS("../../docs"), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, claim := range claims {
+			if !strings.Contains(string(page), claim) {
+				t.Errorf("%s: missing %q", path, claim)
+			}
+		}
+	}
+	maxSize := fmt.Sprintf(" %d MiB", size/mib)
+	check("04.reference/1.server-configuration.md", maxSize,
+		fmt.Sprintf("1 second to %d days", days), fmt.Sprintf("1 to %d requests", burst),
+		fmt.Sprintf("1 second to %d hours", hours))
+	check("de/04.reference/1.server-configuration.md", maxSize,
+		fmt.Sprintf("einer Sekunde bis zu %d Tagen", days), fmt.Sprintf("1 bis %d Anfragen", burst),
+		fmt.Sprintf("eine Sekunde bis %d Stunden", hours))
+
+	n := defaults.Secrets.MaxBytes
+	check("02.guides/2.send-a-file.md", maxSize, fmt.Sprintf(" %d MiB (%d bytes)", n/mib, n),
+		fmt.Sprintf("blocks of %d bytes", format.PadBlock))
+	check("de/02.guides/2.send-a-file.md", maxSize, fmt.Sprintf(" %d MiB (%d Bytes)", n/mib, n),
+		fmt.Sprintf("Blöcke von %d Bytes", format.PadBlock))
 }
