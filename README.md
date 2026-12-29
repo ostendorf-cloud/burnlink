@@ -98,7 +98,8 @@ The page encrypts in the browser with WebCrypto: a 32 byte link key goes through
 What the server guarantees:
 
 - Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls, at most one gets it. When the reply is lost on the way, nobody may have received it. An old copy of the store that is restored can bring an opened link back, so do not back up the store.
-- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token. While a request awaits a reply, checking it with any well-formed token returns `waiting`. HEAD responses have no body.
+- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. The secret handler also returns this answer for unknown paths and methods under `/api/v1/secrets/`. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token. While a request awaits a reply, checking it with any well-formed token returns `waiting`. HEAD responses have no body.
+- For an Origin in `ALLOWED_ORIGINS`, the API answers OPTIONS with a nonempty `Access-Control-Request-Method` header before routing. This CORS preflight returns `204` even for an unknown path.
 - Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. Every POST needs the JSON content type. The API rejects POSTs marked `Sec-Fetch-Site: cross-site` with `403`, even for origins listed in `ALLOWED_ORIGINS`.
 - The API logs the route pattern. Keep full API paths out of proxy logs because they contain IDs.

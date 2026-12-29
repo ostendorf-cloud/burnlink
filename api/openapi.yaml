@@ -18,7 +18,10 @@ info:
     - A secret, request or reply that is unknown, expired, used up or malformed gets one answer:
       `404` with a fixed body. HEAD responses have no body. A wrong token gets the same 404,
       except that checking an unanswered request returns `waiting` for any well-formed token.
-      Unknown methods and paths under `/api/v1/secrets/` and `/api/v1/requests/` also get 404.
+      The handlers under `/api/v1/secrets/` and `/api/v1/requests/` return 404 for unknown
+      methods and paths. For an Origin in `ALLOWED_ORIGINS`, the API answers OPTIONS with a
+      nonempty `Access-Control-Request-Method` header before routing. This CORS preflight
+      returns `204` even for an unknown path.
     - Every POST needs `Content-Type: application/json`, even when opening a secret.
     - A POST with `Sec-Fetch-Site: cross-site` gets `403`. If present, `Origin` must match
       the API host and port or appear in `ALLOWED_ORIGINS`.
