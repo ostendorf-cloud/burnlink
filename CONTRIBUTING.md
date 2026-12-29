@@ -11,7 +11,7 @@ The commit hook needs `python3` on the path.
 
 ## Run it locally
 
-You need a container engine with Compose for Valkey and Mailpit. Set `COMPOSE="docker compose"` when you use
+You need a container engine with Compose for Valkey and Mailpit. Run `export COMPOSE="docker compose"` when you use
 Docker. The default is `podman compose`.
 
 ```sh
@@ -20,7 +20,7 @@ task up      # build the images and run Valkey, Mailpit, the API, the app and th
 task down    # stop
 ```
 
-Both notification channels are on locally. Mailpit takes every mail and shows it on
+Valkey listens on port 6379 and Mailpit accepts SMTP on port 1025. Both notification channels are on locally. Mailpit takes every mail and shows it on
 <http://localhost:8025>.
 
 `task dev` serves the app on <http://localhost:3000>, the docs on <http://localhost:3100>, the API on
@@ -53,7 +53,7 @@ and `release-build`.
   heading, a code block or a link. `check:docs-build` and `check:docs-links` build the site and fail
   on a broken link or a link without `/en-US` or `/de-DE`.
 - `check:web-e2e` serves the static build with `static-server`, the server of the app image, and runs
-  Chromium against a mock API. `check:image-run` does the same against the built images.
+  Chromium against a mock API. `check:image-run` checks the built images with the real API.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region.
   `task gitignore:sync` renders the region again after a tool update. Add own lines below the
   region, with a comment that says why.

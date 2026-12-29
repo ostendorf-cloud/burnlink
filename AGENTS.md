@@ -1,7 +1,6 @@
 # burnlink
 
-A one time secret service: the browser encrypts, the Go API stores the ciphertext and hands it out
-once, `apps/app` (Nuxt) is the interface.
+Burnlink sends and requests one-time secrets. See [CONCEPT.md](CONCEPT.md).
 
 ## Layout
 
@@ -22,7 +21,7 @@ once, `apps/app` (Nuxt) is the interface.
 
 ## Work
 
-- `task dev` runs everything with reload, `task up` the built images, `task check` every check,
+- `task dev` runs everything with reload, `task up` the built images, `task check` the local checks,
   `task fmt` formats.
 - Tools come from `mise.toml`. Run Python through `mise exec`.
 

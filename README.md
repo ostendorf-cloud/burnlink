@@ -21,19 +21,19 @@
 
 ## ✨ What it is
 
-Burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores only the encrypted result. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step. You can also ask for a secret: a request link takes one reply, which only the browser that made the link can read.
+Burnlink is the service behind burnlink.de. You type a secret or attach a file, and your browser encrypts it. The server stores the encrypted text or file. You get a link and send it to one person. The first person who opens the link and presses the button gets the secret, and the server deletes it in the same step. You can also ask for a secret: a request link takes one reply, which only the browser that made the link can read.
 
 - **The server cannot read your secret.** The key lives in the part of the link after the `#`, which a browser never sends to a server.
 - **A preview does not burn the link.** The page asks the server whether the secret is still there, which takes nothing. It opens the secret only when the reader presses the button.
-- **A passphrase adds a second factor.** The recipient needs it besides the link, and the server never has it.
+- **You can require a passphrase.** The recipient needs it besides the link, and the server never has it.
 - **A file works as well as a text.** The name and the type of the file are encrypted with it.
-- **No tracking.** No third party sees a visit, nothing counts a visit, and the page sets no cookie.
+- **Notifications.** If you ask for a notification, the server stores the webhook URL and any label and signing secret or the email address separately in plain text until retrieval or expiry. Both channels are off by default. Delivery can fail even after the server hands out the secret.
 
 Other one time secret services make the same promise. The difference here is that the whole thing is small enough to read and to run yourself: one API of a few packages, one static page, one Valkey.
 
 ## 📋 What you need
 
-- A container engine (Podman or Docker) with Compose, or [mise](https://mise.jdx.dev) to build from source.
+- For the quick start, install Git, Podman or Docker with Compose and [mise](https://mise.jdx.dev) for the project tools. For Docker, run `export COMPOSE="docker compose"` first.
 - A Valkey or Redis server for the API. Compose starts one.
 
 ## 🚀 Quick start
@@ -41,10 +41,10 @@ Other one time secret services make the same promise. The difference here is tha
 ```sh
 git clone https://github.com/ostendorf-cloud/burnlink && cd burnlink
 mise install
-task up      # builds the images and starts Valkey, the API, the app and the docs
+task up      # builds the images and starts Valkey, Mailpit, the API, the app and the docs
 ```
 
-Open <http://localhost:3000>, and the docs on <http://localhost:3100>. `task down` stops everything. `task dev` runs the API, the web app and the docs with reload instead.
+Open <http://localhost:3000> and create a link with test data. Open the secret once and reopen the original link to check that it is unavailable. The docs run on <http://localhost:3100> and Mailpit on <http://localhost:8025> (SMTP port 1025). The API listens on port 8080, health and metrics on 9090 and Valkey on 6379. Run `task down` to stop the services.
 
 ## ⌨️ Command line
 
@@ -61,7 +61,7 @@ sha256sum --ignore-missing --check burnlink_<version>_checksums.txt
 gh attestation verify burnlink_<os>_<arch>.tar.gz --repo ostendorf-cloud/burnlink
 ```
 
-The first command proves that the release workflow made the checksums file, the second that your archive is listed in it and the third that a workflow of this repository built the archive. A release can lack the attestation, because a failed one does not stop the release.
+Download the checksums file and its bundle alongside the archive. Check that the second command prints `OK` for that exact archive. For Windows, use the ZIP file in the last command. A release can lack the attestation, because a failed one does not stop the release.
 
 ```sh
 burnlink create < secret.txt   # prints the link
@@ -81,7 +81,7 @@ helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
   --set host=burnlink.example.com --set ingressEnabled=true
 ```
 
-Set `api.trustedProxies` to the range of your ingress controller, or the rate limit counts every client as one address. The values, the Valkey password Secret and the NetworkPolicy are in the [chart README](charts/burnlink/README.md).
+Set `api.trustedProxies` to the range of your ingress controller, or clients behind the same proxy address share a rate limit. The values, the Valkey password Secret and the NetworkPolicy are in the [chart README](charts/burnlink/README.md).
 
 ## 🔐 What the server can and cannot see
 
@@ -98,19 +98,19 @@ The page encrypts in the browser with WebCrypto: a 32 byte link key goes through
 What the server guarantees:
 
 - Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls, at most one gets it. When the reply is lost on the way, nobody may have received it. An old copy of the store that is restored can bring an opened link back, so do not back up the store.
-- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token.
+- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. Every other path under `/api/v1/secrets` gets the same answer. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token. While a request awaits a reply, checking it with any well-formed token returns `waiting`. HEAD responses have no body.
 - Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
-- A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. A request needs the JSON content type, and a request from another site gets `403`.
-- The log holds the route of a request and no id and no address.
+- A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. Every POST needs the JSON content type. The API rejects POSTs marked `Sec-Fetch-Site: cross-site` with `403`, even for origins listed in `ALLOWED_ORIGINS`.
+- The API logs the route pattern. Keep full API paths out of proxy logs because they contain IDs.
 - The page has a strict content security policy: scripts and styles only from its own origin, inline scripts only by hash, no `unsafe-inline` and no `unsafe-eval`. `connect-src` is `'self'`, plus the origin of the API when `STATIC_SERVER_VAR_API_URL` names one.
 
 What stays open:
 
-- The browser history of the recipient keeps the link, key included. The page removes the key from the address bar after a reveal, not from the history.
+- A browser can save the full link in its history. Opening the secret clears the fragment from the address bar.
 - A weak passphrase can be guessed offline by anyone who has the link and the stored payload.
 - A server that was taken over could serve changed code. Encryption in a browser is worth as much as the delivery of the page.
 
-The same text is on the page `/en-US/security` of the app.
+The app explains these protections on `/en-US/security`.
 
 ## ⚙️ Settings
 
