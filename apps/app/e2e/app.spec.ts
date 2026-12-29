@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { denyFirstWrite, expectCopied, expectSelected } from './clipboard'
 import AxeBuilder from '@axe-core/playwright'
+import { checkDownload, longFile } from './download'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { pageChunk } from './page-chunk'
 
@@ -436,20 +438,20 @@ test('a language switch keeps what was typed and chosen', async ({ page }) => {
   await expect(page.getByLabel('Läuft ab nach')).toHaveValue('3600')
 })
 
-test('a language switch keeps the chosen file', async ({ page }) => {
-  await page.goto('/en-US/')
-  await page.getByLabel('Or attach a file instead').setInputFiles({
-    name: 'note.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('from a file'),
+test.describe('mobile download', () => {
+  test.use({ viewport: { width: 360, height: 800 }, colorScheme: 'dark' })
+
+  test('a language switch keeps the chosen file', async ({ page }) => {
+    await page.goto('/en-US/')
+    await page.getByLabel('Or attach a file instead').setInputFiles(longFile)
+    await toGerman(page)
+    await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+    await page.getByRole('button', { name: 'Link erstellen' }).click()
+    const reader = await page.context().newPage()
+    await reader.goto(await page.getByLabel('Link zum Geheimnis').inputValue())
+    await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
+    await checkDownload(reader, `${longFile.name} herunterladen`)
   })
-  await toGerman(page)
-  await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
-  await page.getByRole('button', { name: 'Link erstellen' }).click()
-  const reader = await page.context().newPage()
-  await reader.goto(await page.getByLabel('Link zum Geheimnis').inputValue())
-  await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
-  await expect(reader.getByTestId('revealed-file')).toContainText('note.txt')
 })
 
 test('a language switch keeps the created link', async ({ page }) => {
@@ -652,4 +654,25 @@ test('a wrong webhook URL shows its message in an open area', async ({ page }) =
   expect(bodies[0]!.notify).toEqual({
     webhook: { url: 'https://hooks.example.com/x', label: 'Database password' },
   })
+})
+
+test('denied clipboard access selects the secret link for manual copying', async ({ page }) => {
+  await page.goto('/de-DE/')
+  await page.getByLabel('Geheimer Text').fill('example')
+  await page.getByRole('button', { name: 'Link erstellen' }).press('Enter')
+  const field = page.getByLabel('Link zum Geheimnis')
+  await expect(field).toBeFocused()
+  await denyFirstWrite(page)
+  const copy = page.getByRole('button', { name: 'Link kopieren' })
+  await page.keyboard.press('Tab')
+  await expect(copy).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expectSelected(field)
+  const status = page.getByRole('status').filter({ hasText: 'Kopieren fehlgeschlagen' })
+  await expect(status).toHaveText('Kopieren fehlgeschlagen. Kopiere den markierten Link von Hand.')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Kopiert' })).toBeVisible()
+  await expect(status).toHaveCount(0)
+  await expectCopied(field)
 })

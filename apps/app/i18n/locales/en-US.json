@@ -93,6 +93,7 @@
       "passphrase": "The recipient also needs the passphrase. Send it by another channel.",
       "label": "Secret link",
       "copy": "Copy link",
+      "copyFailed": "Copy failed. Copy the selected link manually.",
       "copied": "Copied",
       "notifyWebhook": "You asked to be notified by webhook when the secret is opened.",
       "notifyMail": "You asked to be notified by mail when the secret is opened."

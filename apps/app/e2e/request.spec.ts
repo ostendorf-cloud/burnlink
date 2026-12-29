@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { denyFirstWrite, expectCopied, expectSelected } from './clipboard'
+import { checkDownload, longFile } from './download'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
@@ -78,23 +80,18 @@ test('a text is sent to a request link and read once', async ({ page, context })
   await expect(page.getByTestId('revealed-text')).toHaveCount(0)
 })
 
-test('a file is sent to a request link', async ({ page, context }) => {
-  const writer = await sender(context, await requestLink(page))
-  await writer.getByLabel('Or attach a file instead').setInputFiles({
-    name: 'note.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('from a file'),
-  })
-  await writer.getByRole('button', { name: 'Send secret' }).click()
-  await expect(writer.getByRole('heading', { name: 'Secret sent' })).toBeVisible()
+test.describe('mobile download', () => {
+  test.use({ viewport: { width: 360, height: 800 }, colorScheme: 'dark' })
 
-  await openReply(page)
-  const download = page.waitForEvent('download')
-  await page.getByTestId('revealed-file').click()
-  const stream = await (await download).createReadStream()
-  const chunks: Buffer[] = []
-  for await (const chunk of stream) chunks.push(chunk as Buffer)
-  expect(Buffer.concat(chunks).toString()).toBe('from a file')
+  test('a file is sent to a request link', async ({ page, context }) => {
+    const writer = await sender(context, await requestLink(page))
+    await writer.getByLabel('Or attach a file instead').setInputFiles(longFile)
+    await writer.getByRole('button', { name: 'Send secret' }).click()
+    await expect(writer.getByRole('heading', { name: 'Secret sent' })).toBeVisible()
+
+    await openReply(page)
+    await checkDownload(page, `Download ${longFile.name}`)
+  })
 })
 
 test('a request survives a reload, takes one reply and opens once', async ({ page, context }) => {
@@ -336,4 +333,66 @@ test('the focus stays with the owner when a reply does not open', async ({ page,
   await open.click()
   await expect(page.getByTestId('request')).toHaveCount(0)
   await expect(page.getByRole('alert')).toBeFocused()
+})
+
+test('denied clipboard access selects only the chosen request link', async ({ page }) => {
+  await page.goto('/en-US/request')
+  await expect(page.getByText(/This browser has no request link yet/)).toBeVisible()
+  const create = page.getByRole('button', { name: 'Create request link' })
+  await create.press('Enter')
+  const rows = page.getByTestId('request')
+  await expect(rows).toHaveCount(1)
+  await create.press('Enter')
+  await expect(rows).toHaveCount(2)
+  await denyFirstWrite(page)
+  const row = rows.last()
+  const field = row.getByLabel('Request link', { exact: true })
+  const copy = row.getByRole('button', { name: 'Copy link' })
+  await copy.press('Space')
+  await expectSelected(field)
+  const status = row.getByRole('status')
+  await expect(status).toHaveText('Copy failed. Copy the selected link manually.')
+  await expect(rows.first().getByRole('status')).toHaveCount(0)
+  await copy.press('Enter')
+  await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
+  await expect(status).toHaveCount(0)
+  await expectCopied(field)
+  await expect(rows.first().getByRole('button', { name: 'Copy link' })).toBeVisible()
+})
+
+test('a language switch clears request copy feedback and ignores a late denial', async ({ page }) => {
+  await page.goto('/en-US/request')
+  await page.getByRole('button', { name: 'Create request link' }).press('Enter')
+  const row = page.getByTestId('request')
+  const field = row.getByRole('textbox')
+  await expect(field).toBeVisible()
+  const original = await field.evaluateHandle((input: HTMLInputElement) => input.value)
+  await denyFirstWrite(page)
+  const copy = row.getByRole('button', { name: 'Copy link' })
+  await copy.press('Enter')
+  const status = row.getByRole('status')
+  await expect(status).toHaveText('Copy failed. Copy the selected link manually.')
+
+  const deny = await page.evaluateHandle(() => {
+    const write = navigator.clipboard.writeText
+    let rejectWrite: () => void
+    navigator.clipboard.writeText = () =>
+      new Promise<void>((_, reject) => {
+        navigator.clipboard.writeText = write
+        rejectWrite = () => reject(new DOMException('', 'NotAllowedError'))
+      })
+    return () => rejectWrite()
+  })
+  await copy.press('Enter')
+  await page.getByRole('button', { name: /^Language:/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  const retry = row.getByRole('button', { name: 'Link kopieren' })
+  await expect(retry).toBeVisible()
+  expect(await field.evaluate((input: HTMLInputElement, old) => input.value !== old, original)).toBe(true)
+  await expect(status).toHaveCount(0)
+  await deny.evaluate((finish) => finish())
+  await expect(status).toHaveCount(0)
+  await retry.press('Enter')
+  await expect(row.getByRole('button', { name: 'Kopiert' })).toBeVisible()
+  await expectCopied(field)
 })

@@ -31,7 +31,7 @@ const link = ref<{
   passphrase: boolean
   notify: NotifyForm['channel']
 } | null>(null)
-const copied = ref(false)
+const copyState = ref<'' | 'copied' | 'failed'>('')
 const linkRegion = ref<HTMLElement | null>(null)
 
 // The page asks the server for its limits once. Without them it still sends, with the default
@@ -90,7 +90,7 @@ async function send() {
   const focused = document.activeElement
   errorKey.value = ''
   link.value = null
-  copied.value = false
+  copyState.value = ''
   // Before anything is encrypted. The wrong field opens its area and takes the focus.
   invalid.value = checkNotify(form.notify)
   if (invalid.value) {
@@ -147,9 +147,7 @@ async function send() {
     sending.value = false
     // The link is below the form: a keyboard user lands on it, ready to copy.
     await nextTick()
-    const field = linkRegion.value?.querySelector('input')
-    field?.focus()
-    field?.select()
+    selectLink()
   } catch (error) {
     // The server checks more than the page does, so it can refuse a target the page let through.
     if (form.notify.channel && error instanceof ApiError && error.code === 'validation_failed') {
@@ -167,13 +165,22 @@ async function send() {
   }
 }
 
+function selectLink() {
+  const field = linkRegion.value?.querySelector('input')
+  field?.focus()
+  field?.select()
+}
+
 async function copy() {
-  if (!link.value) return
+  const current = link.value
+  if (!current) return
   try {
-    await navigator.clipboard.writeText(link.value.url)
-    copied.value = true
+    await navigator.clipboard.writeText(current.url)
+    if (link.value === current) copyState.value = 'copied'
   } catch {
-    copied.value = false
+    if (link.value !== current) return
+    copyState.value = 'failed'
+    selectLink()
   }
 }
 </script>
@@ -246,10 +253,13 @@ async function copy() {
           <UiField>
             <UiFieldLabel for="secret-link">{{ t('share.link.label') }}</UiFieldLabel>
             <UiInput id="secret-link" :model-value="link.url" readonly />
+            <UiFieldDescription v-if="copyState === 'failed'" role="status">
+              {{ t('share.link.copyFailed') }}
+            </UiFieldDescription>
           </UiField>
           <div>
             <UiButton variant="outline" @click="copy">{{
-              copied ? t('share.link.copied') : t('share.link.copy')
+              copyState === 'copied' ? t('share.link.copied') : t('share.link.copy')
             }}</UiButton>
           </div>
         </UiCardContent>

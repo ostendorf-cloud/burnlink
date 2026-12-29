@@ -19,7 +19,7 @@ const { t } = useI18n()
     <a
       :href="downloadUrl"
       :download="safeName(content.name)"
-      class="text-primary underline underline-offset-4"
+      class="wrap-anywhere text-primary underline underline-offset-4"
       data-testid="revealed-file"
       >{{ t('reveal.done.download', { name: safeName(content.name) }) }}</a
     >
