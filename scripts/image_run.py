@@ -7,7 +7,7 @@ until the health checks of the api, app and docs images succeed inside their con
 answers `/healthz`, `/en-US/`, `/de-DE/security` and `/en-US/imprint/` with the app shell, `/` with
 the start page, all with its security headers and until the docs
 answer `/healthz`, `/en-US/` and `/de-DE/` with the same headers and `/` with a page that leads to
-`/en-US` without a script. Then Chromium loads the share page and the docs in both languages
+`/en-US` without a script. Then Chromium loads the share page and switches languages in the docs
 without a policy violation, a failed request or a request to another origin. At the end it stops
 everything and removes the volumes. It runs next to `task dev` and `task up`.
 

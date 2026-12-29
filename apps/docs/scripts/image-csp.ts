@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Loads the documentation site from a running docs image in Chromium, in both languages, searches
+// Loads the documentation site from a running docs image in Chromium, switches languages, searches
 // it, checks the icon link, and fails on a Content-Security-Policy violation, on a page error, on a
 // failed request or on a request to another origin. The site must work with no call outside its own
 // origin.
@@ -133,6 +133,61 @@ try {
     .getByText(/passphrase/i)
     .first()
     .waitFor({ timeout: 10_000 })
+  // Let the search finish loading its assets before navigating away.
+  await page.waitForLoadState('networkidle')
+
+  // A switch of the language keeps the page and changes the sidebar, the breadcrumb and the links to
+  // the pages before and after, without a page load. A stale sidebar shows up only on some switches,
+  // so the check goes back and forth several times.
+  const article = '/getting-started/send-a-secret'
+  const languages = {
+    'en-US': {
+      switch: 'Change language',
+      name: 'English (US)',
+      sidebar: 'Documentation',
+      breadcrumb: 'Breadcrumb',
+      pages: 'Page navigation',
+      section: 'Getting started',
+      titles: ['What is Burnlink', 'Send a secret', 'Open a secret'],
+    },
+    'de-DE': {
+      switch: 'Sprache wechseln',
+      name: 'Deutsch',
+      sidebar: 'Dokumentation',
+      breadcrumb: 'Navigationspfad',
+      pages: 'Seitennavigation',
+      section: 'Erste Schritte',
+      titles: ['Was ist Burnlink', 'Ein Geheimnis senden', 'Ein Geheimnis öffnen'],
+    },
+  }
+  const slugs = ['what-is-burnlink', 'send-a-secret', 'open-a-secret']
+  await page.goto(at(`/en-US${article}`), { waitUntil: 'networkidle' })
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }))
+  for (let round = 0; round < 5; round++) {
+    for (const [from, to] of [
+      ['en-US', 'de-DE'],
+      ['de-DE', 'en-US'],
+    ] as const) {
+      const text = languages[to]
+      await page.getByRole('button', { name: languages[from].switch }).click()
+      await page.getByRole('menuitem', { name: text.name }).click()
+      await expect(page).toHaveURL(new RegExp(`${base}/${to}${article}/?$`))
+      const sidebar = page.getByRole('navigation', { name: text.sidebar, exact: true })
+      const pages = page.getByRole('navigation', { name: text.pages, exact: true })
+      const breadcrumb = page.getByRole('navigation', { name: text.breadcrumb, exact: true })
+      for (const [index, title] of text.titles.entries()) {
+        const href = new RegExp(`^${base}/${to}/getting-started/${slugs[index]}/?$`)
+        await expect(sidebar.getByRole('link', { name: title, exact: true })).toHaveAttribute('href', href)
+        // The page itself is not among the links to the pages before and after.
+        if (index !== 1) await expect(pages.getByRole('link', { name: title })).toHaveAttribute('href', href)
+      }
+      await expect(breadcrumb).toContainText(text.section)
+      await expect(breadcrumb).toContainText(text.titles[1]!)
+      if (!(await page.evaluate(() => 'sameDocument' in window))) {
+        problems.push(`the switch to ${to} loaded the page again`)
+      }
+    }
+  }
 
   // The site sets no cookie, also not for the language.
   const cookies = await page.context().cookies()
