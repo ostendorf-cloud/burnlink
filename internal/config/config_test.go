@@ -356,25 +356,28 @@ func TestDocumentedLimits(t *testing.T) {
 		{"RATE_LIMIT_PER", "1s", fmt.Sprintf("%dh", hours), "999ms", fmt.Sprintf("%dh1ms", hours)},
 		{"SECRET_LIFETIME_MIN", "1s", fmt.Sprintf("%dd", days), "0s", fmt.Sprintf("%dh1s", days*24)},
 	} {
-		load := func(value string) error {
-			env := withStore(map[string]string{limit.name: value})
-			if limit.name == "SECRET_LIFETIME_MIN" {
-				env["SECRET_LIFETIME_MAX"] = value
-				env["SECRET_LIFETIME_DEFAULT"] = value
+		t.Run(limit.name, func(t *testing.T) {
+			t.Parallel()
+			load := func(value string) error {
+				env := withStore(map[string]string{limit.name: value})
+				if limit.name == "SECRET_LIFETIME_MIN" {
+					env["SECRET_LIFETIME_MAX"] = value
+					env["SECRET_LIFETIME_DEFAULT"] = value
+				}
+				_, err := config.Load(lookup(env))
+				return err
 			}
-			_, err := config.Load(lookup(env))
-			return err
-		}
-		for _, value := range []string{limit.min, limit.max} {
-			if err := load(value); err != nil {
-				t.Errorf("%s rejected %s: %v", limit.name, value, err)
+			for _, value := range []string{limit.min, limit.max} {
+				if err := load(value); err != nil {
+					t.Errorf("%s rejected %s: %v", limit.name, value, err)
+				}
 			}
-		}
-		for _, value := range []string{limit.below, limit.above} {
-			if err := load(value); err == nil || !strings.Contains(err.Error(), limit.name) {
-				t.Errorf("expected %s to reject %s, got %v", limit.name, value, err)
+			for _, value := range []string{limit.below, limit.above} {
+				if err := load(value); err == nil || !strings.Contains(err.Error(), limit.name) {
+					t.Errorf("expected %s to reject %s, got %v", limit.name, value, err)
+				}
 			}
-		}
+		})
 	}
 
 	defaults, err := config.Load(lookup(withStore(nil)))

@@ -967,13 +967,15 @@ func TestCORSOnlyForAllowedOrigins(t *testing.T) {
 	if res.Header.Get("Access-Control-Allow-Credentials") != "" {
 		t.Error("credentials are allowed")
 	}
-	for _, path := range []string{"/api/v1/secrets/unknown/path", "/api/v1/requests/unknown/path"} {
-		res = e.do("OPTIONS", path, "", map[string]string{
-			"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST",
+	for _, family := range []string{"secrets", "requests"} {
+		t.Run(family, func(t *testing.T) {
+			res := e.do("OPTIONS", "/api/v1/"+family+"/unknown/path", "", map[string]string{
+				"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST",
+			})
+			if res.Status != http.StatusNoContent {
+				t.Errorf("preflight on unknown path = %d, want 204", res.Status)
+			}
 		})
-		if res.Status != http.StatusNoContent {
-			t.Errorf("preflight on unknown path = %d, want 204", res.Status)
-		}
 	}
 	res = e.do("GET", "/api/v1/config", "", map[string]string{"Origin": "http://localhost:3000"})
 	if res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:3000" || !strings.Contains(res.Header.Get("Vary"), "Origin") {
