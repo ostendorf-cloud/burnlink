@@ -15,8 +15,8 @@ export interface paths {
          * @description The ciphertext is the payload the browser built, as standard base64 with padding. Its
          *     decoded size counts against the limit of `GET /api/v1/config`.
          *
-         *     With `notify` the server tells the sender once when the secret is opened, by a webhook or
-         *     by a mail. Only a channel that `GET /api/v1/config` reports as on is accepted.
+         *     With `notify` the server tries to send a webhook or email on retrieval. Delivery can fail.
+         *     Only a channel that `GET /api/v1/config` reports as on is accepted.
          */
         post: operations["createSecret"];
         delete?: never;
@@ -139,8 +139,7 @@ export interface paths {
         put?: never;
         /**
          * Ask whether the reply is there
-         * @description Takes nothing. While the request is open the answer is `waiting`, and the token is not
-         *     checked. Once a reply is there, only its token gets `ready`.
+         * @description Takes nothing. While the request is open any well-formed token gets `waiting`. Once a reply is there, only its token gets `ready`.
          */
         post: operations["checkReply"];
         delete?: never;
@@ -374,7 +373,8 @@ export interface components {
         };
         /**
          * @description The one answer for a secret, request or reply that is unknown, expired, used up or
-         *     malformed, and for a wrong token. A fixed body, the same bytes every time.
+         *     malformed. A wrong token also gets this answer unless the check returns `waiting`.
+         *     The body is fixed. HEAD sends no body.
          */
         NotAvailable: {
             headers: {

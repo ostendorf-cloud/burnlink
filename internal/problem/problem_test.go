@@ -4,8 +4,11 @@ package problem_test
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -90,5 +93,25 @@ func TestHeadersOfTheErrorAreSent(t *testing.T) {
 	problem.Write(rec, &e)
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "6" {
 		t.Errorf("status %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+}
+
+func TestDocumentedErrors(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"04.reference/4.errors.md", "de/04.reference/4.errors.md"} {
+		data, err := fs.ReadFile(os.DirFS("../../docs"), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := string(data)
+		if !strings.Contains(page, "```json\n"+string(problem.Bytes(problem.ErrNotAvailable))+"```") {
+			t.Errorf("%s: unavailable response differs from the API", path)
+		}
+		for code, status := range problem.StatusByCode {
+			row := fmt.Sprintf("| `%d` | `%s` |", status, code)
+			if strings.Count(page, row) != 1 {
+				t.Errorf("%s: expected one row starting with %s", path, row)
+			}
+		}
 	}
 }

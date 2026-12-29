@@ -4,6 +4,7 @@ package config_test
 
 import (
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -292,6 +293,47 @@ func TestParseDuration(t *testing.T) {
 		got, err := config.ParseDuration(tt.in)
 		if (err != nil) != tt.wantErr || got != tt.want {
 			t.Errorf("ParseDuration(%q) = %v, %v", tt.in, got, err)
+		}
+	}
+}
+
+func TestDocumentedSettings(t *testing.T) {
+	t.Parallel()
+	var names []string
+	defaults, err := config.Load(func(name string) (string, bool) {
+		names = append(names, name)
+		if name == "STORE_ADDR" {
+			return "localhost:6379", true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"04.reference/1.server-configuration.md", "de/04.reference/1.server-configuration.md"} {
+		data, err := fs.ReadFile(os.DirFS("../../docs"), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := string(data)
+		for name, value := range map[string]int{
+			"SECRET_MAX_BYTES": defaults.Secrets.MaxBytes,
+			"RATE_LIMIT_BURST": defaults.RateLimit.Burst,
+		} {
+			_, row, _ := strings.Cut(page, "| `"+name+"` |")
+			row, _, _ = strings.Cut(row, "\n")
+			if !strings.Contains(row, fmt.Sprintf("| `%d` |", value)) {
+				t.Errorf("%s: wrong default for %s", path, name)
+			}
+		}
+		for _, name := range names {
+			marker := "`" + name + "`"
+			if !strings.HasSuffix(name, "_FILE") {
+				marker = "| " + marker + " |"
+			}
+			if !strings.Contains(page, marker) {
+				t.Errorf("%s: missing %s", path, name)
+			}
 		}
 	}
 }
