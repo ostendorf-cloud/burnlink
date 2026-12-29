@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from '@axe-core/playwright'
+import { checkDownload, longFile } from './download'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { pageChunk } from './page-chunk'
 
@@ -436,20 +437,20 @@ test('a language switch keeps what was typed and chosen', async ({ page }) => {
   await expect(page.getByLabel('Läuft ab nach')).toHaveValue('3600')
 })
 
-test('a language switch keeps the chosen file', async ({ page }) => {
-  await page.goto('/en-US/')
-  await page.getByLabel('Or attach a file instead').setInputFiles({
-    name: 'note.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('from a file'),
+test.describe('mobile download', () => {
+  test.use({ viewport: { width: 360, height: 800 }, colorScheme: 'dark' })
+
+  test('a language switch keeps the chosen file', async ({ page }) => {
+    await page.goto('/en-US/')
+    await page.getByLabel('Or attach a file instead').setInputFiles(longFile)
+    await toGerman(page)
+    await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
+    await page.getByRole('button', { name: 'Link erstellen' }).click()
+    const reader = await page.context().newPage()
+    await reader.goto(await page.getByLabel('Link zum Geheimnis').inputValue())
+    await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
+    await checkDownload(reader, `${longFile.name} herunterladen`)
   })
-  await toGerman(page)
-  await expect(page.getByRole('heading', { name: 'Ein Geheimnis teilen' })).toBeVisible()
-  await page.getByRole('button', { name: 'Link erstellen' }).click()
-  const reader = await page.context().newPage()
-  await reader.goto(await page.getByLabel('Link zum Geheimnis').inputValue())
-  await reader.getByRole('button', { name: 'Geheimnis öffnen' }).click()
-  await expect(reader.getByTestId('revealed-file')).toContainText('note.txt')
 })
 
 test('a language switch keeps the created link', async ({ page }) => {

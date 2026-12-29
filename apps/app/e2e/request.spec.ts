@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { checkDownload, longFile } from './download'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 const api = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8787'}`
@@ -78,23 +79,18 @@ test('a text is sent to a request link and read once', async ({ page, context })
   await expect(page.getByTestId('revealed-text')).toHaveCount(0)
 })
 
-test('a file is sent to a request link', async ({ page, context }) => {
-  const writer = await sender(context, await requestLink(page))
-  await writer.getByLabel('Or attach a file instead').setInputFiles({
-    name: 'note.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('from a file'),
-  })
-  await writer.getByRole('button', { name: 'Send secret' }).click()
-  await expect(writer.getByRole('heading', { name: 'Secret sent' })).toBeVisible()
+test.describe('mobile download', () => {
+  test.use({ viewport: { width: 360, height: 800 }, colorScheme: 'dark' })
 
-  await openReply(page)
-  const download = page.waitForEvent('download')
-  await page.getByTestId('revealed-file').click()
-  const stream = await (await download).createReadStream()
-  const chunks: Buffer[] = []
-  for await (const chunk of stream) chunks.push(chunk as Buffer)
-  expect(Buffer.concat(chunks).toString()).toBe('from a file')
+  test('a file is sent to a request link', async ({ page, context }) => {
+    const writer = await sender(context, await requestLink(page))
+    await writer.getByLabel('Or attach a file instead').setInputFiles(longFile)
+    await writer.getByRole('button', { name: 'Send secret' }).click()
+    await expect(writer.getByRole('heading', { name: 'Secret sent' })).toBeVisible()
+
+    await openReply(page)
+    await checkDownload(page, `Download ${longFile.name}`)
+  })
 })
 
 test('a request survives a reload, takes one reply and opens once', async ({ page, context }) => {
