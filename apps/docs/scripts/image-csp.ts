@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Loads the documentation site from a running docs image in Chromium, in both languages, searches
+// Loads the documentation site from a running docs image in Chromium, switches languages, searches
 // it, checks the icon link, and fails on a Content-Security-Policy violation, on a page error, on a
 // failed request or on a request to another origin. The site must work with no call outside its own
 // origin.
@@ -21,29 +21,30 @@ const at = (path: string) => new URL(base + path, siteUrl).href
 const problems: string[] = []
 const browser = await chromium.launch()
 try {
-  const page = await browser.newPage()
-  await page.addInitScript(() => {
+  const context = await browser.newContext()
+  await context.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (event) => {
       console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`)
     })
   })
-  page.on('console', (message) => {
+  context.on('console', (message) => {
     if (message.type() !== 'error') return
     problems.push(`console error: ${message.text()}`)
   })
-  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
-  page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`))
+  context.on('weberror', (event) => problems.push(`page error: ${event.error().message}`))
+  context.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`))
   // The console names no address for a status of 404, so the answer is checked here.
-  page.on('response', (response) => {
+  context.on('response', (response) => {
     if (response.status() >= 400) problems.push(`${response.url()} answered ${response.status()}`)
   })
-  page.on('request', (request) => {
+  context.on('request', (request) => {
     const url = request.url()
     if (!url.startsWith('data:') && !url.startsWith('blob:') && new URL(url).origin !== origin) {
       problems.push(`request to another origin: ${url}`)
     }
   })
 
+  const page = await context.newPage()
   // The root of the site and the root of each language lead to the first page of Getting started
   // of their language. The root of the site has no language and leads to the default one.
   const roots: Record<string, string> = {
@@ -134,8 +135,63 @@ try {
     .first()
     .waitFor({ timeout: 10_000 })
 
+  // A switch of the language keeps the page and changes the sidebar, the breadcrumb and the links to
+  // the pages before and after, without a page load. A stale sidebar shows up only on some switches,
+  // so the check goes back and forth several times.
+  const article = '/getting-started/send-a-secret'
+  const languages = {
+    'en-US': {
+      switch: 'Change language',
+      name: 'English (US)',
+      sidebar: 'Documentation',
+      breadcrumb: 'Breadcrumb',
+      pages: 'Page navigation',
+      section: 'Getting started',
+      titles: ['What is Burnlink', 'Send a secret', 'Open a secret'],
+    },
+    'de-DE': {
+      switch: 'Sprache wechseln',
+      name: 'Deutsch',
+      sidebar: 'Dokumentation',
+      breadcrumb: 'Navigationspfad',
+      pages: 'Seitennavigation',
+      section: 'Erste Schritte',
+      titles: ['Was ist Burnlink', 'Ein Geheimnis senden', 'Ein Geheimnis öffnen'],
+    },
+  }
+  const slugs = ['what-is-burnlink', 'send-a-secret', 'open-a-secret']
+  // Keep the search tab open while it downloads SQLite and the search index.
+  const articlePage = await context.newPage()
+  await articlePage.goto(at(`/en-US${article}`), { waitUntil: 'networkidle' })
+  await articlePage.evaluate(() => Object.assign(window, { sameDocument: true }))
+  for (let round = 0; round < 5; round++) {
+    for (const [from, to] of [
+      ['en-US', 'de-DE'],
+      ['de-DE', 'en-US'],
+    ] as const) {
+      const text = languages[to]
+      await articlePage.getByRole('button', { name: languages[from].switch }).click()
+      await articlePage.getByRole('menuitem', { name: text.name }).click()
+      await expect(articlePage).toHaveURL(new RegExp(`${base}/${to}${article}/?$`))
+      const sidebar = articlePage.getByRole('navigation', { name: text.sidebar, exact: true })
+      const pages = articlePage.getByRole('navigation', { name: text.pages, exact: true })
+      const breadcrumb = articlePage.getByRole('navigation', { name: text.breadcrumb, exact: true })
+      for (const [index, title] of text.titles.entries()) {
+        const href = new RegExp(`^${base}/${to}/getting-started/${slugs[index]}/?$`)
+        await expect(sidebar.getByRole('link', { name: title, exact: true })).toHaveAttribute('href', href)
+        // The page itself is not among the links to the pages before and after.
+        if (index !== 1) await expect(pages.getByRole('link', { name: title })).toHaveAttribute('href', href)
+      }
+      await expect(breadcrumb).toContainText(text.section)
+      await expect(breadcrumb).toContainText(text.titles[1]!)
+      if (!(await articlePage.evaluate(() => 'sameDocument' in window))) {
+        problems.push(`the switch to ${to} loaded the page again`)
+      }
+    }
+  }
+
   // The site sets no cookie, also not for the language.
-  const cookies = await page.context().cookies()
+  const cookies = await context.cookies()
   if (cookies.length > 0) problems.push(`cookies were set: ${cookies.map((c) => c.name).join(', ')}`)
 } catch (error) {
   problems.push(`the check failed: ${error instanceof Error ? error.message : String(error)}`)

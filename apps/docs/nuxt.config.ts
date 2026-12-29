@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { drawerStyle } from './build/drawer-style'
 import { legalUrls, siteLocales, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
@@ -78,6 +79,9 @@ export default defineNuxtConfig({
   app: {
     head: {
       link: [{ rel: 'icon', type: 'image/svg+xml', href: `${basePath}/favicon.svg` }],
+      // A copy of the style that the drawer of the layer adds, so the policy of the image allows it.
+      // The media query keeps the copy without effect.
+      style: [{ innerHTML: drawerStyle(), media: 'not all' }],
     },
   },
 })
