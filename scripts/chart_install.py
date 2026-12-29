@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import secrets
 import shlex
 import socket
@@ -41,6 +42,7 @@ import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,19 +70,9 @@ BUILT_IMAGES = (
     "burnlink-app:local",
     "burnlink-docs:local",
 )
+# The fixture always uses this local alias, even when the Compose pin changes.
 VALKEY_IMAGE = "burnlink-ci-valkey:local"
 IMAGES = tuple(f"localhost/{name}" for name in (*BUILT_IMAGES, VALKEY_IMAGE))
-# The image of the Valkey fixture, as in compose.yaml. The check tags it with the name the fixture
-# uses, because pulling inside the cluster is slow and not reliable.
-VALKEY_PINNED = (
-    "docker.io/valkey/valkey:9@sha256:"
-    "1b0f8bddc9e92cfb06880738844dcfab84133c7b6a4825f5379cfcd7b8d53c70"
-)
-# The image that calls the API from inside the cluster, the test image of the chart
-# (`testImage` in values.yaml, which a test keeps equal to this).
-CURL_IMAGE = (
-    "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
-)
 # The policy probe. It decides on what Valkey answered, not on how the call ended. Valkey has a
 # password, so a connection that gets through answers `NOAUTH` (or `PONG`) and valkey-cli exits
 # non-zero for the error reply. That is "reachable" and fails the step. kube-router rejects denied
@@ -125,6 +117,84 @@ ADDRESSES = (
     ("api", "/api/v1/version", "version"),
     ("docs", "/en-US/", "en-US"),
 )
+
+
+@dataclass(frozen=True)
+class TestImages:
+    valkey: str
+    curl: str
+
+
+# Only the block mappings on the paths to the two pins need to be traversed.
+type Lines = list[tuple[int, str]]
+
+
+def source_lines(path: Path, key: str) -> Lines:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"{path}: cannot read {key}") from error
+    return [
+        (number, line.rstrip())
+        for number, line in enumerate(text.splitlines(), 1)
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def field(path: Path, lines: Lines, key: str, pattern: str = "") -> tuple[str, Lines]:
+    """Select one direct child, returning its scalar and the lines in its block."""
+    name = key.split(".")[-1]
+    indent = 0
+    if lines and "." in key:
+        first = lines[0][1]
+        indent = len(first) - len(first.lstrip(" "))
+    # Each direct field ends at the next sibling, regardless of nested keys.
+    starts = [i for i, (_, line) in enumerate(lines) if not line.startswith(" " * (indent + 1))]
+    found = None
+    for start, end in pairwise([*starts, len(lines)]):
+        number, line = lines[start]
+        label, colon, rest = line.partition(":")
+        if label.strip() not in (name, f"'{name}'", f'"{name}"'):
+            continue
+        if found is not None:
+            raise ValueError(f"{path}:{number}: duplicate {key}")
+        if not colon or (rest and not rest[0].isspace()) or not line.startswith(" " * indent):
+            raise ValueError(f"{path}:{number}: invalid {key}")
+        value = re.split(r"\s+#", rest, maxsplit=1)[0].strip()
+        children = lines[start + 1 : end]
+        if pattern and len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+            value = value[1:-1]
+        if not re.fullmatch(pattern, value) or (pattern and children):
+            raise ValueError(f"{path}:{number}: invalid {key}")
+        found = value, children
+
+    if found is None:
+        raise ValueError(f"{path}: missing {key}")
+    return found
+
+
+# A port belongs to the registry before the slash. The final component needs its own tag.
+COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+REPOSITORY = rf"(?:{HOST_LABEL}(?:\.{HOST_LABEL})*:[0-9]+/)?{COMPONENT}(?:/{COMPONENT})*"
+TAG = r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}"
+DIGEST = r"sha256:[0-9a-fA-F]{64}"
+
+
+def read_images(compose: Path, values: Path) -> TestImages:
+    """Compose pins the fixture source and the Helm hook pins the round-trip client."""
+    image_key = "services.valkey.image"
+    root = source_lines(compose, image_key)
+    _, services = field(compose, root, "services")
+    _, valkey = field(compose, services, "services.valkey")
+    image, _ = field(compose, valkey, image_key, rf"{REPOSITORY}:{TAG}@{DIGEST}")
+
+    root = source_lines(values, "testImage")
+    _, hook = field(values, root, "testImage")
+    repository, _ = field(values, hook, "testImage.repository", REPOSITORY)
+    tag, _ = field(values, hook, "testImage.tag", TAG)
+    digest, _ = field(values, hook, "testImage.digest", DIGEST)
+    return TestImages(image, f"{repository}:{tag}@{digest}")
 
 
 def engine_of(compose: str) -> str:
@@ -220,7 +290,9 @@ def service_account_step(kubectl: list[str], namespace: str) -> Step:
     )
 
 
-def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def setup_steps(
+    engine: str, name: str, archive_dir: str, port: int, valkey_image: str
+) -> list[Step]:
     """The cluster, the images, Valkey behind its policy and the Secrets."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
@@ -228,7 +300,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
     namespaced = [*kubectl, "--namespace", NAMESPACE]
     from_file = f"--from-file=password={password_file(archive_dir)}"
     plan = [
-        Step("pull the Valkey image", [engine, "pull", VALKEY_PINNED]),
+        Step("pull the Valkey image", [engine, "pull", valkey_image]),
         Step("start the cluster", cluster_command(engine, name, port)),
         Step(
             "read the kubeconfig",
@@ -252,7 +324,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         ),
         service_account_step(kubectl, "default"),
     ]
-    sources = (*BUILT_IMAGES, VALKEY_PINNED)
+    sources = (*BUILT_IMAGES, valkey_image)
     for source, target in zip(sources, IMAGES, strict=True):
         plan.append(Step(f"tag {target}", [engine, "tag", source, target]))
     for image in IMAGES:
@@ -352,21 +424,21 @@ echo round-trip-ok
 """
 
 
-def round_trip_step(kubeconfig: str) -> Step:
+def round_trip_step(kubeconfig: str, curl_image: str) -> Step:
     """Creates a secret through the API Service and reads it once."""
     return Step(
         "create a secret and read it once through the API",
         [
             "kubectl", "--kubeconfig", kubeconfig, "--namespace", NAMESPACE,
             "run", "round-trip", "--rm", "--stdin", "--restart=Never",
-            "--image", CURL_IMAGE, "--command", "--", "sh", "-c", ROUND_TRIP,
+            "--image", curl_image, "--command", "--", "sh", "-c", ROUND_TRIP,
         ],
         contains="round-trip-ok",
         retries=5,
     )  # fmt: skip
 
 
-def helm_steps(kubeconfig: str) -> list[Step]:
+def helm_steps(kubeconfig: str, curl_image: str) -> list[Step]:
     """Install, then two upgrades, each followed by the chart tests and a look at their pod."""
     kubectl = ["kubectl", "--kubeconfig", kubeconfig, "--namespace", NAMESPACE]
     base = ["--kubeconfig", kubeconfig, "--namespace", NAMESPACE]
@@ -401,24 +473,27 @@ def helm_steps(kubeconfig: str) -> list[Step]:
         Step("run the chart tests", chart_test),
         Step("see the chart test pod pass", test_pod, "Succeeded"),
         *address_steps(kubeconfig),
-        round_trip_step(kubeconfig),
+        round_trip_step(kubeconfig, curl_image),
         Step("upgrade with a changed log level", [*upgrade, "--set", "api.logLevel=debug"]),
         Step("run the chart tests after the upgrade", chart_test),
         Step("see the chart test pod pass after the upgrade", test_pod, "Succeeded"),
-        round_trip_step(kubeconfig),
+        round_trip_step(kubeconfig, curl_image),
         Step(
             "upgrade with the hardening switched off",
             [*upgrade, "--values", str(CHART / "ci" / "hardening-off.yaml")],
         ),
         Step("run the chart tests with the hardening off", chart_test),
         Step("see the chart test pod pass with the hardening off", test_pod, "Succeeded"),
-        round_trip_step(kubeconfig),
+        round_trip_step(kubeconfig, curl_image),
     ]
 
 
-def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def steps(engine: str, name: str, archive_dir: str, port: int, images: TestImages) -> list[Step]:
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
-    return [*setup_steps(engine, name, archive_dir, port), *helm_steps(kubeconfig)]
+    return [
+        *setup_steps(engine, name, archive_dir, port, images.valkey),
+        *helm_steps(kubeconfig, images.curl),
+    ]
 
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
@@ -469,12 +544,21 @@ def run_install(
     write: Writer,
     pause: Callable[[float], None] = time.sleep,
     password: str | None = None,
+    *,
+    compose: Path = ROOT / "compose.yaml",
+    values: Path = CHART / "values.yaml",
 ) -> int:
     """Runs the plan and always deletes the cluster. Returns the exit code. The password of
     Valkey is generated for the run unless one is given, and goes to a file in archive_dir."""
     try:
+        images = read_images(compose, values)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+
+    try:
         write(password_file(archive_dir), password or secrets.token_hex(24))
-        for step in steps(engine, name, archive_dir, port):
+        for step in steps(engine, name, archive_dir, port, images):
             attempts = step.retries + 1
             ok = False
             print(f"== {step.label}", flush=True)

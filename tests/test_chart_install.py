@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the chart install check, with every command replaced."""
 
+import contextlib
+import io
 import re
 import subprocess
 import sys
@@ -16,8 +18,8 @@ import chart_install  # noqa: E402
 
 CHART = ROOT / "charts" / "burnlink"
 FIXTURE = (CHART / "ci" / "valkey-fixture.yaml").read_text()
-VALUES = (CHART / "values.yaml").read_text()
-COMPOSE = (ROOT / "compose.yaml").read_text()
+VALUES = CHART / "values.yaml"
+COMPOSE = ROOT / "compose.yaml"
 
 
 class Recorder:
@@ -54,9 +56,18 @@ class Recorder:
     def write(self, path: str, text: str) -> None:
         self.written[path] = text
 
-    def go(self, engine: str = "docker") -> int:
+    def go(self, engine: str = "docker", compose: Path = COMPOSE, values: Path = VALUES) -> int:
         return chart_install.run_install(
-            engine, "c1", "/tmp/x", 40000, self, self.capture, self.write, self.pauses.append
+            engine,
+            "c1",
+            "/tmp/x",
+            40000,
+            self,
+            self.capture,
+            self.write,
+            self.pauses.append,
+            compose=compose,
+            values=values,
         )
 
     def flat(self) -> list[str]:
@@ -107,14 +118,160 @@ class ClusterTest(unittest.TestCase):
         self.assertIn(f"secretName: {chart_install.FIXTURE_SECRET}", FIXTURE)
         self.assertNotIn("password: ", FIXTURE.replace("/password", ""))
 
-    def test_the_valkey_image_is_the_one_of_compose(self) -> None:
-        self.assertIn(chart_install.VALKEY_PINNED.removeprefix("docker.io/"), COMPOSE)
 
-    def test_the_curl_image_is_the_test_image_of_the_chart(self) -> None:
-        tag = re.search(r'tag: "([^"]+)"', VALUES)
-        digest = re.search(r'digest: "(sha256:[0-9a-f]{64})"', VALUES)
-        assert tag and digest
-        self.assertEqual(chart_install.CURL_IMAGE, f"curlimages/curl:{tag[1]}@{digest[1]}")
+class ImageTest(unittest.TestCase):
+    def assert_images(self, compose: Path, values: Path, valkey: str, curl: str) -> None:
+        # Only the sources follow updates. The imported alias belongs to the fixture.
+        alias = "localhost/burnlink-ci-valkey:local"
+        self.assertIn(alias, FIXTURE)
+        for engine in ("docker", "podman"):
+            run = Recorder()
+            self.assertEqual(run.go(engine, compose, values), 0)
+            pulls = [c for c in run.commands if c[:2] == [engine, "pull"]]
+            self.assertEqual(pulls, [[engine, "pull", valkey]])
+            tags = [c for c in run.commands if c[:2] == [engine, "tag"] and c[-1] == alias]
+            self.assertEqual(tags, [[engine, "tag", valkey, alias]])
+            pods = [c for c in run.commands if "round-trip" in c]
+            self.assertEqual([c[c.index("--image") + 1] for c in pods], [curl] * 3)
+
+    def test_checked_in_sources(self) -> None:
+        # Independently read the direct fields in the current layout.
+        services = COMPOSE.read_text(encoding="utf-8").split("\nservices:")[1]
+        fixture = services.split("\n  valkey:\n")[1]
+        valkey = self.fields(fixture, 4)["image"]
+        hook = VALUES.read_text(encoding="utf-8").split("\ntestImage:\n")[1]
+        image = self.fields(hook, 2)
+        curl = "{repository}:{tag}@{digest}".format_map(image)
+        self.assert_images(COMPOSE, VALUES, valkey, curl)
+
+    @staticmethod
+    def fields(block: str, indent: int) -> dict[str, str]:
+        result = {}
+        for line in block.splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if not line.startswith(" " * indent):
+                break
+            if not line[indent].isspace():
+                key, _, value = line.partition(":")
+                result[key.strip()] = value.split(" #")[0].strip().strip("\"'")
+        return result
+
+    def test_each_pin_follows_independent_source_changes(self) -> None:
+        first = "sha256:" + "a" * 64
+        second = "sha256:" + "b" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            compose, values = Path(tmp) / "compose.yaml", Path(tmp) / "values.yaml"
+            for vt, vd, ct, cd in (
+                ("1", first, "2", first),
+                ("1", second, "2", first),
+                ("3", first, "2", first),
+                ("1", first, "4", first),
+                ("1", first, "2", second),
+            ):
+                valkey = f"example.org:5000/cache/valkey:{vt}@{vd}"
+                compose.write_text(
+                    f"""other:
+  services:
+    valkey:
+      image: unrelated
+services: # fixture
+  worker:
+    image: unrelated
+  valkey:
+    build:
+      image: nested
+    # image: ignored
+
+    image: '{valkey}' # pulled
+  app:
+    image: unrelated
+""",
+                    encoding="utf-8",
+                )
+                values.write_text(
+                    f"""api:
+  testImage:
+    repository: unrelated
+testImage:
+    nested:
+        tag: decoy
+    repository: example.org:443/tools/curl
+    tag: "{ct}"
+    digest: {cd} # pinned
+other:
+    digest: ignored
+""",
+                    encoding="utf-8",
+                )
+                self.assert_images(compose, values, valkey, f"example.org:443/tools/curl:{ct}@{cd}")
+
+    def test_invalid_sources_do_nothing(self) -> None:
+        digest = "sha256:" + "a" * 64
+        service = "services:\n  valkey:\n"
+        fixture = f"{service}    image: cache:1@{digest}\n"
+        hook = f"testImage:\n  repository: tools/curl\n  tag: '2'\n  digest: {digest}\n"
+        bad_digests = ("", digest[:-1], digest + "a", digest[:-1] + "z", "sha512:" + "a" * 64)
+        image = "services.valkey.image"
+        cases = [
+            (None, hook, image),
+            ("", hook, "services"),
+            (fixture * 2, hook, "services"),
+            ("services:\n  other:\n    valkey:\n", hook, "services.valkey"),
+            (fixture + "  valkey:\n", hook, "services.valkey"),
+            (service + "    build:\n      image: nested\n  app:\n    image: other", hook, image),
+            (fixture + "    image: duplicate", hook, image),
+            (fixture, None, "testImage"),
+            (fixture, "other:\n  testImage:\n", "testImage"),
+            (fixture, hook * 2, "testImage"),
+            (fixture, hook + "  'digest': duplicate", "testImage.digest"),
+            (fixture, hook.replace("'2'", "'2' extra"), "testImage.tag"),
+            (fixture, hook.replace("'2'", "2\n    continuation"), "testImage.tag"),
+            (fixture, "testImage: {}", "testImage"),
+            (service + "    image: |\n      quoted", hook, image),
+            (fixture, hook.replace("tools/curl", "bad//path"), "testImage.repository"),
+            (fixture, hook.replace("'2'", "'bad tag'"), "testImage.tag"),
+        ]
+        for pin in (
+            "",
+            "cache:1",
+            f":1@{digest}",
+            f"cache@{digest}",
+            f"host:80/cache@{digest}",
+            f"cache:@{digest}",
+            f"cache:1@{digest}#bad",
+            "*alias",
+            "[invalid]",
+        ):
+            cases.append((service + "    image: " + pin, hook, image))
+        for bad in bad_digests:
+            cases.append((fixture.replace(digest, bad), hook, image))
+            cases.append((fixture, hook.replace(digest, bad), "testImage.digest"))
+        for line in hook.splitlines(keepends=True)[1:]:
+            key = "testImage." + line.strip().split(":")[0]
+            cases.append((fixture, hook.replace(line, ""), key))
+            cases.append((fixture, hook + line, key))
+            cases.append((fixture, hook.replace(line, line.split(":")[0] + ": ''\n"), key))
+
+        for index, (source, chart, key) in enumerate(cases):
+            with self.subTest(case=index), tempfile.TemporaryDirectory() as tmp:
+                compose, values = Path(tmp) / "compose.yaml", Path(tmp) / "values.yaml"
+                if source is not None:
+                    compose.write_text(source, encoding="utf-8")
+                if chart is not None:
+                    values.write_text(chart, encoding="utf-8")
+                run = Recorder()
+                error = io.StringIO()
+                with contextlib.redirect_stderr(error):
+                    self.assertEqual(run.go("docker", compose, values), 1)
+                self.assertEqual(run.commands, [])
+                self.assertEqual(run.written, {})
+                path = values if key.startswith("testImage") else compose
+                self.assertRegex(
+                    error.getvalue(),
+                    rf"^{re.escape(str(path))}(?:: (?:missing|cannot read)"
+                    rf"|:\d+: (?:invalid|duplicate)) {re.escape(key)}\n\Z",
+                )
 
 
 class InstallArgumentsTest(unittest.TestCase):
@@ -382,9 +539,6 @@ class AddressesTest(unittest.TestCase):
 
 class LogTest(unittest.TestCase):
     def logged(self) -> tuple[str, Recorder]:
-        import contextlib
-        import io
-
         run = Recorder()
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
@@ -393,7 +547,9 @@ class LogTest(unittest.TestCase):
 
     def test_every_step_prints_its_label(self) -> None:
         out, _ = self.logged()
-        for step in chart_install.steps("docker", "c1", "/tmp/x", 40000):
+        for step in chart_install.steps(
+            "docker", "c1", "/tmp/x", 40000, chart_install.read_images(COMPOSE, VALUES)
+        ):
             self.assertIn(f"== {step.label}\n", out)
 
     def test_a_passing_probe_prints_its_label_and_its_answer(self) -> None:
@@ -413,9 +569,6 @@ class LogTest(unittest.TestCase):
         self.assertIn("/tmp/x/kubeconfig", run.written)
 
     def test_a_long_answer_is_cut_to_its_tail(self) -> None:
-        import contextlib
-        import io
-
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             chart_install.show_answer("a" * 5000 + "end")
