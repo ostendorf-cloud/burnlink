@@ -99,9 +99,15 @@ onBeforeUnmount(() => {
 })
 
 // The link is built from the record, so it follows the language and a base path.
+const requestPath = computed(() => router.resolve(localePath({ name: 'r' })).href)
+let linkVersion = 0
+watch(requestPath, () => {
+  linkVersion++
+  for (const row of rows.value) row.copyState = ''
+})
+
 function linkOf(record: RequestRecord): string {
-  const path = router.resolve(localePath({ name: 'r' })).href
-  return requestURL(window.location.origin, path, record.id, record.publicKey)
+  return requestURL(window.location.origin, requestPath.value, record.id, record.publicKey)
 }
 
 function time(milliseconds: number): string {
@@ -165,10 +171,12 @@ function selectLink(id: string) {
 }
 
 async function copy(row: Row) {
+  const version = linkVersion
   try {
     await navigator.clipboard.writeText(linkOf(row.record))
-    row.copyState = 'copied'
+    if (version === linkVersion) row.copyState = 'copied'
   } catch {
+    if (version !== linkVersion) return
     row.copyState = 'failed'
     selectLink(row.record.id)
   }
@@ -311,9 +319,9 @@ async function open(row: Row) {
           <UiField>
             <UiFieldLabel :for="linkId(row.record.id)">{{ t('request.list.label') }}</UiFieldLabel>
             <UiInput :id="linkId(row.record.id)" :model-value="linkOf(row.record)" readonly />
-            <p v-if="row.copyState === 'failed'" role="status" class="text-sm">
+            <UiFieldDescription v-if="row.copyState === 'failed'" role="status">
               {{ t('share.link.copyFailed') }}
-            </p>
+            </UiFieldDescription>
           </UiField>
           <p v-if="row.state" class="text-sm" role="status">
             {{ row.state === 'ready' ? t('request.list.ready') : t('request.list.waiting') }}

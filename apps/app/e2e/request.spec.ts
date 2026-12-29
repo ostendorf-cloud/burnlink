@@ -359,3 +359,40 @@ test('denied clipboard access selects only the chosen request link', async ({ pa
   await expectCopied(field)
   await expect(rows.first().getByRole('button', { name: 'Copy link' })).toBeVisible()
 })
+
+test('a language switch clears request copy feedback and ignores a late denial', async ({ page }) => {
+  await page.goto('/en-US/request')
+  await page.getByRole('button', { name: 'Create request link' }).press('Enter')
+  const row = page.getByTestId('request')
+  const field = row.getByRole('textbox')
+  await expect(field).toBeVisible()
+  const original = await field.evaluateHandle((input: HTMLInputElement) => input.value)
+  await denyFirstWrite(page)
+  const copy = row.getByRole('button', { name: 'Copy link' })
+  await copy.press('Enter')
+  const status = row.getByRole('status')
+  await expect(status).toHaveText('Copy failed. Copy the selected link manually.')
+
+  const deny = await page.evaluateHandle(() => {
+    const write = navigator.clipboard.writeText
+    let rejectWrite: () => void
+    navigator.clipboard.writeText = () =>
+      new Promise<void>((_, reject) => {
+        navigator.clipboard.writeText = write
+        rejectWrite = () => reject(new DOMException('', 'NotAllowedError'))
+      })
+    return () => rejectWrite()
+  })
+  await copy.press('Enter')
+  await page.getByRole('button', { name: /^Language:/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  const retry = row.getByRole('button', { name: 'Link kopieren' })
+  await expect(retry).toBeVisible()
+  expect(await field.evaluate((input: HTMLInputElement, old) => input.value !== old, original)).toBe(true)
+  await expect(status).toHaveCount(0)
+  await deny.evaluate((finish) => finish())
+  await expect(status).toHaveCount(0)
+  await retry.press('Enter')
+  await expect(row.getByRole('button', { name: 'Kopiert' })).toBeVisible()
+  await expectCopied(field)
+})

@@ -253,9 +253,9 @@ async function copy() {
           <UiField>
             <UiFieldLabel for="secret-link">{{ t('share.link.label') }}</UiFieldLabel>
             <UiInput id="secret-link" :model-value="link.url" readonly />
-            <p v-if="copyState === 'failed'" role="status" class="text-sm">
+            <UiFieldDescription v-if="copyState === 'failed'" role="status">
               {{ t('share.link.copyFailed') }}
-            </p>
+            </UiFieldDescription>
           </UiField>
           <div>
             <UiButton variant="outline" @click="copy">{{
