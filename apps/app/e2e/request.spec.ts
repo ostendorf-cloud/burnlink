@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { denyFirstWrite, expectCopied, expectSelected } from './clipboard'
 import { checkDownload, longFile } from './download'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
@@ -332,4 +333,29 @@ test('the focus stays with the owner when a reply does not open', async ({ page,
   await open.click()
   await expect(page.getByTestId('request')).toHaveCount(0)
   await expect(page.getByRole('alert')).toBeFocused()
+})
+
+test('denied clipboard access selects only the chosen request link', async ({ page }) => {
+  await page.goto('/en-US/request')
+  await expect(page.getByText(/This browser has no request link yet/)).toBeVisible()
+  const create = page.getByRole('button', { name: 'Create request link' })
+  await create.press('Enter')
+  const rows = page.getByTestId('request')
+  await expect(rows).toHaveCount(1)
+  await create.press('Enter')
+  await expect(rows).toHaveCount(2)
+  await denyFirstWrite(page)
+  const row = rows.last()
+  const field = row.getByLabel('Request link', { exact: true })
+  const copy = row.getByRole('button', { name: 'Copy link' })
+  await copy.press('Space')
+  await expectSelected(field)
+  const status = row.getByRole('status')
+  await expect(status).toHaveText('Copy failed. Copy the selected link manually.')
+  await expect(rows.first().getByRole('status')).toHaveCount(0)
+  await copy.press('Enter')
+  await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
+  await expect(status).toHaveCount(0)
+  await expectCopied(field)
+  await expect(rows.first().getByRole('button', { name: 'Copy link' })).toBeVisible()
 })

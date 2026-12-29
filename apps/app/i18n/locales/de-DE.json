@@ -93,6 +93,7 @@
       "passphrase": "Wer den Link bekommt, braucht auch die Passphrase. Schicke sie auf einem anderen Weg.",
       "label": "Link zum Geheimnis",
       "copy": "Link kopieren",
+      "copyFailed": "Kopieren fehlgeschlagen. Kopiere den markierten Link von Hand.",
       "copied": "Kopiert",
       "notifyWebhook": "Wenn das Geheimnis geöffnet wird, wirst du per Webhook benachrichtigt.",
       "notifyMail": "Wenn das Geheimnis geöffnet wird, wirst du per E-Mail benachrichtigt."

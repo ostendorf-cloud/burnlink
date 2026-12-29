@@ -26,7 +26,7 @@ interface Row {
   busy: boolean
   state: ReplyState | ''
   errorKey: string
-  copied: boolean
+  copyState: '' | 'copied' | 'failed'
 }
 const rows = ref<Row[]>([])
 const loaded = ref(false)
@@ -48,7 +48,7 @@ const actionId = (id: string) => `request-action-${id}`
 const errorId = 'request-error'
 
 function toRow(record: RequestRecord): Row {
-  return { record, busy: false, state: '', errorKey: '', copied: false }
+  return { record, busy: false, state: '', errorKey: '', copyState: '' }
 }
 
 onMounted(async () => {
@@ -149,23 +149,28 @@ async function create() {
     // A keyboard user lands on the new link, ready to copy. Without one, back to where they were.
     if (createdId) {
       await nextTick()
-      const field = document.getElementById(linkId(createdId))
-      if (field instanceof HTMLInputElement) {
-        field.focus()
-        field.select()
-      }
+      selectLink(createdId)
     } else {
       await returnFocus(() => focused)
     }
   }
 }
 
+function selectLink(id: string) {
+  const field = document.getElementById(linkId(id))
+  if (field instanceof HTMLInputElement) {
+    field.focus()
+    field.select()
+  }
+}
+
 async function copy(row: Row) {
   try {
     await navigator.clipboard.writeText(linkOf(row.record))
-    row.copied = true
+    row.copyState = 'copied'
   } catch {
-    row.copied = false
+    row.copyState = 'failed'
+    selectLink(row.record.id)
   }
 }
 
@@ -306,6 +311,9 @@ async function open(row: Row) {
           <UiField>
             <UiFieldLabel :for="linkId(row.record.id)">{{ t('request.list.label') }}</UiFieldLabel>
             <UiInput :id="linkId(row.record.id)" :model-value="linkOf(row.record)" readonly />
+            <p v-if="row.copyState === 'failed'" role="status" class="text-sm">
+              {{ t('share.link.copyFailed') }}
+            </p>
           </UiField>
           <p v-if="row.state" class="text-sm" role="status">
             {{ row.state === 'ready' ? t('request.list.ready') : t('request.list.waiting') }}
@@ -330,7 +338,7 @@ async function open(row: Row) {
               {{ row.busy ? t('request.list.checking') : t('request.list.check') }}
             </UiButton>
             <UiButton variant="outline" @click="copy(row)">
-              {{ row.copied ? t('share.link.copied') : t('share.link.copy') }}
+              {{ row.copyState === 'copied' ? t('share.link.copied') : t('share.link.copy') }}
             </UiButton>
           </div>
         </li>
