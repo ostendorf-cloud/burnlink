@@ -67,7 +67,8 @@
       "label": "Secret text"
     },
     "file": {
-      "label": "Or attach a file instead"
+      "label": "Or attach a file instead",
+      "remove": "Remove file"
     },
     "passphrase": {
       "label": "Passphrase (optional)",

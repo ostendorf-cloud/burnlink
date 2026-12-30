@@ -67,7 +67,8 @@
       "label": "Geheimer Text"
     },
     "file": {
-      "label": "Oder eine Datei anhängen"
+      "label": "Oder eine Datei anhängen",
+      "remove": "Datei entfernen"
     },
     "passphrase": {
       "label": "Passphrase (optional)",

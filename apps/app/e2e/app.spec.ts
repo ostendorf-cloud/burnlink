@@ -676,3 +676,35 @@ test('denied clipboard access selects the secret link for manual copying', async
   await expect(status).toHaveCount(0)
   await expectCopied(field)
 })
+
+test('removing an attachment restores the typed secret', async ({ page, context }) => {
+  await page.goto('/en-US/')
+  const text = page.getByLabel('Secret text')
+  const file = page.getByLabel('Or attach a file instead')
+  await text.fill('Quarterly inventory draft')
+  await file.setInputFiles(longFile)
+  await expect(text).toBeDisabled()
+
+  await file.press('Tab')
+  const remove = page.getByRole('button', { name: 'Remove file' })
+  await expect(remove).toBeFocused()
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations).toEqual([])
+
+  await page.keyboard.press('Enter')
+  await expect(text).toBeFocused()
+  await expect(text).toHaveValue('Quarterly inventory draft')
+  await expect(file).toHaveValue('')
+
+  // The chooser must fire a change again when the same file is picked.
+  await file.setInputFiles(longFile)
+  await expect(text).toBeDisabled()
+  await remove.click()
+  await page.getByRole('button', { name: 'Create link' }).click()
+  const link = page.getByLabel('Secret link')
+  await expect(link).toBeVisible()
+  const reader = await context.newPage()
+  await reader.goto(await link.inputValue())
+  await reader.getByRole('button', { name: 'Reveal the secret' }).click()
+  await expect(reader.getByTestId('revealed-text')).toHaveText('Quarterly inventory draft')
+})

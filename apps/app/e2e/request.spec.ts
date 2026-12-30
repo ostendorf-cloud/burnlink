@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { denyFirstWrite, expectCopied, expectSelected } from './clipboard'
+import AxeBuilder from '@axe-core/playwright'
 import { checkDownload, longFile } from './download'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
@@ -395,4 +396,24 @@ test('a language switch clears request copy feedback and ignores a late denial',
   await retry.press('Enter')
   await expect(row.getByRole('button', { name: 'Kopiert' })).toBeVisible()
   await expectCopied(field)
+})
+
+test('a reply can switch back to text after attaching a file', async ({ page, context }) => {
+  const writer = await sender(context, await requestLink(page))
+  const text = writer.getByLabel('Secret text')
+  const file = writer.getByLabel('Or attach a file instead')
+  await text.fill('Inventory received')
+  await file.setInputFiles(longFile)
+  const remove = writer.getByRole('button', { name: 'Remove file' })
+  await expect(remove).toBeVisible()
+  const results = await new AxeBuilder({ page: writer }).analyze()
+  expect(results.violations).toEqual([])
+
+  await remove.click()
+  await expect(file).toHaveValue('')
+  await expect(text).toHaveValue('Inventory received')
+  await writer.getByRole('button', { name: 'Send secret' }).click()
+  await expect(writer.getByRole('heading', { name: 'Secret sent' })).toBeVisible()
+  await openReply(page)
+  await expect(page.getByTestId('revealed-text')).toHaveText('Inventory received')
 })

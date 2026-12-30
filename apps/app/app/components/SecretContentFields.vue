@@ -10,6 +10,14 @@ const { t } = useI18n()
 function onFileChange(event: Event) {
   emit('update:file', (event.target as HTMLInputElement).files?.[0] ?? null)
 }
+
+async function removeFile() {
+  const input = document.getElementById('secret-file')
+  if (input instanceof HTMLInputElement) input.value = ''
+  emit('update:file', null)
+  await nextTick()
+  document.getElementById('secret-text')?.focus()
+}
 </script>
 
 <template>
@@ -28,5 +36,10 @@ function onFileChange(event: Event) {
   <UiField>
     <UiFieldLabel for="secret-file">{{ t('share.file.label') }}</UiFieldLabel>
     <UiInput id="secret-file" :key="fileKey" type="file" @change="onFileChange" />
+    <div v-if="file">
+      <UiButton type="button" variant="outline" @click="removeFile">
+        {{ t('share.file.remove') }}
+      </UiButton>
+    </div>
   </UiField>
 </template>
