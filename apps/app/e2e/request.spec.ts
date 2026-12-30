@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { denyFirstWrite, expectCopied, expectSelected } from './clipboard'
+import AxeBuilder from '@axe-core/playwright'
 import { checkDownload, longFile } from './download'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
@@ -403,7 +404,12 @@ test('a reply can switch back to text after attaching a file', async ({ page, co
   const file = writer.getByLabel('Or attach a file instead')
   await text.fill('Inventory received')
   await file.setInputFiles(longFile)
-  await writer.getByRole('button', { name: 'Remove file' }).click()
+  const remove = writer.getByRole('button', { name: 'Remove file' })
+  await expect(remove).toBeVisible()
+  const results = await new AxeBuilder({ page: writer }).analyze()
+  expect(results.violations).toEqual([])
+
+  await remove.click()
   await expect(file).toHaveValue('')
   await expect(text).toHaveValue('Inventory received')
   await writer.getByRole('button', { name: 'Send secret' }).click()

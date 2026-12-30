@@ -688,6 +688,9 @@ test('removing an attachment restores the typed secret', async ({ page, context 
   await file.press('Tab')
   const remove = page.getByRole('button', { name: 'Remove file' })
   await expect(remove).toBeFocused()
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations).toEqual([])
+
   await page.keyboard.press('Enter')
   await expect(text).toBeFocused()
   await expect(text).toHaveValue('Quarterly inventory draft')
