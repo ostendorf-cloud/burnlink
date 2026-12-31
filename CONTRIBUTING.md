@@ -86,12 +86,32 @@ and both sides must pass them.
 
 Releases are cut with `release-me`. It keeps one release pull request open with the next version
 and the changelog. Merging that pull request tags the commit and creates the release as a draft.
-The workflow `release` then publishes the images `ghcr.io/<owner>/burnlink-api`,
-`ghcr.io/<owner>/burnlink-app` and `ghcr.io/<owner>/burnlink-docs` for `linux/amd64` and `linux/arm64`, signed with keyless `cosign`,
-with an SBOM per platform in the image index. `latest` moves only on a stable release. It also
-publishes the chart, and it attaches to the release the archives of the program `burnlink`, their
+The workflow `release` builds `ghcr.io/ostendorf-cloud/burnlink-api`,
+`ghcr.io/ostendorf-cloud/burnlink-app` and `ghcr.io/ostendorf-cloud/burnlink-docs` in separate
+jobs for `linux/amd64` and `linux/arm64`. Each runs on a native runner. The shared workflow
+checks both platform manifests and their attestations before signing the combined image index
+with keyless Cosign. The index includes an SBOM and provenance attestation for each platform.
+The workflow also publishes the chart and attaches the archives of the program `burnlink`, their
 checksums file and the signature of that file, built and signed by `goreleaser`. The release becomes
-public only when the images, the chart and these files are there. `task release:next` shows the next version.
+public only when the images, the chart and these files are there. After a stable release becomes
+the latest public release on GitHub, the workflow moves the `latest` image tags to its signed
+digests. `task release:next` shows the next version.
+
+The `image-build` pull request workflow builds all three images on both native runners using
+a read-only token. Check its six platform jobs for the build results.
+
+Run `task image:multiarch` to build the API, app and docs locally for `linux/amd64` and
+`linux/arm64`. Use a Docker Buildx builder that supports both platforms. On a
+single-architecture builder, the other platform can run through QEMU. The task keeps the results
+in the local BuildKit cache and skips pushing and signing.
+
+For new image signatures, use the certificate identity
+`https://github.com/ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b`.
+Use the workflow commit pinned in the caller for the release you are verifying. For older images
+signed by Burnlink's release workflow, use
+`https://github.com/ostendorf-cloud/burnlink/.github/workflows/release.yaml@refs/heads/main`.
+Both use the issuer `https://token.actions.githubusercontent.com` and the Burnlink repository
+and `refs/heads/main` as the caller.
 
 The version is the `version` of `package.json`. The workflow needs the variable
 `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write
@@ -100,7 +120,6 @@ access to contents, pull requests and issues. Until they exist, the release job 
 After the first release the owner makes the packages `burnlink-api`, `burnlink-app` and `burnlink-docs` public in the
 package settings, because the cluster pulls them without a pull secret.
 
-To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag.
-The tag must be on `main` and have a release. The repeat completes what is missing, signs an image
-that has no signature and never overwrites a published version. `--publish` steps refuse to run
-outside this workflow.
+If publication fails, use **Re-run failed jobs** on the original release run while its platform
+digest artifacts are available. After the artifacts expire, release a new patch version.
+`--publish` steps refuse to run outside the release workflow.

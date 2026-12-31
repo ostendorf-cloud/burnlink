@@ -369,6 +369,16 @@ tasks:
     cmds:
       - "{{.COMPOSE}} --profile app build docs"
 
+  image:multiarch:
+    desc: Build the API, app and docs for Linux AMD64 and ARM64 in the local BuildKit cache
+    cmds:
+      - for: [api, app, docs]
+        cmd: >-
+          docker buildx build --platform linux/amd64,linux/arm64
+          --file build/{{.ITEM}}/Containerfile
+          --build-arg VERSION --build-arg REVISION
+          --output type=cacheonly .
+
   dev:
     desc: Valkey and Mailpit through Compose, the API on the host with reload, the web app with reload and the documentation site with reload
     deps:
@@ -445,14 +455,6 @@ tasks:
     desc: The same as release:verify, and the tag must have a GitHub release, draft or not. For a manual run, with a token that has push access.
     cmds:
       - python scripts/release.py verify-release
-
-  release:image:
-    desc: Build one release image for amd64 and arm64. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
-    vars:
-      IMAGE: '{{.IMAGE | default "api"}}'
-      PUBLISH: '{{.PUBLISH | default "false"}}'
-    cmds:
-      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
 
   release:chart:
     desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER.

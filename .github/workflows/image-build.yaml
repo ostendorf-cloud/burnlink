@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+name: image-build
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-build-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  native-images:
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image-build.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      images: >-
+        [{"name":"ghcr.io/${{ github.repository_owner }}/burnlink-api","context":".","file":"build/api/Containerfile","provenance":"min"},
+         {"name":"ghcr.io/${{ github.repository_owner }}/burnlink-app","context":".","file":"build/app/Containerfile","provenance":"min"},
+         {"name":"ghcr.io/${{ github.repository_owner }}/burnlink-docs","context":".","file":"build/docs/Containerfile","provenance":"min"}]

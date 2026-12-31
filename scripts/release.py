@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The publish steps of a release: the images, the chart and the archives of the program.
+"""Verify a release tag and publish the chart and the archives of the program.
 
-The release workflow calls these steps through the tasks `release:verify`, `release:image`,
+The release workflow calls these steps through the tasks `release:verify`,
 `release:chart`, `release:assets` and `release:publish`. Without `--publish` a step builds what it
 can without pushing or signing anything. With `--publish` it refuses to run outside the workflow
 `release` of GitHub Actions.
 
 The tag comes from RELEASE_TAG, for example `v1.2.3`. The registry owner comes from REPO_OWNER
-and is written in lower case. The revision is the full commit hash of the checkout.
+and is written in lower case.
 
-A step completes what is missing: an image or a chart that is already in the registry is never
+A step completes what is missing: a chart that is already in the registry is never
 overwritten, only signed if it has no signature. The files of a draft release are replaced, a
 public release is not touched.
 
@@ -21,7 +21,6 @@ tells the workflow through GITHUB_OUTPUT whether there is something to attest.
 Usage:
     python scripts/release.py verify
     python scripts/release.py verify-release
-    python scripts/release.py [--publish] image api|app|docs
     python scripts/release.py [--publish] chart
     python scripts/release.py assets
     python scripts/release.py publish
@@ -39,7 +38,6 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -48,16 +46,7 @@ PACKAGE_FILE = ROOT / "package.json"
 DIST = ROOT / "dist"
 CHART_FILE = ROOT / "charts" / "burnlink" / "Chart.yaml"
 REGISTRY = "ghcr.io"
-IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
-IMAGES = ("api", "app", "docs")
-
 WORKFLOW = "release"
-# The scanner of the build writes one SBOM attestation per platform into the image index. The
-# signature of the index covers them. The scanner is pinned like every other image.
-SBOM_SCANNER = (
-    "docker/buildkit-syft-scanner:1.9.0@sha256:"
-    "e930c2697be77cb7271d316ecfa78768b5eac73de3b16018ed38eb0ea0b5a7cb"
-)
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 TAG_PATTERN = re.compile(r"v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)")
 DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}\b")
@@ -99,24 +88,11 @@ def version_from_tag(tag: str) -> str:
     return match.group(1)
 
 
-def is_stable(version: str) -> bool:
-    """A version with a pre-release part has a dash."""
-    return "-" not in version
-
-
 def registry_path(owner: str, *parts: str) -> str:
     """The lower case registry path below an owner."""
     if not owner:
         raise ValueError("the registry owner is empty")
     return "/".join([REGISTRY, owner.lower(), *parts]).lower()
-
-
-def image_tags(reference: str, version: str) -> list[str]:
-    """The version always, and latest for a stable release only."""
-    tags = [f"{reference}:{version}"]
-    if is_stable(version):
-        tags.append(f"{reference}:latest")
-    return tags
 
 
 def require_workflow(env: Mapping[str, str]) -> None:
@@ -130,48 +106,6 @@ def signer_identity(repository: str) -> str:
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
         raise ValueError(f"{repository!r} is not a repository like owner/name")
     return f"https://github.com/{repository}/.github/workflows/{WORKFLOW}.yaml@refs/heads/main"
-
-
-def build_command(
-    name: str,
-    version: str,
-    revision: str,
-    owner: str,
-    created: str,
-    metadata_file: str,
-    publish: bool,
-) -> list[str]:
-    """The multi-platform build of one image. With publish it pushes and adds the SBOM."""
-    reference = registry_path(owner, f"burnlink-{name}")
-    command = [
-        "docker",
-        "buildx",
-        "build",
-        "--platform",
-        ",".join(IMAGE_PLATFORMS),
-        "--file",
-        f"build/{name}/Containerfile",
-        "--build-arg",
-        f"VERSION={version}",
-        "--build-arg",
-        f"REVISION={revision}",
-        "--label",
-        f"org.opencontainers.image.created={created}",
-    ]
-    if publish:
-        command += ["--metadata-file", metadata_file, "--sbom", f"generator={SBOM_SCANNER}"]
-        command += ["--push"]
-    for tag in image_tags(reference, version):
-        command += ["--tag", tag]
-    return [*command, "."]
-
-
-def digest_from_metadata(text: str) -> str:
-    """Reads the digest of the pushed image from the metadata file of buildx."""
-    digest = json.loads(text).get("containerimage.digest", "")
-    if not DIGEST_PATTERN.fullmatch(digest):
-        raise ValueError("the build metadata has no image digest")
-    return digest
 
 
 def digest_from_output(output: str) -> str:
@@ -218,29 +152,6 @@ def lookup(
         raise
 
 
-def published_digest(run: Runner, owner: str, name: str, version: str) -> str | None:
-    """The digest of an image version that is already in the registry.
-
-    None only when the registry says that the version is not there. A lookup that succeeds without
-    exactly one digest raises ValueError.
-    """
-    reference = registry_path(owner, name)
-    command = ["docker", "buildx", "imagetools", "inspect", f"{reference}:{version}"]
-    try:
-        output = lookup(
-            run,
-            [*command, "--format", "{{.Manifest.Digest}}"],
-            None,
-            lambda: package_exists(run, owner, name),
-        )
-    except Missing:
-        return None
-    found = DIGEST_PATTERN.findall(output)
-    if len(found) != 1:
-        raise ValueError(f"the lookup of {reference}:{version} did not print exactly one digest")
-    return found[0]
-
-
 def is_signed(run: Runner, target: str, repository: str) -> bool:
     """Whether the release workflow already signed this digest."""
     command = [
@@ -266,32 +177,6 @@ def sign_if_missing(run: Runner, reference: str, digest: str, repository: str) -
     target = f"{reference}@{digest}"
     if not is_signed(run, target, repository):
         run(["cosign", "sign", "--yes", target], None, None)
-
-
-def release_image(
-    run: Runner,
-    name: str,
-    tag: str,
-    owner: str,
-    repository: str,
-    revision: str,
-    publish: bool,
-    now: datetime,
-) -> None:
-    version = version_from_tag(tag)
-    reference = registry_path(owner, f"burnlink-{name}")
-    created = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    if not publish:
-        run(build_command(name, version, revision, owner, created, "", False), None, None)
-        return
-    digest = published_digest(run, owner, f"burnlink-{name}", version)
-    if digest is None:
-        with tempfile.TemporaryDirectory() as tmp:
-            metadata = Path(tmp) / "metadata.json"
-            command = build_command(name, version, revision, owner, created, str(metadata), True)
-            run(command, None, None)
-            digest = digest_from_metadata(metadata.read_text())
-    sign_if_missing(run, reference, digest, repository)
 
 
 def subprocess_runner(
@@ -410,16 +295,21 @@ def registry_env() -> dict[str, str]:
     return {"HELM_REGISTRY_CONFIG": str(Path.home() / ".docker" / "config.json")}
 
 
-def verify_tag(run: Runner, tag: str, check_release: bool = False) -> None:
-    """Before anything is built: the tag is on main and matches package.json and the chart.
+def verify_tag(run: Runner, tag: str, check_release: bool = False) -> tuple[str, str]:
+    """Return the version and commit of a release tag after validating both.
 
     A manual run also looks for the release. A draft release is listed only to a token with push
     access, so a run that has just created the release does not look: it takes the tag from the
     release step instead.
     """
     version = version_from_tag(tag)
+    revision = run(
+        ["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"], None, None
+    ).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError(f"the tag {tag} has no commit hash")
     try:
-        run(["git", "merge-base", "--is-ancestor", f"refs/tags/{tag}", "origin/main"], None, None)
+        run(["git", "merge-base", "--is-ancestor", revision, "origin/main"], None, None)
     except subprocess.CalledProcessError as error:
         raise ValueError(f"the tag {tag} is not an ancestor of main") from error
     if check_release:
@@ -440,12 +330,13 @@ def verify_tag(run: Runner, tag: str, check_release: bool = False) -> None:
         )
         if tag not in listing.split():
             raise ValueError(f"there is no GitHub release for {tag}")
-    shown = run(["git", "show", f"refs/tags/{tag}:package.json"], None, None)
+    shown = run(["git", "show", f"{revision}:package.json"], None, None)
     found = package_version(shown)
     if found != version:
         raise ValueError(f"the tag is {version}, package.json has version {found}")
-    chart = run(["git", "show", f"refs/tags/{tag}:charts/burnlink/Chart.yaml"], None, None)
+    chart = run(["git", "show", f"{revision}:charts/burnlink/Chart.yaml"], None, None)
     check_chart_versions(chart, version)
+    return version, revision
 
 
 def release_chart(
@@ -498,20 +389,10 @@ def release_chart(
     sign_if_missing(run, reference, digest_from_output(output), repository)
 
 
-def git_revision(run: Runner) -> str:
-    """The full hash of the commit that is checked out."""
-    revision = run(["git", "rev-parse", "HEAD"], None, None).strip()
-    if not re.fullmatch(r"[0-9a-f]{40}", revision):
-        raise ValueError("git gave no commit hash")
-    return revision
-
-
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--publish", action="store_true", help="push and sign")
     sub = parser.add_subparsers(dest="step", required=True)
-    image = sub.add_parser("image")
-    image.add_argument("name", choices=IMAGES)
     for step in ("chart", "assets", "verify", "verify-release", "publish"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
@@ -524,12 +405,7 @@ def main(argv: list[str]) -> int:
     try:
         if args.publish or args.step in ("assets", "publish", "verify", "verify-release"):
             require_workflow(env)
-        if args.step == "image":
-            revision = git_revision(run)
-            release_image(
-                run, args.name, tag, owner, repository, revision, args.publish, datetime.now(UTC)
-            )
-        elif args.step == "chart":
+        if args.step == "chart":
             release_chart(run, tag, owner, repository, args.publish)
         elif args.step == "assets":
             attest_dir = env.get("ATTEST_DIR", "")
@@ -538,7 +414,10 @@ def main(argv: list[str]) -> int:
             built = release_assets(run, tag, Path(attest_dir))
             write_output(env, "attest", "true" if built else "false")
         elif args.step in ("verify", "verify-release"):
-            verify_tag(run, tag, args.step == "verify-release")
+            version, revision = verify_tag(run, tag, args.step == "verify-release")
+            if args.step == "verify":
+                write_output(env, "version", version)
+                write_output(env, "revision", revision)
         else:
             publish_release(run, tag)
     except (ValueError, subprocess.CalledProcessError) as error:
