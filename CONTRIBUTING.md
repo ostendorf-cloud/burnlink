@@ -120,9 +120,6 @@ access to contents, pull requests and issues. Until they exist, the release job 
 After the first release the owner makes the packages `burnlink-api`, `burnlink-app` and `burnlink-docs` public in the
 package settings, because the cluster pulls them without a pull secret.
 
-To recover a partial image publish, use **Re-run failed jobs** on the original release run
-while its platform digest artifacts are available. For legacy images, use the original release run
-that signed them with Burnlink's workflow. You can also dispatch the workflow on protected `main`
-with an existing tag on `main` that has a GitHub release. A fresh dispatch rebuilds the images.
-It can publish a missing version and fails if an existing version has a different index digest.
+If publication fails, use **Re-run failed jobs** on the original release run while its platform
+digest artifacts are available. After the artifacts expire, release a new patch version.
 `--publish` steps refuse to run outside the release workflow.
