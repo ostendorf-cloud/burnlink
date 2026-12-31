@@ -97,15 +97,18 @@ jobs:
     needs: release
     if: >-
       !cancelled() &&
-      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
       ((github.event_name == 'push' && needs.release.outputs.released == 'true') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      revision: ${{ steps.verify.outputs.revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,7 +119,8 @@ jobs:
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: python task
-      - run: task release:verify
+      - id: verify
+        run: task release:verify
 
   # Only a manual run: the tag must have a release. A draft release is listed only to a token
   # with push access, so this job has contents: write. It writes nothing.
@@ -141,50 +145,70 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  images:
-    needs: [release, preflight, release-exists]
+  image-api:
+    needs: [preflight, release-exists]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' &&
+      !cancelled() &&
       needs.preflight.result == 'success' &&
       (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [api, app, docs]
-    env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
-      REPO_OWNER: ${{ github.repository_owner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-          persist-credentials: false
-      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-        with:
-          install_args: python task cosign gh
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # The token asks the GitHub API whether the package exists, for a registry answer of denied.
-      - run: task release:image IMAGE=${{ matrix.image }} PUBLISH=true
-        env:
-          GH_TOKEN: ${{ github.token }}
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/burnlink-api","context":".","file":"build/api/Containerfile",
+          "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}","provenance":"min"}]
+      tags: '["${{ needs.preflight.outputs.version }}"]'
+      publish: true
+
+  image-app:
+    needs: [preflight, release-exists]
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/burnlink-app","context":".","file":"build/app/Containerfile",
+          "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}","provenance":"min"}]
+      tags: '["${{ needs.preflight.outputs.version }}"]'
+      publish: true
+
+  image-docs:
+    needs: [preflight, release-exists]
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/burnlink-docs","context":".","file":"build/docs/Containerfile",
+          "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}","provenance":"min"}]
+      tags: '["${{ needs.preflight.outputs.version }}"]'
+      publish: true
 
   chart:
     # The chart comes after the images it points at.
-    needs: [release, images]
+    needs: [release, image-api, image-app, image-docs]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.images.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' && needs.image-api.result == 'success' &&
+      needs.image-app.result == 'success' &&
+      needs.image-docs.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -262,10 +286,12 @@ jobs:
 
   # The release becomes public only when both images, the chart and the archives are there.
   publish:
-    needs: [release, images, chart, assets]
+    needs: [release, image-api, image-app, image-docs, chart, assets]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
-      needs.images.result == 'success' &&
+      needs.image-api.result == 'success' &&
+      needs.image-app.result == 'success' &&
+      needs.image-docs.result == 'success' &&
       needs.chart.result == 'success' &&
       needs.assets.result == 'success'
     runs-on: ubuntu-latest
@@ -292,3 +318,27 @@ jobs:
       - run: task release:publish
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+
+  promote:
+    needs: [release, image-api, image-app, image-docs, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      !contains(inputs.tag || needs.release.outputs.tag, '-')
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ghcr.io/ostendorf-cloud/burnlink-api
+            digest: ${{ needs.image-api.outputs.digest }}
+          - image: ghcr.io/ostendorf-cloud/burnlink-app
+            digest: ${{ needs.image-app.outputs.digest }}
+          - image: ghcr.io/ostendorf-cloud/burnlink-docs
+            digest: ${{ needs.image-docs.outputs.digest }}
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image-promote.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      image: ${{ matrix.image }}
+      tag: ${{ inputs.tag || needs.release.outputs.tag }}
+      digest: ${{ matrix.digest }}

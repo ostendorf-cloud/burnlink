@@ -446,14 +446,6 @@ tasks:
     cmds:
       - python scripts/release.py verify-release
 
-  release:image:
-    desc: Build one release image for amd64 and arm64. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
-    vars:
-      IMAGE: '{{.IMAGE | default "api"}}'
-      PUBLISH: '{{.PUBLISH | default "false"}}'
-    cmds:
-      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
-
   release:chart:
     desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER.
     vars:
