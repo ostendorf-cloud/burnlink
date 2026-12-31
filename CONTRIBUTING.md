@@ -100,6 +100,11 @@ digests. `task release:next` shows the next version.
 The `image-build` pull request workflow builds all three images on both native runners using
 a read-only token. Check its six platform jobs for the build results.
 
+Run `task image:multiarch` to build the API, app and docs locally for `linux/amd64` and
+`linux/arm64`. Use a Docker Buildx builder that supports both platforms. On a
+single-architecture builder, the other platform can run through QEMU. The task keeps the results
+in the local BuildKit cache and skips pushing and signing.
+
 For new image signatures, use the certificate identity
 `https://github.com/ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b`.
 Use the workflow commit pinned in the caller for the release you are verifying. For older images

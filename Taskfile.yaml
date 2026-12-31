@@ -369,6 +369,16 @@ tasks:
     cmds:
       - "{{.COMPOSE}} --profile app build docs"
 
+  image:multiarch:
+    desc: Build the API, app and docs for Linux AMD64 and ARM64 in the local BuildKit cache
+    cmds:
+      - for: [api, app, docs]
+        cmd: >-
+          docker buildx build --platform linux/amd64,linux/arm64
+          --file build/{{.ITEM}}/Containerfile
+          --build-arg VERSION --build-arg REVISION
+          --output type=cacheonly .
+
   dev:
     desc: Valkey and Mailpit through Compose, the API on the host with reload, the web app with reload and the documentation site with reload
     deps:
