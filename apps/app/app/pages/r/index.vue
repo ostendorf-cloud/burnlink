@@ -236,7 +236,7 @@ function sent() {
     <template v-if="mode === 'error'">
       <UiAlert variant="destructive" role="alert">
         <UiAlertTitle>{{ t('reply.error.title') }}</UiAlertTitle>
-        <UiAlertDescription>{{ t(errorKey) }}</UiAlertDescription>
+        <UiAlertDescription class="max-w-prose">{{ t(errorKey) }}</UiAlertDescription>
       </UiAlert>
       <div class="flex flex-wrap gap-3">
         <UiButton as-child>
@@ -257,7 +257,7 @@ function sent() {
         <p class="max-w-prose text-muted-foreground">{{ t('reply.lead') }}</p>
       </div>
       <UiAlert v-if="formErrorKey" variant="destructive" role="alert">
-        <UiAlertDescription>{{ t(formErrorKey, formErrorValues) }}</UiAlertDescription>
+        <UiAlertDescription class="max-w-prose">{{ t(formErrorKey, formErrorValues) }}</UiAlertDescription>
       </UiAlert>
       <form class="max-w-[45rem]" @submit.prevent="send">
         <fieldset class="flex min-w-0 flex-col gap-5" :disabled="sending">

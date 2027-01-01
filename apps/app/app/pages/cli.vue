@@ -23,7 +23,7 @@ const releaseUrl = 'https://github.com/ostendorf-cloud/burnlink/releases/latest'
   <div class="flex flex-col gap-6">
     <div class="flex flex-col gap-2">
       <h1 class="text-2xl font-semibold">{{ t('cli.title', { name: displayName }) }}</h1>
-      <i18n-t keypath="cli.lead" tag="p" class="text-muted-foreground" scope="global">
+      <i18n-t keypath="cli.lead" tag="p" class="max-w-prose text-muted-foreground" scope="global">
         <template #executable>
           <code>{{ executable }}</code>
         </template>

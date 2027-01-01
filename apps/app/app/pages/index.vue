@@ -193,11 +193,11 @@ async function copy() {
     </div>
 
     <UiAlert v-if="errorKey" variant="destructive" role="alert">
-      <UiAlertDescription>{{ t(errorKey, errorValues) }}</UiAlertDescription>
+      <UiAlertDescription class="max-w-prose">{{ t(errorKey, errorValues) }}</UiAlertDescription>
     </UiAlert>
 
     <UiAlert v-if="!supported" variant="destructive" role="alert">
-      <UiAlertDescription>{{ t('share.error.noWebCrypto') }}</UiAlertDescription>
+      <UiAlertDescription class="max-w-prose">{{ t('share.error.noWebCrypto') }}</UiAlertDescription>
     </UiAlert>
 
     <form class="max-w-[45rem]" novalidate @submit.prevent="send">

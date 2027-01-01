@@ -287,7 +287,7 @@ function show(result: Content) {
     <template v-if="mode === 'error'">
       <UiAlert variant="destructive" role="alert">
         <UiAlertTitle>{{ t('reveal.error.title') }}</UiAlertTitle>
-        <UiAlertDescription>{{ t(errorKey) }}</UiAlertDescription>
+        <UiAlertDescription class="max-w-prose">{{ t(errorKey) }}</UiAlertDescription>
       </UiAlert>
       <div class="flex flex-wrap gap-3">
         <UiButton as-child>
@@ -306,7 +306,7 @@ function show(result: Content) {
       <h1 class="text-2xl font-semibold">{{ t('reveal.ready.title') }}</h1>
       <p class="max-w-prose text-muted-foreground">{{ t('reveal.ready.text') }}</p>
       <UiAlert v-if="readyErrorKey" variant="destructive" role="alert">
-        <UiAlertDescription>{{ t(readyErrorKey) }}</UiAlertDescription>
+        <UiAlertDescription class="max-w-prose">{{ t(readyErrorKey) }}</UiAlertDescription>
       </UiAlert>
       <div>
         <UiButton :disabled="mode === 'opening'" @click="reveal">

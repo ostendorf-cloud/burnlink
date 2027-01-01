@@ -15,6 +15,7 @@ const cases = [
   ['result', 'index.vue', '/'],
   ['request', 'request.vue', '/request'],
   ['reveal', 's/index.vue', '/s'],
+  ['missing-key', 's/index.vue', '/s'],
   ['reply', 'r/index.vue', '/r'],
   ['cli', 'cli.vue', '/cli'],
   ['security', 'security.vue', '/security'],
@@ -77,6 +78,9 @@ async function prepare(page: Page, locale: Locale, label: Label, theme: Theme) {
       }
       break
     }
+    case 'missing-key':
+      await expect(page.getByRole('alert')).toBeVisible()
+      break
     case 'imprint':
     case 'privacy':
       await expect(page.getByText('Example Street 1').first()).toBeVisible()
@@ -89,7 +93,7 @@ async function prepare(page: Page, locale: Locale, label: Label, theme: Theme) {
       await expect(heading).toHaveText(words.errors.page.title)
       break
   }
-  await expect(heading).toBeVisible()
+  if (label !== 'missing-key') await expect(heading).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
   await expect(page.locator('html')).toHaveClass(new RegExp('\\b' + theme + '\\b'))
   await page.evaluate(() => document.fonts.ready)
@@ -112,7 +116,7 @@ async function capture(page: Page, path: string) {
 
 async function measure(page: Page, label: Label, width: number) {
   await page.setViewportSize({ width, height: 900 })
-  return page.evaluate((error) => {
+  return page.evaluate((view) => {
     const main = document.querySelector('main')!
     const available = main.clientWidth - 2 * parseFloat(getComputedStyle(main).paddingLeft)
     const expected = Math.min(1280, available)
@@ -120,7 +124,7 @@ async function measure(page: Page, label: Label, width: number) {
     const faults: string[] = []
     for (const selector of [
       'main [data-layout-frame=full]',
-      ...(error ? [] : ['header > div', 'footer > div']),
+      ...(view === 'error' ? [] : ['header > div', 'footer > div']),
     ]) {
       const box = document.querySelector(selector)?.getBoundingClientRect()
       if (!box || Math.abs(box.width - expected) > 1 || Math.abs(box.left - (viewport - box.right)) > 1)
@@ -128,6 +132,10 @@ async function measure(page: Page, label: Label, width: number) {
     }
     if (document.documentElement.scrollWidth > viewport) faults.push('horizontal overflow')
     if (innerWidth === 1440) {
+      if (view === 'cli' || view === 'missing-key') {
+        const prose = main.querySelector(view === 'cli' ? 'h1 + p' : '[data-slot=alert-description]')
+        if (!prose || prose.clientWidth > 672) faults.push('running text exceeds the previous page limit')
+      }
       for (const element of document.querySelectorAll('main *, header *, footer *')) {
         const style = getComputedStyle(element)
         if (element.matches('input, textarea') || style.clipPath !== 'none') continue
@@ -139,7 +147,7 @@ async function measure(page: Page, label: Label, width: number) {
       }
     }
     return faults
-  }, label === 'error')
+  }, label)
 }
 
 async function report(page: Page, info: TestInfo, locale: Locale, label: Label, url: string, error: Error) {
@@ -207,6 +215,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
           for (const width of [1440, 1280, 1920, 2560, 390]) {
             for (const fault of await measure(page, label, width))
               faults.push(url + ' ' + width + 'px ' + theme + ' ' + fault)
+            // Set LAYOUT_PICTURES to a directory for masked review screenshots outside the test results.
             if (process.env.LAYOUT_PICTURES && locale === 'en-US' && width !== 1280)
               await capture(
                 page,

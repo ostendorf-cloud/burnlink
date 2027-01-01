@@ -275,11 +275,11 @@ async function open(row: Row) {
     </div>
 
     <UiAlert v-if="errorKey" :id="errorId" variant="destructive" role="alert" tabindex="-1">
-      <UiAlertDescription>{{ t(errorKey) }}</UiAlertDescription>
+      <UiAlertDescription class="max-w-prose">{{ t(errorKey) }}</UiAlertDescription>
     </UiAlert>
 
     <UiAlert v-if="!supported" variant="destructive" role="alert">
-      <UiAlertDescription>{{ t('request.error.noWebCrypto') }}</UiAlertDescription>
+      <UiAlertDescription class="max-w-prose">{{ t('request.error.noWebCrypto') }}</UiAlertDescription>
     </UiAlert>
 
     <p v-if="leftKey" class="text-muted-foreground" role="status">{{ t(leftKey) }}</p>
