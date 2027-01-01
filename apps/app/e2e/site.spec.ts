@@ -8,6 +8,7 @@ const languages = [
   {
     code: 'en-US',
     imprint: 'Imprint',
+    disputeResolution: 'dispute resolution proceedings',
     privacy: 'Privacy policy',
     docsTheme: /ui-color-mode.*only after you choose/i,
     missing: 'This installation has no operator details set.',
@@ -25,6 +26,7 @@ const languages = [
   {
     code: 'de-DE',
     imprint: 'Impressum',
+    disputeResolution: 'Streitbeilegungsverfahren',
     privacy: 'Datenschutzerklärung',
     docsTheme: /ui-color-mode.*erst wenn Sie.*wählen/i,
     missing: 'Für diese Installation sind keine Angaben zum Betreiber hinterlegt.',
@@ -142,6 +144,7 @@ for (const language of languages) {
     await expectBrand(page)
     await expect(page.getByRole('heading', { level: 1, name: language.imprint })).toBeVisible()
     await expect(page.getByText('Example Street 1').first()).toBeVisible()
+    await expect(page.getByText(language.disputeResolution)).toBeVisible()
 
     await page.goto(`/${language.code}/privacy`)
     await expectBrand(page)
