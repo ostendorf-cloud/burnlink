@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.3.1...v0.4.0) (2027-01-01)
+
+### Features
+
+- **web:** show the Burnlink version beside the legal links ([#31](https://github.com/ostendorf-cloud/burnlink/pull/31))
+
+### Bug Fixes
+
+- **imprint:** show the consumer dispute resolution note ([#48](https://github.com/ostendorf-cloud/burnlink/pull/48))
+- **app:** let users remove an attached file ([#46](https://github.com/ostendorf-cloud/burnlink/pull/46))
+- **deps:** update vue-router to v5.7.7 ([#45](https://github.com/ostendorf-cloud/burnlink/pull/45))
+- **app:** wrap long download names and handle denied clipboard access ([#43](https://github.com/ostendorf-cloud/burnlink/pull/43))
+- read chart test images from source and adopt Renovate preset ([#40](https://github.com/ostendorf-cloud/burnlink/pull/40))
+- **deps:** update minor and patch updates ([#38](https://github.com/ostendorf-cloud/burnlink/pull/38))
+- **docs:** refresh navigation after a language switch ([#34](https://github.com/ostendorf-cloud/burnlink/pull/34))
+- use Burnlink in product copy and guard landing content ([#33](https://github.com/ostendorf-cloud/burnlink/pull/33))
+
 ## [v0.3.1](https://github.com/ostendorf-cloud/burnlink/compare/v0.3.0...v0.3.1) (2026-12-26)
 
 ### Bug Fixes
