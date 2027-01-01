@@ -15,13 +15,13 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-6 [&_li]:max-w-prose [&_dd]:max-w-prose">
     <div class="flex flex-col gap-2">
       <h1 class="text-2xl font-semibold">{{ t('security.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('security.lead') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('security.lead') }}</p>
     </div>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.server.title') }}</h2>
       <div>
         <dl class="flex flex-col gap-4">
@@ -49,7 +49,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.link.title') }}</h2>
       <div class="flex flex-col gap-3">
         <p class="overflow-x-auto font-mono text-sm">{{ linkShape }}</p>
@@ -61,10 +61,10 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.crypto.title') }}</h2>
       <div class="flex flex-col gap-3">
-        <p class="text-muted-foreground">{{ t('security.crypto.intro') }}</p>
+        <p class="max-w-prose text-muted-foreground">{{ t('security.crypto.intro') }}</p>
         <pre class="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs">{{ layout }}</pre>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
           <li>{{ t('security.crypto.cipher') }}</li>
@@ -76,7 +76,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.passphrase.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -89,7 +89,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.once.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -103,7 +103,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.request.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -117,7 +117,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.hardening.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -130,7 +130,7 @@ const layout = 'version | flags | salt (16, passphrase only) | iv (12) | ciphert
       </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-lg border p-5">
+    <section data-layout-frame="content" class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('security.limits.title') }}</h2>
       <div>
         <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">

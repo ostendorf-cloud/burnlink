@@ -33,7 +33,8 @@ const year = new Date().getFullYear()
     <SkipLink />
     <CustomSiteHeader
       v-model="language"
-      container-class="max-w-2xl"
+      class="px-4 sm:px-6"
+      container-class="max-w-7xl px-0 sm:px-0"
       :home-to="localePath('/')"
       :home-label="displayName"
       :nav-label="t('nav.label')"
@@ -52,13 +53,13 @@ const year = new Date().getFullYear()
       </template>
     </CustomSiteHeader>
 
-    <main id="main" tabindex="-1" class="mx-auto w-full max-w-2xl flex-1 px-4 py-8 outline-none">
-      <slot />
+    <main id="main" tabindex="-1" class="flex-1 px-4 py-8 outline-none sm:px-6">
+      <CustomPageFrame kind="full"><slot /></CustomPageFrame>
     </main>
 
     <CustomSiteFooter
       :version="version"
-      container-class="max-w-2xl"
+      container-class="max-w-7xl"
       :copyright="t('footer.copyright', { year, name: displayName })"
       :repository-url="sourceUrl"
       :docs-url="docsUrl"

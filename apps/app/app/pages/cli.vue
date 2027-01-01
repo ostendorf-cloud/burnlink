@@ -23,7 +23,7 @@ const releaseUrl = 'https://github.com/ostendorf-cloud/burnlink/releases/latest'
   <div class="flex flex-col gap-6">
     <div class="flex flex-col gap-2">
       <h1 class="text-2xl font-semibold">{{ t('cli.title', { name: displayName }) }}</h1>
-      <i18n-t keypath="cli.lead" tag="p" class="text-muted-foreground" scope="global">
+      <i18n-t keypath="cli.lead" tag="p" class="max-w-prose text-muted-foreground" scope="global">
         <template #executable>
           <code>{{ executable }}</code>
         </template>
@@ -32,7 +32,7 @@ const releaseUrl = 'https://github.com/ostendorf-cloud/burnlink/releases/latest'
 
     <section class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('cli.install.title') }}</h2>
-      <p class="text-muted-foreground">{{ t('cli.install.text') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('cli.install.text') }}</p>
       <p>
         <a
           :href="releaseUrl"
@@ -46,22 +46,22 @@ const releaseUrl = 'https://github.com/ostendorf-cloud/burnlink/releases/latest'
 
     <section class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('cli.create.title') }}</h2>
-      <p class="text-muted-foreground">{{ t('cli.create.text') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('cli.create.text') }}</p>
       <pre
         tabindex="0"
         class="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs"
       ><code>{{ createCommands }}</code></pre>
-      <p class="text-muted-foreground">{{ t('cli.create.server') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('cli.create.server') }}</p>
     </section>
 
     <section class="flex flex-col gap-3 rounded-lg border p-5">
       <h2 class="text-lg font-semibold">{{ t('cli.open.title') }}</h2>
-      <p class="text-muted-foreground">{{ t('cli.open.text') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('cli.open.text') }}</p>
       <pre
         tabindex="0"
         class="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs"
       ><code>{{ openCommand }}</code></pre>
-      <p class="text-muted-foreground">{{ t('cli.open.passphrase') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('cli.open.passphrase') }}</p>
     </section>
 
     <p v-if="docsUrl">

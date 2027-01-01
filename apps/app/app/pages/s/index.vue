@@ -287,7 +287,7 @@ function show(result: Content) {
     <template v-if="mode === 'error'">
       <UiAlert variant="destructive" role="alert">
         <UiAlertTitle>{{ t('reveal.error.title') }}</UiAlertTitle>
-        <UiAlertDescription>{{ t(errorKey) }}</UiAlertDescription>
+        <UiAlertDescription class="max-w-prose">{{ t(errorKey) }}</UiAlertDescription>
       </UiAlert>
       <div class="flex flex-wrap gap-3">
         <UiButton as-child>
@@ -299,14 +299,14 @@ function show(result: Content) {
 
     <template v-else-if="mode === 'checking'">
       <h1 class="text-2xl font-semibold">{{ t('reveal.checking.title') }}</h1>
-      <p class="text-muted-foreground" role="status">{{ t('reveal.checking.text') }}</p>
+      <p class="max-w-prose text-muted-foreground" role="status">{{ t('reveal.checking.text') }}</p>
     </template>
 
     <template v-else-if="mode === 'ready' || mode === 'opening'">
       <h1 class="text-2xl font-semibold">{{ t('reveal.ready.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('reveal.ready.text') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('reveal.ready.text') }}</p>
       <UiAlert v-if="readyErrorKey" variant="destructive" role="alert">
-        <UiAlertDescription>{{ t(readyErrorKey) }}</UiAlertDescription>
+        <UiAlertDescription class="max-w-prose">{{ t(readyErrorKey) }}</UiAlertDescription>
       </UiAlert>
       <div>
         <UiButton :disabled="mode === 'opening'" @click="reveal">
@@ -317,8 +317,8 @@ function show(result: Content) {
 
     <template v-else-if="mode === 'passphrase'">
       <h1 class="text-2xl font-semibold">{{ t('reveal.passphrase.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('reveal.passphrase.text') }}</p>
-      <form class="flex flex-col gap-4" @submit.prevent="submitPassphrase">
+      <p class="max-w-prose text-muted-foreground">{{ t('reveal.passphrase.text') }}</p>
+      <form class="flex max-w-[45rem] flex-col gap-4" @submit.prevent="submitPassphrase">
         <UiField :data-invalid="!!passphraseErrorKey">
           <UiFieldLabel for="reveal-passphrase">{{ t('reveal.passphrase.label') }}</UiFieldLabel>
           <UiInput
@@ -344,7 +344,7 @@ function show(result: Content) {
 
     <template v-else>
       <h1 class="text-2xl font-semibold">{{ t('reveal.done.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('reveal.done.text') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('reveal.done.text') }}</p>
       <RevealedContent :content="content" :download-url="downloadUrl" />
     </template>
   </div>
