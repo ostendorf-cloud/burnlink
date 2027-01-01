@@ -33,6 +33,7 @@ async function createLink(page: Page, request: boolean) {
   const links = page.locator('input[readonly]')
   await page.locator('form button[type=submit]').click()
   await expect(links).toHaveCount(1)
+  await expect(links).toBeFocused()
   return links.first().inputValue()
 }
 
@@ -50,6 +51,8 @@ async function prepare(page: Page, locale: Locale, label: Label, theme: Theme) {
       await page.locator('#notify-channel').selectOption('webhook')
       await page.locator('form button[type=submit]').click()
       await expect(page.locator('#notify-url-error')).toBeVisible()
+      // The focus follows the error a frame later and scrolls the page under the sticky header.
+      await expect(page.locator('#notify-url')).toBeFocused()
       break
     case 'attachment':
       await page.locator('#secret-file').setInputFiles({
@@ -75,6 +78,7 @@ async function prepare(page: Page, locale: Locale, label: Label, theme: Theme) {
       } else {
         await page.getByRole('button', { name: words.reveal.ready.action }).click()
         await expect(page.getByTestId('revealed-text')).toBeVisible()
+        await expect(heading).toBeFocused()
       }
       break
     }
