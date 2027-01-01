@@ -248,18 +248,18 @@ function sent() {
 
     <template v-else-if="mode === 'checking'">
       <h1 class="text-2xl font-semibold">{{ t('reply.checking.title') }}</h1>
-      <p class="text-muted-foreground" role="status">{{ t('reply.checking.text') }}</p>
+      <p class="max-w-prose text-muted-foreground" role="status">{{ t('reply.checking.text') }}</p>
     </template>
 
     <template v-else-if="mode === 'ready'">
       <div class="flex flex-col gap-2">
         <h1 class="text-2xl font-semibold">{{ t('reply.title') }}</h1>
-        <p class="text-muted-foreground">{{ t('reply.lead') }}</p>
+        <p class="max-w-prose text-muted-foreground">{{ t('reply.lead') }}</p>
       </div>
       <UiAlert v-if="formErrorKey" variant="destructive" role="alert">
         <UiAlertDescription>{{ t(formErrorKey, formErrorValues) }}</UiAlertDescription>
       </UiAlert>
-      <form @submit.prevent="send">
+      <form class="max-w-[45rem]" @submit.prevent="send">
         <fieldset class="flex min-w-0 flex-col gap-5" :disabled="sending">
           <SecretContentFields v-model:text="text" v-model:file="file" :file-key="fileKey" />
           <div>
@@ -271,7 +271,7 @@ function sent() {
 
     <template v-else>
       <h1 class="text-2xl font-semibold">{{ t('reply.sent.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('reply.sent.text') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('reply.sent.text') }}</p>
     </template>
   </div>
 </template>

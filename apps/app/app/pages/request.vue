@@ -270,8 +270,8 @@ async function open(row: Row) {
   <div class="flex flex-col gap-6">
     <div class="flex flex-col gap-2">
       <h1 class="text-2xl font-semibold">{{ t('request.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('request.lead') }}</p>
-      <p class="text-muted-foreground">{{ t('request.keep') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('request.lead') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('request.keep') }}</p>
     </div>
 
     <UiAlert v-if="errorKey" :id="errorId" variant="destructive" role="alert" tabindex="-1">
@@ -287,12 +287,12 @@ async function open(row: Row) {
     <div v-if="opened.length > 0" ref="repliesRegion" class="flex flex-col gap-4">
       <section v-for="reply in opened" :key="reply.id" class="flex flex-col gap-3 rounded-lg border p-5">
         <h2 tabindex="-1" class="text-lg font-semibold">{{ t('request.reply.title') }}</h2>
-        <p class="text-muted-foreground">{{ t('request.reply.text') }}</p>
+        <p class="max-w-prose text-muted-foreground">{{ t('request.reply.text') }}</p>
         <RevealedContent :content="reply.content" :download-url="reply.downloadUrl" />
       </section>
     </div>
 
-    <form @submit.prevent="create">
+    <form class="max-w-[45rem]" @submit.prevent="create">
       <fieldset class="flex min-w-0 flex-col gap-5" :disabled="creating || !supported">
         <LifetimeSelect v-model="lifetime" :limits="config?.lifetime" />
         <div>
@@ -316,7 +316,7 @@ async function open(row: Row) {
           <p class="text-sm text-muted-foreground">
             {{ t('request.list.once', { time: time(row.record.expiresAt) }) }}
           </p>
-          <UiField>
+          <UiField class="max-w-[45rem]">
             <UiFieldLabel :for="linkId(row.record.id)">{{ t('request.list.label') }}</UiFieldLabel>
             <UiInput :id="linkId(row.record.id)" :model-value="linkOf(row.record)" readonly />
             <UiFieldDescription v-if="row.copyState === 'failed'" role="status">

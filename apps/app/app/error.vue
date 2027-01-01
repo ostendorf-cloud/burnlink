@@ -4,7 +4,8 @@ import type { NuxtError } from '#app'
 import { storeLocale } from '#ui/locale'
 
 defineProps<{ error: NuxtError }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+useHead({ htmlAttrs: { lang: locale } })
 const localePath = useLocalePath()
 const loadFailed = useLoadFailed()
 
@@ -34,22 +35,26 @@ function reload() {
       @update:model-value="chooseLanguage"
     />
   </div>
-  <main id="main" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-4">
-    <template v-if="loadFailed">
-      <h1 class="text-xl font-semibold">{{ t('errors.load.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('errors.load.text') }}</p>
-      <div>
-        <UiButton @click="reload">{{ t('errors.load.reload') }}</UiButton>
+  <main id="main" class="flex min-h-dvh flex-col justify-center px-4 py-16 sm:px-6">
+    <CustomPageFrame kind="full">
+      <div class="flex flex-col gap-4">
+        <template v-if="loadFailed">
+          <h1 class="text-xl font-semibold">{{ t('errors.load.title') }}</h1>
+          <p class="text-muted-foreground">{{ t('errors.load.text') }}</p>
+          <div>
+            <UiButton @click="reload">{{ t('errors.load.reload') }}</UiButton>
+          </div>
+        </template>
+        <template v-else>
+          <h1 class="text-xl font-semibold">{{ t('errors.page.title') }}</h1>
+          <p class="text-muted-foreground">{{ t('errors.page.text') }}</p>
+          <div>
+            <UiButton as-child>
+              <a :href="localePath('/')">{{ t('errors.page.home') }}</a>
+            </UiButton>
+          </div>
+        </template>
       </div>
-    </template>
-    <template v-else>
-      <h1 class="text-xl font-semibold">{{ t('errors.page.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('errors.page.text') }}</p>
-      <div>
-        <UiButton as-child>
-          <a :href="localePath('/')">{{ t('errors.page.home') }}</a>
-        </UiButton>
-      </div>
-    </template>
+    </CustomPageFrame>
   </main>
 </template>

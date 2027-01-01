@@ -189,7 +189,7 @@ async function copy() {
   <div class="flex flex-col gap-6">
     <div class="flex flex-col gap-2">
       <h1 class="text-2xl font-semibold">{{ t('share.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('share.lead') }}</p>
+      <p class="max-w-prose text-muted-foreground">{{ t('share.lead') }}</p>
     </div>
 
     <UiAlert v-if="errorKey" variant="destructive" role="alert">
@@ -200,7 +200,7 @@ async function copy() {
       <UiAlertDescription>{{ t('share.error.noWebCrypto') }}</UiAlertDescription>
     </UiAlert>
 
-    <form novalidate @submit.prevent="send">
+    <form class="max-w-[45rem]" novalidate @submit.prevent="send">
       <fieldset class="flex min-w-0 flex-col gap-5" :disabled="sending || !supported">
         <SecretContentFields v-model:text="text" v-model:file="file" :file-key="fileKey" />
 
@@ -252,7 +252,7 @@ async function copy() {
           </p>
           <UiField>
             <UiFieldLabel for="secret-link">{{ t('share.link.label') }}</UiFieldLabel>
-            <UiInput id="secret-link" :model-value="link.url" readonly />
+            <UiInput id="secret-link" class="max-w-[45rem]" :model-value="link.url" readonly />
             <UiFieldDescription v-if="copyState === 'failed'" role="status">
               {{ t('share.link.copyFailed') }}
             </UiFieldDescription>
