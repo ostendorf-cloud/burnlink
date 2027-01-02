@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Starts the built image the way it ships and waits until it is healthy.
 
-Runs the Compose profile `app` in a project of its own on free ports, waits
-until the health checks of the api, app and docs images succeed inside their containers, until
-`/readyz` answers on the host, until the API gives its one 404 with `no-store`, until the app
-answers `/healthz`, `/en-US/`, `/de-DE/security` and `/en-US/imprint/` with the app shell, `/` with
-the start page, all with its security headers and until the docs
-answer `/healthz`, `/en-US/` and `/de-DE/` with the same headers and `/` with a page that leads to
-`/en-US` without a script. Then Chromium loads the share page and switches languages in the docs
-without a policy violation, a failed request or a request to another origin. At the end it stops
-everything and removes the volumes. It runs next to `task dev` and `task up`.
+Runs the Compose profile `app` in a project of its own on free ports, waits until the health checks
+of the api, app and docs images succeed inside their containers, until `/readyz` answers on the
+host, until the API gives its one 404 with `no-store`, until the settings and the policy of the app
+name the origin of the API, until the app answers `/healthz`, `/en-US/`, `/de-DE/security` and
+`/en-US/imprint/` with the app shell, `/` with the start page, all with its security headers and
+until the docs answer `/healthz`, `/en-US/` and `/de-DE/` with the same headers and `/` with a page
+that leads to `/en-US` without a script. Then Chromium loads the share page and switches languages
+in the docs without a policy violation, a failed request or a request to another origin. At the end
+it stops everything and removes the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -17,6 +17,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import socket
@@ -104,6 +105,31 @@ def app_problems(fetch: Fetch) -> list[str]:
     return problems
 
 
+def settings_problems(fetch: Fetch, api_origin: str) -> list[str]:
+    """Returns what is wrong when the page is not told to call the API at api_origin."""
+    try:
+        _, _, settings = fetch("/config.json")
+        _, headers, _ = fetch("/en-US/")
+    except OSError as error:
+        return [f"/config.json: {error}"]
+    problems: list[str] = []
+    try:
+        named = json.loads(settings).get("api_url")
+    except ValueError, AttributeError:
+        named = None
+    if named != api_origin:
+        problems.append(f"/config.json: api_url is not {api_origin}")
+    policy = {key.lower(): value for key, value in headers.items()}.get(
+        "content-security-policy", ""
+    )
+    connect = next(
+        (part.split() for part in policy.split(";") if part.split()[:1] == ["connect-src"]), []
+    )
+    if api_origin not in connect:
+        problems.append(f"/en-US/: connect-src lacks {api_origin}")
+    return problems
+
+
 def allows_unsafe_code(csp: str) -> bool:
     """Tells whether a policy has the source 'unsafe-inline' or 'unsafe-eval'.
 
@@ -148,7 +174,7 @@ def api_problems(fetch: Fetch) -> list[str]:
     """Calls the API and returns what is wrong with its answers: the one 404 and its headers."""
     problems: list[str] = []
     bodies: set[str] = set()
-    for path in ("/api/v1/secrets/AAAAAAAAAAAAAAAAAAAAAA", "/api/v1/secrets/x"):
+    for path in ("/v1/secrets/AAAAAAAAAAAAAAAAAAAAAA", "/v1/secrets/x"):
         try:
             status, headers, body = fetch(path)
         except OSError as error:
@@ -261,6 +287,7 @@ def real_steps(compose: str) -> Steps:
         problems = [
             *api_problems(fetch_api),
             *app_problems(fetch_app),
+            *settings_problems(fetch_app, f"http://localhost:{api_port}"),
             *docs_problems(fetch_docs),
         ]
         for problem in problems:

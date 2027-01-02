@@ -32,7 +32,7 @@ var secretPath = regexp.MustCompile(`/[a-z]{2}-[A-Z]{2}/s/?$`)
 
 // Link is the parsed link of a secret.
 type Link struct {
-	// Origin is the scheme and the host of the link. The API is served there.
+	// Origin is the scheme and the host of the page. Its settings tell where the API is.
 	Origin *url.URL
 	ID     string
 	Key    []byte
@@ -74,7 +74,7 @@ func ParseServer(s string) (*url.URL, error) {
 	return parseAddress(strings.TrimRight(strings.TrimSpace(s), "/"))
 }
 
-// ParseOrigin reads the address of an API, which is at the root of its host.
+// ParseOrigin reads the origin of an API, without a path.
 func ParseOrigin(s string) (*url.URL, error) {
 	u, err := ParseServer(s)
 	if err != nil || u.Path != "" {

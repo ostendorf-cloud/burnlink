@@ -313,7 +313,7 @@ test('without WebCrypto nothing is taken or sent', async ({ page }) => {
 test('the form is locked while a secret is sent', async ({ page }) => {
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/v1/secrets', async (route) => {
+  await page.route('**/v1/secrets', async (route) => {
     if (route.request().method() === 'POST') await held
     await route.continue()
   })
@@ -342,7 +342,7 @@ test('the form is locked while a secret is sent', async ({ page }) => {
 test('after a failed send the focus returns to the field', async ({ page }) => {
   // The aborted request logs an error, which is expected here.
   page.removeAllListeners('console')
-  await page.route('**/api/v1/secrets', (route) => route.abort())
+  await page.route('**/v1/secrets', (route) => route.abort())
   await page.goto('/en-US/')
   await page.getByLabel('Secret text').fill('never arrives')
   await page.getByLabel('Passphrase (optional)').fill('correct horse')
@@ -571,7 +571,7 @@ test('the command line page is linked in the footer only, in both languages', as
 
 // The config of a server with these channels. Without them it is the config of an older server.
 async function offer(page: Page, notify?: { webhook: boolean; mail: boolean }) {
-  await page.route('**/api/v1/config', async (route) => {
+  await page.route('**/v1/config', async (route) => {
     const response = await route.fetch()
     const body = (await response.json()) as object
     await route.fulfill({ response, json: notify ? { ...body, notify } : body })
@@ -592,7 +592,7 @@ test('no channel on the server means no advanced area', async ({ page }) => {
 function sentBodies(page: Page): Record<string, unknown>[] {
   const bodies: Record<string, unknown>[] = []
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/v1/secrets')) {
+    if (request.method() === 'POST' && request.url().endsWith('/v1/secrets')) {
       bodies.push(request.postDataJSON() as Record<string, unknown>)
     }
   })

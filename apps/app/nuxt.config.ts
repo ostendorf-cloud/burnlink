@@ -27,8 +27,8 @@ export default defineNuxtConfig({
     port: 3000,
   },
 
-  // The dev server forwards the API to the Go server of `task dev`. The image serves the app on
-  // its own host and the API behind the same proxy, so the page calls its own origin.
+  // The dev server forwards the API to the Go server of `task dev`, as a proxy in front of one host
+  // does, so the page calls its own origin.
   nitro: {
     compressPublicAssets: true,
     devProxy: { '/api': { target: 'http://127.0.0.1:8080/api', changeOrigin: false } },

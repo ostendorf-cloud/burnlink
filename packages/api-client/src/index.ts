@@ -47,19 +47,22 @@ function trimSlashes(value: string): string {
   return value.slice(0, end)
 }
 
+/** Where the API answers on the host of the page. */
+const sharedBase = '/api'
+
 export interface ClientOptions {
   /** Replaces the global `fetch`, for tests. */
   fetch?: typeof fetch
 }
 
 /**
- * Builds the API client. `apiUrl` is the origin of the API, or an empty string for the page's own
- * origin. The client sends no cookie and throws an `ApiError` for every answer that is not a
+ * Builds the API client. `apiUrl` is the origin of an API on a host of its own, which answers at its
+ * root. An empty string is the API on the host of the page, below /api. The client sends no cookie and throws an `ApiError` for every answer that is not a
  * success.
  */
 export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
   const client = createClient<paths>({
-    baseUrl: trimSlashes(apiUrl),
+    baseUrl: trimSlashes(apiUrl) || sharedBase,
     credentials: 'omit',
     // The page needs no caching of a secret, and the API says no-store as well.
     cache: 'no-store',

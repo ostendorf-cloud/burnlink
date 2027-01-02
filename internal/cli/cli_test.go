@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -39,19 +40,49 @@ const maxBytes = 2048
 
 // api is the real router over a memory store, with a count of the calls to open.
 type api struct {
-	url   string
-	vault *store.Secrets
-	opens atomic.Int64
+	url      string
+	vault    *store.Secrets
+	opens    atomic.Int64
+	requests recorder
+	// settings is the settings file of the page on the host of the API.
+	settings string
+}
+
+// recorder keeps every request a server got, as method and request target.
+type recorder struct {
+	mu  sync.Mutex
+	got []string
+}
+
+func (r *recorder) add(req *http.Request) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.got = append(r.got, req.Method+" "+req.RequestURI)
+}
+
+// take returns the requests since the last call.
+func (r *recorder) take() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	got := r.got
+	r.got = nil
+	return got
 }
 
 type backend struct{ *memstore.Store }
 
 func (backend) Ping(context.Context) error { return nil }
 
+// newAPI is an installation on one host: the API below /api and the settings file of the page.
 func newAPI(t *testing.T, burst int) *api {
 	t.Helper()
+	return startAPI(t, burst, false)
+}
+
+func startAPI(t *testing.T, burst int, ownHost bool) *api {
+	t.Helper()
 	mem := backend{memstore.New()}
-	a := &api{vault: store.NewSecrets(mem)}
+	a := &api{vault: store.NewSecrets(mem), settings: "{}"}
 	m := metrics.New()
 	logger := slog.New(slog.DiscardHandler)
 	handler, err := secrets.New(secrets.Config{
@@ -63,6 +94,7 @@ func newAPI(t *testing.T, burst int) *api {
 		LifetimeDefault: 24 * time.Hour,
 		Limiter:         ratelimit.New(burst, time.Hour, 0, nil),
 		ClientIP:        ratelimit.NewResolver(nil),
+		OwnHost:         ownHost,
 		Logger:          logger,
 		Metrics:         m,
 	})
@@ -74,8 +106,13 @@ func newAPI(t *testing.T, burst int) *api {
 		t.Fatalf("httpserver.New: %v", err)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.requests.add(r)
 		if strings.HasSuffix(r.URL.Path, "/open") {
 			a.opens.Add(1)
+		}
+		if r.URL.Path == "/config.json" && !ownHost {
+			_, _ = io.WriteString(w, a.settings)
+			return
 		}
 		router.ServeHTTP(w, r)
 	}))
@@ -338,6 +375,7 @@ func TestRoundTrip(t *testing.T) {
 	})
 
 	t.Run("API on another origin", func(t *testing.T) {
+		a := startAPI(t, 1000, true)
 		got := run(t, invocation{stdin: "x"}, "create", "--server", "https://app.invalid", "--api-url", a.url)
 		if got.code != 0 || !strings.HasPrefix(got.stdout, "https://app.invalid/en-US/s#") {
 			t.Fatalf("create = %+v", got)

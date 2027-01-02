@@ -57,31 +57,38 @@ func FuzzCreateBody(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	vault := &recordingVault{}
-	h, err := secrets.New(secrets.Config{
-		Vault: vault, Inbox: &recordingInbox{}, MaxBytes: 4096, LifetimeMin: time.Minute, LifetimeMax: 7 * 24 * time.Hour, LifetimeDefault: 24 * time.Hour,
-		Limiter: ratelimit.New(1_000_000, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil),
-		Build: gen.Version{Version: "x"},
-	})
-	if err != nil {
-		f.Fatal(err)
+	// The same endpoint on the host of the page and on a host of its own.
+	servers := map[string]http.Handler{}
+	for target, ownHost := range map[string]bool{"/api/v1/secrets": false, "/v1/secrets": true} {
+		h, err := secrets.New(secrets.Config{
+			OwnHost: ownHost, Vault: vault, Inbox: &recordingInbox{}, MaxBytes: 4096, LifetimeMin: time.Minute, LifetimeMax: 7 * 24 * time.Hour, LifetimeDefault: 24 * time.Hour,
+			Limiter: ratelimit.New(1_000_000, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil),
+			Build: gen.Version{Version: "x"},
+		})
+		if err != nil {
+			f.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		h.Register(mux)
+		servers[target] = mux
 	}
-	mux := http.NewServeMux()
-	h.Register(mux)
 
 	f.Fuzz(func(t *testing.T, body []byte) {
-		req := httptest.NewRequestWithContext(context.Background(), "POST", "/api/v1/secrets", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
-		switch rec.Code {
-		case http.StatusCreated:
-			var out gen.CreateSecretResponse
-			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || !secrets.ValidID(out.Id) {
-				t.Fatalf("a 201 without a valid id: %q", rec.Body.String())
+		for target, server := range servers {
+			req := httptest.NewRequestWithContext(context.Background(), "POST", target, bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			switch rec.Code {
+			case http.StatusCreated:
+				var out gen.CreateSecretResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || !secrets.ValidID(out.Id) {
+					t.Fatalf("a 201 without a valid id: %q", rec.Body.String())
+				}
+			case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+			default:
+				t.Fatalf("status %d for %q", rec.Code, body)
 			}
-		case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
-		default:
-			t.Fatalf("status %d for %q", rec.Code, body)
 		}
 	})
 }

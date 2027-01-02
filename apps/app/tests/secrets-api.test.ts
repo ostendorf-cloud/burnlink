@@ -47,7 +47,7 @@ describe('the calls of the page', () => {
     expect(stored.id).toBe('AAAAAAAAAAAAAAAAAAAAAA')
     expect(stored.expiresAt.toISOString()).toBe('2026-12-20T10:00:00.000Z')
     const request = fetchMock.mock.calls[0]![0]
-    expect(request.url).toBe('http://api.test/api/v1/secrets')
+    expect(request.url).toBe('http://api.test/v1/secrets')
     expect(request.credentials).toBe('omit')
   })
 
@@ -83,7 +83,7 @@ describe('the calls of the page', () => {
     const request = fetchMock.mock.calls[0]![0]
     expect(request.method).toBe('POST')
     expect(request.headers.get('content-type')).toBe('application/json')
-    expect(request.url.endsWith('/api/v1/secrets/AAAAAAAAAAAAAAAAAAAAAA/open')).toBe(true)
+    expect(request.url).toBe('http://api.test/v1/secrets/AAAAAAAAAAAAAAAAAAAAAA/open')
   })
 
   it('reads the limits and the error codes', async () => {
@@ -94,6 +94,45 @@ describe('the calls of the page', () => {
     ).rejects.toMatchObject({
       code: 'payload_too_large',
     })
+  })
+})
+
+describe('the address of the API', () => {
+  // A page resolves a relative address, and Node does not.
+  class PageRequest extends Request {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' ? new URL(input, 'https://page.test') : input, init)
+    }
+  }
+  const called = async (apiUrl: string) => {
+    vi.stubGlobal('Request', PageRequest)
+    try {
+      const urls: string[] = []
+      const api = createApiClient(apiUrl, {
+        fetch: (async (request: Request) => {
+          urls.push(request.url)
+          return Response.json({ version: '1.2.3' })
+        }) as unknown as typeof fetch,
+      })
+      await getConfig(api)
+      await api.GET('/v1/version')
+      await checkSecret(api, 'AAAAAAAAAAAAAAAAAAAAAA')
+      return urls
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+
+  it.each([
+    ['', 'https://page.test/api'],
+    ['https://api.test', 'https://api.test'],
+    ['https://api.test/', 'https://api.test'],
+  ])('is for "%s" below %s', async (apiUrl, base) => {
+    expect(await called(apiUrl)).toEqual([
+      `${base}/v1/config`,
+      `${base}/v1/version`,
+      `${base}/v1/secrets/AAAAAAAAAAAAAAAAAAAAAA`,
+    ])
   })
 })
 

@@ -137,6 +137,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config) error {
 		Limiter:         ratelimit.New(cfg.RateLimit.Burst, cfg.RateLimit.Per, ratelimit.MaxAddresses, nil),
 		ClientIP:        ratelimit.NewResolver(cfg.TrustedProxies),
 		RetryAfter:      cfg.RateLimit.Per / time.Duration(cfg.RateLimit.Burst),
+		OwnHost:         cfg.APIURL != "",
 		AllowedOrigins:  cfg.AllowedOrigins,
 		Build:           gen.Version{Version: version, Commit: revision, GoVersion: runtime.Version()},
 		Logger:          logger,

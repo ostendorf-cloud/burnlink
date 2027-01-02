@@ -61,7 +61,7 @@ func New(opts Options) (http.Handler, error) {
 
 	// The route of a request is the pattern of the mux, never its path: a path can hold an id.
 	route := func(r *http.Request) string {
-		if refused, unclean := secrets.UncleanPath(r); unclean {
+		if refused, unclean := opts.Secrets.UncleanPath(r); unclean {
 			return refused
 		}
 		if _, pattern := mux.Handler(r); pattern != "" {
@@ -77,7 +77,7 @@ func New(opts Options) (http.Handler, error) {
 	// refusal.
 	refusal := opts.Secrets.Refusal()
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, unclean := secrets.UncleanPath(r); unclean {
+		if _, unclean := opts.Secrets.UncleanPath(r); unclean {
 			refusal.ServeHTTP(w, r)
 			return
 		}

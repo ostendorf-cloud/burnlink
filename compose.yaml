@@ -52,8 +52,10 @@ services:
       METRICS_ADDR: ":9090"
       LOG_LEVEL: info
       STORE_ADDR: valkey:6379
-      # The page is another origin on localhost, so the API names it. The deployment serves both
-      # on one host and needs no entry.
+      # The API is another origin than the page, as one with a host of its own. It answers below /v1.
+      # The value is that of STATIC_SERVER_VAR_API_URL below.
+      API_URL: http://localhost:${API_PORT:-8080}
+      # The origin of the page, which may call the API.
       ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
       # Both channels are on, so the page offers them. The mails end in Mailpit.
       NOTIFY_WEBHOOK_ENABLED: "true"

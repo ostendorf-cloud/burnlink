@@ -11,6 +11,16 @@ info:
     it out once. It never receives the secret's decryption key, passphrase or plaintext.
     It stores optional notification details separately in plain text until retrieval or expiry.
 
+    ## Address
+
+    An installation serves the API in one of two places, and only there:
+
+    - On a host of its own, such as `https://api.burnlink.de`, at the root: `/v1/config`.
+    - On the host of the page, below `/api`: `https://burnlink.example.com/api/v1/config`.
+
+    The page names the address in `/config.json` as `api_url`. Without that field, or with an
+    empty one, the API is on the host of the page.
+
     ## Conventions
 
     - Every answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
@@ -18,19 +28,22 @@ info:
     - A secret, request or reply that is unknown, expired, used up or malformed gets one answer:
       `404` with a fixed body. HEAD responses have no body. A wrong token gets the same 404,
       except that checking an unanswered request returns `waiting` for any well-formed token.
-      The handlers under `/api/v1/secrets/` and `/api/v1/requests/` return 404 for unknown
+      The handlers under `/v1/secrets/` and `/v1/requests/` return 404 for unknown
       methods and paths. For an Origin in `ALLOWED_ORIGINS`, the API answers OPTIONS with a
       nonempty `Access-Control-Request-Method` header before routing. This CORS preflight
-      returns `204` even for an unknown path.
+      returns `204` even for an unknown path. A browser sends it before a POST when the page
+      and the API have different hosts.
     - Every POST needs `Content-Type: application/json`, even when opening a secret.
     - A POST with `Sec-Fetch-Site: cross-site` gets `403`. If present, `Origin` must match
       the API host and port or appear in `ALLOWED_ORIGINS`.
     - The rate limit counts per client address, an IPv6 address by its /64 prefix, across the
       secret and the request endpoints. Each API process counts on its own.
-    - A lifetime outside the bounds of `GET /api/v1/config` gets `400` and is never clamped.
+    - A lifetime outside the bounds of `GET /v1/config` gets `400` and is never clamped.
 servers:
-  - url: https://burnlink.de
-    description: Production. The API and the web app share one host.
+  - url: https://api.burnlink.de
+    description: The API on a host of its own, set with `API_URL`.
+  - url: /api
+    description: The API on the host of the page, the default of an installation.
 tags:
   - name: secrets
   - name: requests
@@ -38,17 +51,17 @@ tags:
   - name: service
 
 paths:
-  /api/v1/secrets:
+  /v1/secrets:
     post:
       operationId: createSecret
       tags: [secrets]
       summary: Store a ciphertext
       description: |
         The ciphertext is the payload the browser built, as standard base64 with padding. Its
-        decoded size counts against the limit of `GET /api/v1/config`.
+        decoded size counts against the limit of `GET /v1/config`.
 
         With `notify` the server tries to send a webhook or email on retrieval. Delivery can fail.
-        Only a channel that `GET /api/v1/config` reports as on is accepted.
+        Only a channel that `GET /v1/config` reports as on is accepted.
       requestBody:
         required: true
         description: The ciphertext, an optional lifetime and an optional notification.
@@ -68,7 +81,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/secrets/{id}:
+  /v1/secrets/{id}:
     head:
       operationId: checkSecret
       tags: [secrets]
@@ -83,7 +96,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/secrets/{id}/open:
+  /v1/secrets/{id}/open:
     post:
       operationId: openSecret
       tags: [secrets]
@@ -109,7 +122,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/requests:
+  /v1/requests:
     post:
       operationId: createRequest
       tags: [requests]
@@ -136,7 +149,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/requests/{id}:
+  /v1/requests/{id}:
     head:
       operationId: checkRequest
       tags: [requests]
@@ -151,14 +164,14 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/requests/{id}/reply:
+  /v1/requests/{id}/reply:
     post:
       operationId: sendReply
       tags: [requests]
       summary: Send the one reply
       description: |
         The ciphertext is the sealed reply the browser built. Its decoded size counts against the
-        limit of `GET /api/v1/config`. A body that is refused does not use the request up. When the
+        limit of `GET /v1/config`. A body that is refused does not use the request up. When the
         server answers `500` or the answer is lost, the request may be used up without a reply.
       parameters:
         - $ref: "#/components/parameters/RequestId"
@@ -179,7 +192,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/requests/{id}/reply/check:
+  /v1/requests/{id}/reply/check:
     post:
       operationId: checkReply
       tags: [requests]
@@ -208,7 +221,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/requests/{id}/reply/open:
+  /v1/requests/{id}/reply/open:
     post:
       operationId: openReply
       tags: [requests]
@@ -236,7 +249,7 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
 
-  /api/v1/config:
+  /v1/config:
     get:
       operationId: getConfig
       tags: [service]
@@ -248,7 +261,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Config" }
 
-  /api/v1/version:
+  /v1/version:
     get:
       operationId: getVersion
       tags: [service]

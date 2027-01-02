@@ -38,7 +38,7 @@ func newOpen(env Env) *cobra.Command {
 	f.StringVar(&o.passphraseFile, "passphrase-file", "", "read the passphrase from this file")
 	f.BoolVar(&o.noPassphrase, "no-passphrase", false, "for a script: the secret has no passphrase. One that has one is lost")
 	f.StringVar(&o.output, "output", "", "write the content to this new file")
-	f.StringVar(&o.apiURL, "api-url", "", "address of the API when it is not that of the link (default $"+envAPIURL+")")
+	f.StringVar(&o.apiURL, "api-url", "", "address of the API (default $"+envAPIURL+", else the one the page of the link names)")
 	return cmd
 }
 
@@ -55,7 +55,7 @@ func open(ctx context.Context, env Env, o openOptions, set func(string) bool) (e
 	if err != nil {
 		return err
 	}
-	api, err := apiOrigin(env, o.apiURL, set("api-url"), link.Origin)
+	named, err := apiOrigin(env, o.apiURL, set("api-url"))
 	if err != nil {
 		return err
 	}
@@ -88,9 +88,13 @@ func open(ctx context.Context, env Env, o openOptions, set func(string) bool) (e
 		}()
 	}
 
+	api, err := findAPI(ctx, link.Origin, named, notOpened)
+	if err != nil {
+		return err
+	}
 	ciphertext, err := client.New(api).Open(ctx, link.ID)
 	if err != nil {
-		return openError(err)
+		return openError(api, err)
 	}
 	content, err := decrypt(ctx, env, codec, ciphertext, link.Key, passphrase, o.noPassphrase)
 	if err != nil {
@@ -187,13 +191,15 @@ func decryptError(err error) error {
 	return failed("the link is incomplete or damaged. %s", lost)
 }
 
-func openError(err error) error {
+const notOpened = "The secret was not opened"
+
+func openError(api client.API, err error) error {
 	const perhaps = "The secret may have been opened. Try again: if it is not available then, it is gone"
 	switch {
 	case errors.Is(err, client.ErrNotAvailable):
-		return failed("%s: it is unknown, expired or was already opened", err)
+		return failed("API at %s: %s: it is unknown, expired or was already opened", api.Host(), err)
 	case errors.Is(err, client.ErrRateLimited), errors.Is(err, client.ErrNoConnection):
-		return failed("%s. The secret was not opened", err)
+		return failed("API at %s: %s. %s", api.Host(), err, notOpened)
 	}
-	return failed("%s. %s", err, perhaps)
+	return failed("API at %s: %s. %s", api.Host(), err, perhaps)
 }
