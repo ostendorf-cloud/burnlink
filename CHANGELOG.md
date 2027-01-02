@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.4.0...v0.5.0) (2027-01-02)
+
+### Features
+
+- **app:** center public pages and check filled layouts in both themes ([#49](https://github.com/ostendorf-cloud/burnlink/pull/49))
+
+### Bug Fixes
+
+- **deps:** update ui to 0.21.0 ([#51](https://github.com/ostendorf-cloud/burnlink/pull/51))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.3.1...v0.4.0) (2027-01-01)
 
 ### Features
