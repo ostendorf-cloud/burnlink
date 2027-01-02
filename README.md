@@ -72,7 +72,7 @@ All commands and flags are on the docs page [Command line](https://docs.burnlink
 
 ## ☸️ Kubernetes
 
-The Helm chart `charts/burnlink` runs both images on one host: `/api` goes to the API and every other path to the app. With `api.host` the API gets a host of its own, such as `api.example.com`. The chart needs a Valkey that you run, and an ingress controller or a Gateway. Each [release](https://github.com/ostendorf-cloud/burnlink/releases) publishes the chart as an OCI artifact next to the images, with the same version. Put that version in place of `<version>`, without the leading `v`.
+The Helm chart `charts/burnlink` runs both images on one host: `/api` goes to the API and every other path to the app. In versions after 0.5.0, `api.host` gives the API a host of its own, such as `api.example.com`. The chart needs a Valkey that you run, and an ingress controller or a Gateway. Each [release](https://github.com/ostendorf-cloud/burnlink/releases) publishes the chart as an OCI artifact next to the images, with the same version. Put that version in place of `<version>`, without the leading `v`.
 
 ```sh
 helm install burnlink oci://ghcr.io/ostendorf-cloud/charts/burnlink \
@@ -98,7 +98,7 @@ The page encrypts in the browser with WebCrypto: a 32 byte link key goes through
 What the server guarantees:
 
 - Opening a secret reads and deletes it in one atomic step (`GETDEL`). Of any number of calls, at most one gets it. When the reply is lost on the way, nobody may have received it. An old copy of the store that is restored can bring an opened link back, so do not back up the store.
-- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. The secret handler also returns this answer for unknown paths and methods under `/api/v1/secrets/`. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token. On a host of its own the API has the same paths without `/api`, and every other path there gets this answer too. While a request awaits a reply, checking it with any well-formed token returns `waiting`. HEAD responses have no body.
+- A secret that is unknown, expired, already opened or malformed gets one answer: `404` with a fixed body. The secret handler also returns this answer for unknown paths and methods under `/api/v1/secrets/`. The same holds for requests and replies under `/api/v1/requests`, and for a wrong token. On a host of its own the API has the same paths without `/api`. Any other unknown path gets a `404` with another title. While a request awaits a reply, checking it with any well-formed token returns `waiting`. HEAD responses have no body.
 - For an Origin in `ALLOWED_ORIGINS`, the API answers OPTIONS with a nonempty `Access-Control-Request-Method` header before routing. This CORS preflight returns `204` even for an unknown path.
 - Every answer of the API carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - A lifetime outside the limits is refused with `400`, never changed. The size limit holds while the body is read. Every POST needs the JSON content type. The API rejects POSTs marked `Sec-Fetch-Site: cross-site` with `403`, even for origins listed in `ALLOWED_ORIGINS`.
@@ -127,7 +127,7 @@ The API reads its settings from the environment. Only `STORE_ADDR` is required. 
 | `STORE_PASSWORD` | none | The password of the store. Reads `STORE_PASSWORD_FILE` too. |
 | `STORE_TLS` | `false` | Connect to the store over TLS. |
 | `TRUSTED_PROXIES` | none | Addresses or networks of the proxies in front of the API, such as `10.0.0.0/8`. The rate limit reads `X-Forwarded-For` only from them. Without it the limit counts the address of the connection. |
-| `API_URL` | none | The public origin of the API when it has a host of its own, such as `https://api.example.com`. The API then answers below `/v1`. Without it the API shares the host of the page and answers below `/api/v1`. |
+| `API_URL` | none | The public origin of the API when it has a host of its own, such as `https://api.example.com`, in versions after 0.5.0. The API then answers below `/v1`. Without it the API shares the host of the page and answers below `/api/v1`. |
 | `ALLOWED_ORIGINS` | none | Origins of a page on another host, such as `https://example.com`. With one host for the page and the API you need none. |
 | `SECRET_MAX_BYTES` | `1048576` | The largest ciphertext, decoded. At most 64 MiB. |
 | `SECRET_LIFETIME_MIN` | `1m` | The shortest lifetime. Units `s`, `m`, `h`, `d`. |
@@ -147,7 +147,7 @@ A sender can ask to be told when a secret is opened. Both channels are off by de
 | `SMTP_TLS` | `starttls` | `starttls`, `tls` or `none`. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | none | The login. Both read `_FILE` too. |
 
-The app image is `static-server`. `STATIC_SERVER_VAR_API_URL` sets the origin of the API when it is not the origin of the page, the same value as `API_URL` of the API. Without it the page calls its own origin, where a proxy routes `/api` to the API. `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` are the addresses of the imprint and the privacy policy: the pages `/imprint` and `/privacy` of the app, or pages of your own. Without one, the footer leaves the link out. In the chart they are `app.imprintUrl` and `app.privacyUrl`. The two pages of the app show their text once the operator settings `STATIC_SERVER_VAR_OPERATOR_*` are set. Their shared legal texts are all rights reserved and describe the sites of their author, so an installation of your own links pages of its own. All settings are on the docs page [The app image](https://docs.burnlink.de/en-US/reference/app-image).
+The app image is built on static-server. Its settings for Burnlink start with `STATIC_SERVER_VAR_`: `STATIC_SERVER_VAR_API_URL` has the same value as `API_URL` of the API, and both are empty when the page and the API share a host. `DOCS_URL`, `IMPRINT_URL` and `PRIVACY_URL` are the links in the footer, and an empty one leaves its link out. `OPERATOR_*` and `PRIVACY_*` fill the pages `/imprint` and `/privacy` of the app. Their shared legal texts are all rights reserved and describe the sites of their author, so an installation of your own links pages of its own. The docs page [The app image](https://docs.burnlink.de/en-US/reference/app-image) lists these settings, and the [reference of static-server 0.2.0](https://github.com/ostendorf-cloud/static-server/blob/v0.2.0/docs/04.reference/1.settings.md) has all others.
 
 ## 🤝 Contributing
 
