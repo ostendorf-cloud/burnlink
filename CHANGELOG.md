@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.6.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+### Breaking Changes
+
+- **api:** serve the API on a host of its own ([#52](https://github.com/ostendorf-cloud/burnlink/pull/52))
+
 ## [v0.5.0](https://github.com/ostendorf-cloud/burnlink/compare/v0.4.0...v0.5.0) (2027-01-02)
 
 ### Features
