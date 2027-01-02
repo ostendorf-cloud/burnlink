@@ -15,9 +15,6 @@ import (
 	"github.com/ostendorf-cloud/burnlink/internal/store"
 )
 
-// PathRequests is the route of the request links.
-const PathRequests = "/api/v1/requests"
-
 // Inbox is what the handlers need from the store of the requests. *store.Requests is the
 // production implementation.
 type Inbox interface {
@@ -31,14 +28,15 @@ type Inbox interface {
 var _ Inbox = (*store.Requests)(nil)
 
 func (h *Handler) registerRequests(mux *http.ServeMux) {
+	requests := h.prefix + pathRequests
 	post := func(path string, next http.HandlerFunc) {
-		mux.Handle("POST "+PathRequests+path, h.limited(h.unsafe(next)))
+		mux.Handle("POST "+requests+path, h.limited(h.unsafe(next)))
 	}
 	post("", h.createRequest)
 	post("/{id}/reply", h.sendReply)
 	post("/{id}/reply/check", h.checkReply)
 	post("/{id}/reply/open", h.openReply)
-	mux.Handle("HEAD "+PathRequests+"/{id}", h.limited(http.HandlerFunc(h.checkRequest)))
+	mux.Handle("HEAD "+requests+"/{id}", h.limited(http.HandlerFunc(h.checkRequest)))
 }
 
 // createRequest opens a request and returns the id for the link and the token of the owner. The

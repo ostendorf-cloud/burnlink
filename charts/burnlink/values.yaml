@@ -15,7 +15,7 @@ testImage:
   # -- Digest of the test image. The default pins the tag. Renovate keeps all three values current.
   digest: "sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 
-# -- Host name of the Ingress and the HTTPRoute. The API answers below `/api` and the app on every other path of this host. Required when one of the two is on.
+# -- Host name of the app, for the Ingress and the HTTPRoute. Without `api.host` the API answers below `/api` of this host. Required when one of the two is on, and with `api.host`.
 host: ""
 
 valkey:
@@ -58,6 +58,10 @@ api:
   replicas: 1
   # -- Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`).
   logLevel: "info"
+  # -- Host name of the API when it has one of its own, for example `api.example.com`. It must be on the same site as `host`, such as two hosts of `example.com`. The API then answers below `/v1` of this host, with an Ingress or an HTTPRoute of its own, and the chart sets `API_URL`, `ALLOWED_ORIGINS` and `STATIC_SERVER_VAR_API_URL`, all with `https`. Empty means the API shares `host`, below `/api/v1`.
+  host: ""
+  # -- Name of the TLS Secret of `api.host`. Empty adds no TLS block.
+  ingressTls: ""
   # -- Networks of the proxies in front of the API, as CIDR ranges (`TRUSTED_PROXIES`). Only a request from these peers may name the client address in `X-Forwarded-For`, which the rate limit uses. Set it to the range of the ingress controller or the proxy. A wrong entry lets a client forge its address. Empty trusts no proxy.
   trustedProxies: []
   # -- Largest secret in bytes, after decoding (`SECRET_MAX_BYTES`). Empty uses the default of the server.
@@ -206,16 +210,16 @@ docs:
 # -- Service type of the Services that carry the HTTP port. The metrics ports have Services of their own, always of type ClusterIP.
 serviceType: "ClusterIP"
 
-# -- Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `docs.enabled` it creates one for `docs.host` too.
+# -- Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `api.host` it sends every path to the app, and the API gets an Ingress for that host. With `docs.enabled` it creates one for `docs.host` too.
 ingressEnabled: false
 # -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
 ingressClassName: ""
-# -- Annotations of the Ingress.
+# -- Annotations of the Ingress, and of the ones for `api.host` and `docs.host`.
 ingressAnnotations: {}
 # -- Name of the TLS Secret of the host. Empty adds no TLS block.
 ingressTls: ""
 
-# -- Create a Gateway API HTTPRoute for `host`, with the same two rules, and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway.
+# -- Create a Gateway API HTTPRoute for `host`, with the same rules, one for `api.host` when it is set and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway.
 httpRouteEnabled: false
 # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. Required when `httpRouteEnabled` is on.
 httpRouteParentRefs: []

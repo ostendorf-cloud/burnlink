@@ -46,32 +46,39 @@ func FuzzReplyBody(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	inbox := &recordingInbox{}
-	h, err := secrets.New(secrets.Config{
-		Vault: &recordingVault{}, Inbox: inbox, MaxBytes: 4096,
-		LifetimeMin: time.Minute, LifetimeMax: time.Hour, LifetimeDefault: time.Hour,
-		Limiter: ratelimit.New(1_000_000, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil),
-	})
-	if err != nil {
-		f.Fatal(err)
+	// The same endpoint on the host of the page and on a host of its own.
+	servers := map[string]http.Handler{}
+	for target, ownHost := range map[string]bool{"/api/v1/requests/BBBBBBBBBBBBBBBBBBBBBA/reply": false, "/v1/requests/BBBBBBBBBBBBBBBBBBBBBA/reply": true} {
+		h, err := secrets.New(secrets.Config{
+			OwnHost: ownHost, Vault: &recordingVault{}, Inbox: inbox, MaxBytes: 4096,
+			LifetimeMin: time.Minute, LifetimeMax: time.Hour, LifetimeDefault: time.Hour,
+			Limiter: ratelimit.New(1_000_000, time.Minute, 0, nil), ClientIP: ratelimit.NewResolver(nil),
+		})
+		if err != nil {
+			f.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		h.Register(mux)
+		servers[target] = mux
 	}
-	mux := http.NewServeMux()
-	h.Register(mux)
 
 	f.Fuzz(func(t *testing.T, body []byte) {
-		before := inbox.replies
-		req := httptest.NewRequestWithContext(context.Background(), "POST",
-			"/api/v1/requests/BBBBBBBBBBBBBBBBBBBBBA/reply", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
-		switch rec.Code {
-		case http.StatusNoContent:
-		case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
-			if inbox.replies != before {
-				t.Fatalf("a refused body took the request: %q", body)
+		for target, server := range servers {
+			before := inbox.replies
+			req := httptest.NewRequestWithContext(context.Background(), "POST",
+				target, bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			switch rec.Code {
+			case http.StatusNoContent:
+			case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+				if inbox.replies != before {
+					t.Fatalf("a refused body took the request: %q", body)
+				}
+			default:
+				t.Fatalf("status %d for %q", rec.Code, body)
 			}
-		default:
-			t.Fatalf("status %d for %q", rec.Code, body)
 		}
 	})
 }

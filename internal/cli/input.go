@@ -100,15 +100,29 @@ func address(env Env, flag string, set bool, name, fallback string) string {
 	return fallback
 }
 
-// apiOrigin is the origin of the API: --api-url, else BURNLINK_API_URL, else that of the page.
-func apiOrigin(env Env, flag string, set bool, page *url.URL) (*url.URL, error) {
+// apiOrigin is the origin somebody named for the API: --api-url, else BURNLINK_API_URL, else nil.
+func apiOrigin(env Env, flag string, set bool) (*url.URL, error) {
 	v := address(env, flag, set, envAPIURL, "")
 	if v == "" && !set {
-		return page, nil
+		return nil, nil
 	}
 	u, err := client.ParseOrigin(v)
 	if err != nil {
 		return nil, usage("--api-url or %s is %s, without a path", envAPIURL, client.ErrAddress)
 	}
 	return u, nil
+}
+
+// findAPI returns the API at the named origin, else the one the settings of the page name.
+// unchanged says in the error that nothing happened to the secret.
+func findAPI(ctx context.Context, page, named *url.URL, unchanged string) (client.API, error) {
+	if named != nil {
+		return client.APIAt(page, named), nil
+	}
+	api, err := client.DiscoverAPI(ctx, page)
+	if err != nil {
+		return client.API{}, failed("cannot ask the page at %s for its API: %s. %s. --api-url names the API without the page",
+			page.Host, err, unchanged)
+	}
+	return api, nil
 }

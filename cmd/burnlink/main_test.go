@@ -47,8 +47,19 @@ func TestOpenWithClosedPipeKeepsTheSecret(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Encrypt: %v", err)
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	const id = "AAAAAAAAAAAAAAAAAAAAAA"
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.RequestURI != "/v1/secrets/"+id+"/open" {
+			t.Errorf("request to the API = %s %s", r.Method, r.RequestURI)
+		}
 		_ = json.NewEncoder(w).Encode(gen.OpenSecretResponse{Ciphertext: base64.StdEncoding.EncodeToString(ciphertext)})
+	}))
+	t.Cleanup(api.Close)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.RequestURI != "/config.json" {
+			t.Errorf("request to the page = %s %s", r.Method, r.RequestURI)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"api_url": api.URL})
 	}))
 	t.Cleanup(server.Close)
 	address, err := client.ParseServer(server.URL)
@@ -69,7 +80,7 @@ func TestOpenWithClosedPipeKeepsTheSecret(t *testing.T) {
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "open", "--no-passphrase") //nolint:gosec // The test binary itself.
 	cmd.Env = append(os.Environ(), asProgram+"=1", "BURNLINK_API_URL=", "TMPDIR="+temp, "TMP="+temp)
-	cmd.Stdin = strings.NewReader(client.BuildLink(address, "en-US", "AAAAAAAAAAAAAAAAAAAAAA", key))
+	cmd.Stdin = strings.NewReader(client.BuildLink(address, "en-US", id, key))
 	cmd.Stdout = write
 	cmd.Stderr = &stderr
 

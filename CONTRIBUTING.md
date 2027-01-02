@@ -26,8 +26,9 @@ Valkey listens on port 6379 and Mailpit accepts SMTP on port 1025. Both notifica
 `task dev` serves the app on <http://localhost:3000>, the docs on <http://localhost:3100>, the API on
 `http://localhost:8080` and the metrics on `http://localhost:9090`. The root of the docs leads to
 `/en-US`. The dev server of the app forwards `/api` to the API, so the
-page and the API share one origin, as in production. `task up` serves the built images on the same
-ports. There the app calls the API on its port and the API names the app in `ALLOWED_ORIGINS`.
+page and the API share one origin, and the API answers below `/api/v1`. `task up` serves the built
+images on the same ports with the API on an origin of its own: the app calls it on its port below
+`/v1`, and the API has that origin in `API_URL` and the app in `ALLOWED_ORIGINS`.
 
 ## Documentation
 

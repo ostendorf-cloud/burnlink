@@ -1,7 +1,7 @@
 // Generated from api/openapi.yaml by `task generate:web-client`. Do not edit.
 
 export interface paths {
-    "/api/v1/secrets": {
+    "/v1/secrets": {
         parameters: {
             query?: never;
             header?: never;
@@ -13,10 +13,10 @@ export interface paths {
         /**
          * Store a ciphertext
          * @description The ciphertext is the payload the browser built, as standard base64 with padding. Its
-         *     decoded size counts against the limit of `GET /api/v1/config`.
+         *     decoded size counts against the limit of `GET /v1/config`.
          *
          *     With `notify` the server tries to send a webhook or email on retrieval. Delivery can fail.
-         *     Only a channel that `GET /api/v1/config` reports as on is accepted.
+         *     Only a channel that `GET /v1/config` reports as on is accepted.
          */
         post: operations["createSecret"];
         delete?: never;
@@ -25,7 +25,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/secrets/{id}": {
+    "/v1/secrets/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -45,7 +45,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/secrets/{id}/open": {
+    "/v1/secrets/{id}/open": {
         parameters: {
             query?: never;
             header?: never;
@@ -65,7 +65,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/requests": {
+    "/v1/requests": {
         parameters: {
             query?: never;
             header?: never;
@@ -86,7 +86,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/requests/{id}": {
+    "/v1/requests/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -106,7 +106,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/requests/{id}/reply": {
+    "/v1/requests/{id}/reply": {
         parameters: {
             query?: never;
             header?: never;
@@ -118,7 +118,7 @@ export interface paths {
         /**
          * Send the one reply
          * @description The ciphertext is the sealed reply the browser built. Its decoded size counts against the
-         *     limit of `GET /api/v1/config`. A body that is refused does not use the request up. When the
+         *     limit of `GET /v1/config`. A body that is refused does not use the request up. When the
          *     server answers `500` or the answer is lost, the request may be used up without a reply.
          */
         post: operations["sendReply"];
@@ -128,7 +128,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/requests/{id}/reply/check": {
+    "/v1/requests/{id}/reply/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -148,7 +148,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/requests/{id}/reply/open": {
+    "/v1/requests/{id}/reply/open": {
         parameters: {
             query?: never;
             header?: never;
@@ -168,7 +168,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/config": {
+    "/v1/config": {
         parameters: {
             query?: never;
             header?: never;
@@ -185,7 +185,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/version": {
+    "/v1/version": {
         parameters: {
             query?: never;
             header?: never;

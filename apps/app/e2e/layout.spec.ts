@@ -202,7 +202,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         })
       }
       if (label === 'validation') {
-        await page.route('**/api/v1/config', async (route) => {
+        await page.route('**/v1/config', async (route) => {
           const response = await route.fetch()
           await route.fulfill({
             response,

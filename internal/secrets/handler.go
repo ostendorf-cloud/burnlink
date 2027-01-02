@@ -35,12 +35,17 @@ import (
 	"github.com/ostendorf-cloud/burnlink/internal/store"
 )
 
-// The routes.
+// The routes of the contract. Config.OwnHost decides whether sharedPrefix stands before them.
 const (
-	PathSecrets = "/api/v1/secrets" //nolint:gosec // A URL path, not a credential.
-	PathConfig  = "/api/v1/config"
-	PathVersion = "/api/v1/version"
+	pathSecrets  = "/v1/secrets" //nolint:gosec // A URL path, not a credential.
+	pathRequests = "/v1/requests"
+	pathConfig   = "/v1/config"
+	pathVersion  = "/v1/version"
 )
+
+// sharedPrefix is where the API answers on the host of the page: the proxy in front forwards /api
+// to it with the path unchanged.
+const sharedPrefix = "/api"
 
 // jsonOverhead is the room the JSON envelope around the base64 ciphertext needs on top of the
 // base64 text itself. It is sized for compact JSON as JSON.stringify writes it, with the largest
@@ -108,6 +113,8 @@ type Config struct {
 	ClientIP ClientIP
 	// RetryAfter is the number of seconds a refused client is told to wait.
 	RetryAfter time.Duration
+	// OwnHost is set when the API has a host of its own. It then serves /v1, else /api/v1. Never both.
+	OwnHost bool
 	// AllowedOrigins are the origins of a web app on another host that may call the API.
 	AllowedOrigins []string
 	// Now returns the current time. Defaults to time.Now.
@@ -126,6 +133,8 @@ type Config struct {
 type Handler struct {
 	cfg     Config
 	allowed map[string]bool
+	// prefix stands before every route: sharedPrefix, or nothing on a host of its own.
+	prefix string
 }
 
 // New validates cfg and returns a Handler.
@@ -154,42 +163,52 @@ func New(cfg Config) (*Handler, error) {
 	for _, o := range cfg.AllowedOrigins {
 		allowed[o] = true
 	}
-	return &Handler{cfg: cfg, allowed: allowed}, nil
+	prefix := sharedPrefix
+	if cfg.OwnHost {
+		prefix = ""
+	}
+	return &Handler{cfg: cfg, allowed: allowed, prefix: prefix}, nil
 }
 
-// Register wires every endpoint onto mux.
+// Register wires every endpoint onto mux, each below the prefix of the server:
 //
-//	POST /api/v1/secrets               store a ciphertext, answers 201 with the id
-//	HEAD /api/v1/secrets/{id}          is it still there, 200 or the refusal, never consumes
-//	POST /api/v1/secrets/{id}/open     read and delete in one step
-//	GET  /api/v1/config                the limits the page enforces
-//	GET  /api/v1/version               the running build
+//	POST /v1/secrets               store a ciphertext, answers 201 with the id
+//	HEAD /v1/secrets/{id}          is it still there, 200 or the refusal, never consumes
+//	POST /v1/secrets/{id}/open     read and delete in one step
+//	GET  /v1/config                the limits the page enforces
+//	GET  /v1/version               the running build
 //
-//	POST /api/v1/requests                        open a request, answers 201 with id and token
-//	HEAD /api/v1/requests/{id}                   is a reply accepted, 200 or the refusal
-//	POST /api/v1/requests/{id}/reply             store the one reply
-//	POST /api/v1/requests/{id}/reply/check       is the reply there, never consumes
-//	POST /api/v1/requests/{id}/reply/open        read and delete the reply in one step
+//	POST /v1/requests                        open a request, answers 201 with id and token
+//	HEAD /v1/requests/{id}                   is a reply accepted, 200 or the refusal
+//	POST /v1/requests/{id}/reply             store the one reply
+//	POST /v1/requests/{id}/reply/check       is the reply there, never consumes
+//	POST /v1/requests/{id}/reply/open        read and delete the reply in one step
 //
-// Every other request under /api/v1/secrets and /api/v1/requests gets the refusal, whatever the
-// method and the path, so a malformed id has no route of its own to give it away. Anything else
-// under /api/ gets a 404 problem.
+// Every other request below the secrets and the requests gets the refusal, whatever the method and
+// the path, so a malformed id has no route of its own to give it away. Anything else below the
+// prefix gets a 404 problem. On a host of its own that is every other path.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.Handle("POST "+PathSecrets, h.limited(h.unsafe(http.HandlerFunc(h.create))))
-	mux.Handle("POST "+PathSecrets+"/{id}/open", h.limited(h.unsafe(http.HandlerFunc(h.open))))
-	mux.Handle("HEAD "+PathSecrets+"/{id}", h.limited(http.HandlerFunc(h.check)))
+	secrets := h.prefix + pathSecrets
+	mux.Handle("POST "+secrets, h.limited(h.unsafe(http.HandlerFunc(h.create))))
+	mux.Handle("POST "+secrets+"/{id}/open", h.limited(h.unsafe(http.HandlerFunc(h.open))))
+	mux.Handle("HEAD "+secrets+"/{id}", h.limited(http.HandlerFunc(h.check)))
 	h.registerRequests(mux)
 	// Without its own pattern the bare collection path would be redirected by the mux to the
 	// subtree below.
-	for _, collection := range []string{PathSecrets, PathRequests} {
+	for _, collection := range h.collections() {
 		mux.Handle(collection, h.Refusal())
 		mux.Handle(collection+"/", h.Refusal())
 	}
-	mux.Handle("GET "+PathConfig, http.HandlerFunc(h.config))
-	mux.Handle("GET "+PathVersion, http.HandlerFunc(h.version))
-	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	mux.Handle("GET "+h.prefix+pathConfig, http.HandlerFunc(h.config))
+	mux.Handle("GET "+h.prefix+pathVersion, http.HandlerFunc(h.version))
+	mux.Handle(h.prefix+"/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.ErrNotFound)
 	}))
+}
+
+// collections are the routes that answer everything they do not serve with the refusal.
+func (h *Handler) collections() []string {
+	return []string{h.prefix + pathSecrets, h.prefix + pathRequests}
 }
 
 // limited counts the request for the client address and refuses it with 429 when the budget is
@@ -259,12 +278,12 @@ func (h *Handler) Refusal() http.Handler { return h.limited(http.HandlerFunc(h.r
 // is one of the secrets or the requests, as it was sent or as it would be cleaned. It returns the
 // route of the refusal such a request gets. The mux cleans the escaped path, so an encoded dot or
 // slash is not unclean.
-func UncleanPath(r *http.Request) (route string, unclean bool) {
+func (h *Handler) UncleanPath(r *http.Request) (route string, unclean bool) {
 	sent := r.URL.EscapedPath()
 	if cleanPath(sent) == sent {
 		return "", false
 	}
-	for _, collection := range []string{PathSecrets, PathRequests} {
+	for _, collection := range h.collections() {
 		if below(r.URL.Path, collection) || below(cleanPath(r.URL.Path), collection) {
 			return collection + "/", true
 		}

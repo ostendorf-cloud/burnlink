@@ -192,6 +192,47 @@ func TestLoadRejections(t *testing.T) {
 	}
 }
 
+func TestLoadAPIURL(t *testing.T) {
+	t.Parallel()
+
+	for value, want := range map[string]string{
+		"":                             "",
+		"  ":                           "",
+		"https://api.example.com":      "https://api.example.com",
+		" https://API.example.com/ ":   "https://api.example.com",
+		"http://localhost:8080":        "http://localhost:8080",
+		"https://api.example.com:8443": "https://api.example.com:8443",
+	} {
+		got, err := config.Load(lookup(withStore(map[string]string{"API_URL": value})))
+		if err != nil || got.APIURL != want {
+			t.Errorf("API_URL %q = %q, %v, want %q", value, got.APIURL, err, want)
+		}
+	}
+	// Each value holds the word, and no error repeats it.
+	const word = "hunter2"
+	for name, value := range map[string]string{
+		"path":         "https://api.example.com/" + word,
+		"credentials":  "https://user:" + word + "@api.example.com",
+		"query":        "https://api.example.com?x=" + word,
+		"empty query":  "https://" + word + ".example?",
+		"fragment":     "https://api.example.com#" + word,
+		"no scheme":    word + ".example.com",
+		"other scheme": "ftp://" + word + ".example.com",
+		"no host":      "https://:443/" + word,
+		"two origins":  "https://a.example,https://" + word + ".example",
+		"not a URL":    "https://" + word + ".example:port",
+		"default port": "https://" + word + ".example:443",
+		"trailing dot": "https://" + word + ".example.",
+	} {
+		_, err := config.Load(lookup(withStore(map[string]string{"API_URL": value})))
+		if err == nil || !strings.Contains(err.Error(), "API_URL: must be one origin like https://api.example.com") {
+			t.Errorf("%s: error = %v", name, err)
+		} else if strings.Contains(err.Error(), word) {
+			t.Errorf("%s: the error repeats the value: %v", name, err)
+		}
+	}
+}
+
 func TestLoadReportsEveryProblemAtOnce(t *testing.T) {
 	t.Parallel()
 

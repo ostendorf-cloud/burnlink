@@ -77,7 +77,8 @@ test('a link without the slash opens its secret after the redirect', async ({ pa
   expect(redirects[0]).toMatch(/\/en-US\/s\/$/)
   for (const url of sent) {
     expect(url).not.toContain(key)
-    if (!new URL(url).pathname.startsWith('/api/')) expect(url).not.toContain(id)
+    // Only a call of the API holds the id.
+    if (!new URL(url).pathname.startsWith('/v1/')) expect(url).not.toContain(id)
   }
 })
 

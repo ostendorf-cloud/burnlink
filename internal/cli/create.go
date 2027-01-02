@@ -48,7 +48,7 @@ func newCreate(env Env) *cobra.Command {
 	f.StringVar(&o.lifetime, "lifetime", "", "how long the link works, for example 30m, 24h or 7d")
 	f.StringVar(&o.locale, "locale", "en-US", "language of the page behind the link: en-US or de-DE")
 	f.StringVar(&o.server, "server", "", "address of the web app (default $"+envServer+", else "+defaultServer+")")
-	f.StringVar(&o.apiURL, "api-url", "", "address of the API when it is not that of the web app (default $"+envAPIURL+")")
+	f.StringVar(&o.apiURL, "api-url", "", "address of the API (default $"+envAPIURL+", else the one the web app names)")
 	return cmd
 }
 
@@ -75,7 +75,7 @@ func create(ctx context.Context, env Env, o createOptions, set func(string) bool
 	if err != nil {
 		return usage("--server or %s is %s", envServer, client.ErrAddress)
 	}
-	api, err := apiOrigin(env, o.apiURL, set("api-url"), server)
+	named, err := apiOrigin(env, o.apiURL, set("api-url"))
 	if err != nil {
 		return err
 	}
@@ -86,10 +86,14 @@ func create(ctx context.Context, env Env, o createOptions, set func(string) bool
 		}
 	}
 
+	api, err := findAPI(ctx, server, named, noLink)
+	if err != nil {
+		return err
+	}
 	c := client.New(api)
 	limits, err := c.Config(ctx)
 	if err != nil {
-		return createError(err)
+		return createError(api, err)
 	}
 	if l := limits.Lifetime; lifetime != nil && (*lifetime < l.MinSeconds || *lifetime > l.MaxSeconds) {
 		return usage("--lifetime is outside the limits of the server: %s to %s",
@@ -124,7 +128,7 @@ func create(ctx context.Context, env Env, o createOptions, set func(string) bool
 	}
 	stored, err := c.Create(ctx, ciphertext, lifetime)
 	if err != nil {
-		return createError(err)
+		return createError(api, err)
 	}
 
 	if _, err := fmt.Fprintln(env.Stdout, client.BuildLink(server, o.locale, stored.Id, key)); err != nil {
@@ -209,12 +213,14 @@ func newPassphrase(ctx context.Context, terminal Terminal) (string, error) {
 	return first, nil
 }
 
-func createError(err error) error {
+const noLink = "No link was made"
+
+func createError(api client.API, err error) error {
 	switch {
 	case errors.Is(err, client.ErrConnectionLost):
-		return failed("%s. The secret may have been stored, but there is no link to it", err)
+		return failed("API at %s: %s. The secret may have been stored, but there is no link to it", api.Host(), err)
 	case errors.Is(err, client.ErrNotBurnlink):
-		return failed("%s. Check --server and --api-url", err)
+		return failed("API at %s: %s. Check --server and --api-url", api.Host(), err)
 	}
-	return failed("%s. No link was made", err)
+	return failed("API at %s: %s. %s", api.Host(), err, noLink)
 }

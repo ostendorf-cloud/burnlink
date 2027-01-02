@@ -74,11 +74,15 @@ func TestObserveKeepsTheMethodLabelBounded(t *testing.T) {
 	t.Parallel()
 
 	m := metrics.New()
-	m.Observe("GET", "/api/v1/config", 200, time.Millisecond)
+	for _, route := range []string{"/api/v1/config", "/v1/config"} {
+		m.Observe("GET", route, 200, time.Millisecond)
+	}
 	m.Observe("BREW", "unmatched", 404, time.Millisecond)
 	out := scrape(t, m)
-	if !strings.Contains(out, `burnlink_http_requests_total{method="GET",route="/api/v1/config",status="200"} 1`) {
-		t.Error("the request of a known method is not counted")
+	for _, route := range []string{"/api/v1/config", "/v1/config"} {
+		if !strings.Contains(out, `burnlink_http_requests_total{method="GET",route="`+route+`",status="200"} 1`) {
+			t.Errorf("the request of a known method is not counted below %s", route)
+		}
 	}
 	if !strings.Contains(out, `method="other",route="unmatched",status="404"`) || strings.Contains(out, "BREW") {
 		t.Error("an unknown method is not folded into other")

@@ -164,6 +164,37 @@ class AppProblemsTest(unittest.TestCase):
         self.assertEqual(len(image_run.app_problems(fetch)), 5)
 
 
+class SettingsProblemsTest(unittest.TestCase):
+    API = "http://localhost:8080"
+
+    def problems(self, settings: str, connect: str) -> list[str]:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            policy = f"default-src 'self'; connect-src {connect}; frame-ancestors 'none'"
+            body = settings if path == "/config.json" else ""
+            return 200, {"Content-Security-Policy": policy}, body
+
+        return image_run.settings_problems(fetch, self.API)
+
+    def test_the_api_in_the_settings_and_in_the_policy_has_no_problems(self) -> None:
+        self.assertEqual(
+            self.problems('{"api_url":"http://localhost:8080"}', f"'self' {self.API}"), []
+        )
+
+    def test_another_api_is_reported(self) -> None:
+        for settings in ('{"api_url":"http://localhost:1"}', "{}", "[]", "<html>"):
+            self.assertEqual(
+                self.problems(settings, f"'self' {self.API}"),
+                ["/config.json: api_url is not http://localhost:8080"],
+            )
+
+    def test_a_policy_without_the_api_is_reported(self) -> None:
+        for connect in ("'self'", "'self' http://localhost:80801"):
+            self.assertEqual(
+                self.problems('{"api_url":"http://localhost:8080"}', connect),
+                ["/en-US/: connect-src lacks http://localhost:8080"],
+            )
+
+
 def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:
     bodies = {
         "/healthz": '{"status":"ok"}',

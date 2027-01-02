@@ -2,11 +2,13 @@
 
 import { defineConfig, devices } from '@playwright/test'
 
-// The ports are 4173 (app) and 8787 (mock API). Set E2E_APP_PORT and E2E_API_PORT when another
-// process holds one of them.
+// The ports are 4173 (app), 4174 (app without an API address) and 8787 (mock API). Set E2E_APP_PORT,
+// E2E_SHARED_PORT and E2E_API_PORT when another process holds one of them.
 const appPort = process.env.E2E_APP_PORT ?? '4173'
+const sharedPort = process.env.E2E_SHARED_PORT ?? '4174'
 const apiPort = process.env.E2E_API_PORT ?? '8787'
 const appOrigin = `http://127.0.0.1:${appPort}`
+const sharedOrigin = `http://127.0.0.1:${sharedPort}`
 const apiOrigin = `http://127.0.0.1:${apiPort}`
 
 // A made up operator, so the legal pages show their text.
@@ -49,6 +51,12 @@ export default defineConfig({
     {
       command: `static-server serve --manifest ../../build/app/static-server.yaml --listen 127.0.0.1:${appPort} ${settings} .output/public`,
       url: `${appOrigin}/healthz`,
+      reuseExistingServer: false,
+    },
+    {
+      // The same build for an API on the host of the page: no setting names it.
+      command: `static-server serve --manifest ../../build/app/static-server.yaml --listen 127.0.0.1:${sharedPort} .output/public`,
+      url: `${sharedOrigin}/healthz`,
       reuseExistingServer: false,
     },
   ],

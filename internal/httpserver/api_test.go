@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -103,6 +104,8 @@ type env struct {
 	log     *bytes.Buffer
 	metrics *metrics.Metrics
 	vault   *store.Secrets
+	// base is what stands before every path of the API: /api/v1, or /v1 on a host of its own.
+	base string
 	// notifier is nil when both channels are off.
 	notifier *notify.Notifier
 }
@@ -111,9 +114,23 @@ type options struct {
 	burst   int
 	proxies []netip.Prefix
 	origins []string
+	// ownHost gives the API a host of its own.
+	ownHost bool
 	// notify builds the notifier over the store of the env. Nil means both channels are off.
 	notify   func(*countingStore, *metrics.Metrics, *slog.Logger) *notify.Notifier
 	logLevel slog.Level
+}
+
+// eachHost runs a test for the API on the host of the page and for one with a host of its own.
+func eachHost(t *testing.T, test func(t *testing.T, ownHost bool)) {
+	t.Helper()
+	t.Parallel()
+	for name, ownHost := range map[string]bool{"shared host": false, "own host": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test(t, ownHost)
+		})
+	}
 }
 
 func newEnv(t *testing.T, opts options) *env {
@@ -138,6 +155,7 @@ func newEnv(t *testing.T, opts options) *env {
 		LifetimeDefault: 24 * time.Hour,
 		Limiter:         ratelimit.New(opts.burst, time.Minute, 0, c.Now),
 		ClientIP:        ratelimit.NewResolver(opts.proxies),
+		OwnHost:         opts.ownHost,
 		AllowedOrigins:  opts.origins,
 		Now:             c.Now,
 		Build:           gen.Version{Version: "1.2.3", Commit: "abc", GoVersion: "go1.27.5"},
@@ -157,7 +175,11 @@ func newEnv(t *testing.T, opts options) *env {
 	if err != nil {
 		t.Fatalf("httpserver.New: %v", err)
 	}
-	return &env{handler: handler, store: cs, clock: c, log: logs, metrics: m, vault: vault, notifier: notifier}
+	base := "/api/v1"
+	if opts.ownHost {
+		base = "/v1"
+	}
+	return &env{handler: handler, store: cs, clock: c, log: logs, metrics: m, vault: vault, base: base, notifier: notifier}
 }
 
 type syncWriter struct {
@@ -205,7 +227,7 @@ func (e *env) create(t *testing.T, ciphertext string, lifetime *int64) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := e.do("POST", "/api/v1/secrets", string(body), jsonHeaders)
+	res := e.do("POST", e.base+"/secrets", string(body), jsonHeaders)
 	if res.Status != http.StatusCreated {
 		t.Fatalf("create answered %d: %s", res.Status, res.Body)
 	}
@@ -216,13 +238,14 @@ func (e *env) create(t *testing.T, ciphertext string, lifetime *int64) string {
 	return out.Id
 }
 
-func TestCreateCheckOpenAndASecondOpen(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+func TestCreateCheckOpenAndASecondOpen(t *testing.T) { eachHost(t, testCreateCheckOpenAndASecondOpen) }
+
+func testCreateCheckOpenAndASecondOpen(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 
 	lifetime := int64(3600)
 	body, _ := json.Marshal(gen.CreateSecretRequest{Ciphertext: ciphertextOf(100), LifetimeSeconds: &lifetime})
-	res := e.do("POST", "/api/v1/secrets", string(body), jsonHeaders)
+	res := e.do("POST", e.base+"/secrets", string(body), jsonHeaders)
 	if res.Status != http.StatusCreated {
 		t.Fatalf("create = %d: %s", res.Status, res.Body)
 	}
@@ -237,15 +260,15 @@ func TestCreateCheckOpenAndASecondOpen(t *testing.T) {
 		t.Errorf("expiresAt = %v, want %v", created.ExpiresAt, want)
 	}
 
-	if res := e.do("HEAD", "/api/v1/secrets/"+created.Id, "", nil); res.Status != http.StatusOK || res.Body != "" {
+	if res := e.do("HEAD", e.base+"/secrets/"+created.Id, "", nil); res.Status != http.StatusOK || res.Body != "" {
 		t.Errorf("check = %d %q, want 200 without a body", res.Status, res.Body)
 	}
 	// Asking does not consume.
-	if res := e.do("HEAD", "/api/v1/secrets/"+created.Id, "", nil); res.Status != http.StatusOK {
+	if res := e.do("HEAD", e.base+"/secrets/"+created.Id, "", nil); res.Status != http.StatusOK {
 		t.Errorf("second check = %d", res.Status)
 	}
 
-	res = e.do("POST", "/api/v1/secrets/"+created.Id+"/open", "{}", jsonHeaders)
+	res = e.do("POST", e.base+"/secrets/"+created.Id+"/open", "{}", jsonHeaders)
 	if res.Status != http.StatusOK {
 		t.Fatalf("open = %d: %s", res.Status, res.Body)
 	}
@@ -257,10 +280,10 @@ func TestCreateCheckOpenAndASecondOpen(t *testing.T) {
 		t.Error("the ciphertext came back changed")
 	}
 
-	if res := e.do("POST", "/api/v1/secrets/"+created.Id+"/open", "{}", jsonHeaders); res.Status != http.StatusNotFound {
+	if res := e.do("POST", e.base+"/secrets/"+created.Id+"/open", "{}", jsonHeaders); res.Status != http.StatusNotFound {
 		t.Errorf("second open = %d, want 404", res.Status)
 	}
-	if res := e.do("HEAD", "/api/v1/secrets/"+created.Id, "", nil); res.Status != http.StatusNotFound {
+	if res := e.do("HEAD", e.base+"/secrets/"+created.Id, "", nil); res.Status != http.StatusNotFound {
 		t.Errorf("check after open = %d, want 404", res.Status)
 	}
 }
@@ -308,11 +331,14 @@ func sortedStrings(in []string) []string {
 }
 
 func TestEveryUnavailableSecretGetsTheSameAnswer(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testEveryUnavailableSecretGetsTheSameAnswer)
+}
+
+func testEveryUnavailableSecretGetsTheSameAnswer(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 
 	opened := e.create(t, ciphertextOf(10), nil)
-	e.do("POST", "/api/v1/secrets/"+opened+"/open", "{}", jsonHeaders)
+	e.do("POST", e.base+"/secrets/"+opened+"/open", "{}", jsonHeaders)
 	lifetime := int64(60)
 	expired := e.create(t, ciphertextOf(10), &lifetime)
 	e.clock.Advance(2 * time.Minute)
@@ -321,36 +347,36 @@ func TestEveryUnavailableSecretGetsTheSameAnswer(t *testing.T) {
 		name, method, target string
 		headers              map[string]string
 	}{
-		{"unknown id, open", "POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", jsonHeaders},
-		{"unknown id, check", "HEAD", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
-		{"opened id, open", "POST", "/api/v1/secrets/" + opened + "/open", jsonHeaders},
-		{"opened id, check", "HEAD", "/api/v1/secrets/" + opened, nil},
-		{"expired id, open", "POST", "/api/v1/secrets/" + expired + "/open", jsonHeaders},
-		{"expired id, check", "HEAD", "/api/v1/secrets/" + expired, nil},
-		{"short id, open", "POST", "/api/v1/secrets/x/open", jsonHeaders},
-		{"short id, check", "HEAD", "/api/v1/secrets/x", nil},
-		{"long id, open", "POST", "/api/v1/secrets/" + strings.Repeat("A", 200) + "/open", jsonHeaders},
-		{"non canonical id, open", "POST", "/api/v1/secrets/AAAAAAAAAAAAAAAAAAAAAB/open", jsonHeaders},
-		{"padded id, check", "HEAD", "/api/v1/secrets/AAAAAAAAAAAAAAAAAAAAA=", nil},
-		{"the dummy id itself, open", "POST", "/api/v1/secrets/" + dummyID + "/open", jsonHeaders},
-		{"get of an id", "GET", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
-		{"delete of an id", "DELETE", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
-		{"get of the open path", "GET", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", nil},
-		{"unknown path below", "GET", "/api/v1/secrets/a/b/c", nil},
-		{"trailing slash", "POST", "/api/v1/secrets/", jsonHeaders},
-		{"get of the collection", "GET", "/api/v1/secrets", nil},
-		{"delete of the collection", "DELETE", "/api/v1/secrets", nil},
-		{"empty segment before the id, get", "GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
-		{"empty segment before the id, check", "HEAD", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
-		{"empty segment before open", "POST", "/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB//open", jsonHeaders},
-		{"dot segment below", "GET", "/api/v1/secrets/./x", nil},
-		{"dot as the id", "GET", "/api/v1/secrets/.", nil},
-		{"dot segments out of the secrets", "GET", "/api/v1/secrets/../config", nil},
-		{"dot segments into the secrets", "GET", "/api/v1/config/../secrets/x", nil},
-		{"double slash in front", "GET", "//api/v1/secrets/x", nil},
-		{"double slash before the version", "POST", "/api//v1/secrets", jsonHeaders},
-		{"encoded letter and empty segment", "GET", "/api/v1/%73ecrets//x", nil},
-		{"encoded dot segment", "GET", "/api/v1/secrets/%2e%2e/config", nil},
+		{"unknown id, open", "POST", e.base + "/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", jsonHeaders},
+		{"unknown id, check", "HEAD", e.base + "/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"opened id, open", "POST", e.base + "/secrets/" + opened + "/open", jsonHeaders},
+		{"opened id, check", "HEAD", e.base + "/secrets/" + opened, nil},
+		{"expired id, open", "POST", e.base + "/secrets/" + expired + "/open", jsonHeaders},
+		{"expired id, check", "HEAD", e.base + "/secrets/" + expired, nil},
+		{"short id, open", "POST", e.base + "/secrets/x/open", jsonHeaders},
+		{"short id, check", "HEAD", e.base + "/secrets/x", nil},
+		{"long id, open", "POST", e.base + "/secrets/" + strings.Repeat("A", 200) + "/open", jsonHeaders},
+		{"non canonical id, open", "POST", e.base + "/secrets/AAAAAAAAAAAAAAAAAAAAAB/open", jsonHeaders},
+		{"padded id, check", "HEAD", e.base + "/secrets/AAAAAAAAAAAAAAAAAAAAA=", nil},
+		{"the dummy id itself, open", "POST", e.base + "/secrets/" + dummyID + "/open", jsonHeaders},
+		{"get of an id", "GET", e.base + "/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"delete of an id", "DELETE", e.base + "/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"get of the open path", "GET", e.base + "/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", nil},
+		{"unknown path below", "GET", e.base + "/secrets/a/b/c", nil},
+		{"trailing slash", "POST", e.base + "/secrets/", jsonHeaders},
+		{"get of the collection", "GET", e.base + "/secrets", nil},
+		{"delete of the collection", "DELETE", e.base + "/secrets", nil},
+		{"empty segment before the id, get", "GET", e.base + "/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"empty segment before the id, check", "HEAD", e.base + "/secrets//BBBBBBBBBBBBBBBBBBBBBB", nil},
+		{"empty segment before open", "POST", e.base + "/secrets/BBBBBBBBBBBBBBBBBBBBBB//open", jsonHeaders},
+		{"dot segment below", "GET", e.base + "/secrets/./x", nil},
+		{"dot as the id", "GET", e.base + "/secrets/.", nil},
+		{"dot segments out of the secrets", "GET", e.base + "/secrets/../config", nil},
+		{"dot segments into the secrets", "GET", e.base + "/config/../secrets/x", nil},
+		{"double slash in front", "GET", "/" + e.base + "/secrets/x", nil},
+		{"double slash before the version", "POST", strings.Replace(e.base, "/v1", "//v1/secrets", 1), jsonHeaders},
+		{"encoded letter and empty segment", "GET", e.base + "/%73ecrets//x", nil},
+		{"encoded dot segment", "GET", e.base + "/secrets/%2e%2e/config", nil},
 	}
 	var want string
 	for i, tc := range cases {
@@ -388,6 +414,10 @@ func TestEveryUnavailableSecretGetsTheSameAnswer(t *testing.T) {
 		if got != first {
 			t.Errorf("%s: the HEAD answer differs:\n%s\n---\n%s", tc.name, got, first)
 		}
+	}
+	const body = `{"type":"about:blank","title":"The secret is not available","status":404,"code":"not_found"}` + "\n"
+	if !strings.HasSuffix(want, "\n"+body) {
+		t.Errorf("the body of the refusal changed:\n%s", want)
 	}
 	if !strings.Contains(want, "Cache-Control: no-store") {
 		t.Errorf("the refusal lacks no-store:\n%s", want)
@@ -595,9 +625,10 @@ func TestPostNeedsJSON(t *testing.T) {
 	}
 }
 
-func TestACrossSiteRequestGets403(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{origins: []string{"http://localhost:3000"}})
+func TestACrossSiteRequestGets403(t *testing.T) { eachHost(t, testACrossSiteRequestGets403) }
+
+func testACrossSiteRequestGets403(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost, origins: []string{"http://localhost:3000"}})
 
 	tests := []struct {
 		name    string
@@ -622,7 +653,7 @@ func TestACrossSiteRequestGets403(t *testing.T) {
 			for k, v := range tt.headers {
 				headers[k] = v
 			}
-			req := httptest.NewRequestWithContext(context.Background(), "POST", "http://example.com/api/v1/secrets", strings.NewReader(`{"ciphertext":"AAAA"}`))
+			req := httptest.NewRequestWithContext(context.Background(), "POST", "http://example.com"+e.base+"/secrets", strings.NewReader(`{"ciphertext":"AAAA"}`))
 			for k, v := range headers {
 				req.Header.Set(k, v)
 			}
@@ -634,7 +665,7 @@ func TestACrossSiteRequestGets403(t *testing.T) {
 		})
 	}
 	// The open endpoint is guarded the same way.
-	req := httptest.NewRequestWithContext(context.Background(), "POST", "http://example.com/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", strings.NewReader("{}"))
+	req := httptest.NewRequestWithContext(context.Background(), "POST", "http://example.com"+e.base+"/secrets/BBBBBBBBBBBBBBBBBBBBBB/open", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	rec := httptest.NewRecorder()
@@ -645,20 +676,23 @@ func TestACrossSiteRequestGets403(t *testing.T) {
 }
 
 func TestTheRateLimitCountsAcrossTheThreeEndpoints(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{burst: 3})
+	eachHost(t, testTheRateLimitCountsAcrossTheThreeEndpoints)
+}
+
+func testTheRateLimitCountsAcrossTheThreeEndpoints(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost, burst: 3})
 
 	id := e.create(t, ciphertextOf(10), nil)                                              // 1
-	if res := e.do("HEAD", "/api/v1/secrets/"+id, "", nil); res.Status != http.StatusOK { // 2
+	if res := e.do("HEAD", e.base+"/secrets/"+id, "", nil); res.Status != http.StatusOK { // 2
 		t.Fatalf("check = %d", res.Status)
 	}
-	if res := e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders); res.Status != http.StatusOK { // 3
+	if res := e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders); res.Status != http.StatusOK { // 3
 		t.Fatalf("open = %d", res.Status)
 	}
 	for _, tc := range []struct{ method, target, body string }{
-		{"POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`},
-		{"HEAD", "/api/v1/secrets/" + id, ""},
-		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
+		{"POST", e.base + "/secrets", `{"ciphertext":"AAAA"}`},
+		{"HEAD", e.base + "/secrets/" + id, ""},
+		{"POST", e.base + "/secrets/" + id + "/open", "{}"},
 	} {
 		res := e.do(tc.method, tc.target, tc.body, jsonHeaders)
 		if res.Status != http.StatusTooManyRequests {
@@ -669,12 +703,12 @@ func TestTheRateLimitCountsAcrossTheThreeEndpoints(t *testing.T) {
 		}
 	}
 	// The config does not count.
-	if res := e.do("GET", "/api/v1/config", "", nil); res.Status != http.StatusOK {
+	if res := e.do("GET", e.base+"/config", "", nil); res.Status != http.StatusOK {
 		t.Errorf("config = %d", res.Status)
 	}
 	// The budget comes back with time.
 	e.clock.Advance(time.Minute)
-	if res := e.do("HEAD", "/api/v1/secrets/"+id, "", nil); res.Status == http.StatusTooManyRequests {
+	if res := e.do("HEAD", e.base+"/secrets/"+id, "", nil); res.Status == http.StatusTooManyRequests {
 		t.Error("the budget did not refill")
 	}
 }
@@ -746,31 +780,33 @@ func TestTheForwardedAddressCountsOnlyBehindATrustedProxy(t *testing.T) {
 	}
 }
 
-func TestEveryAnswerHasTheHeaders(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+func TestEveryAnswerHasTheHeaders(t *testing.T) { eachHost(t, testEveryAnswerHasTheHeaders) }
+
+func testEveryAnswerHasTheHeaders(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	id := e.create(t, ciphertextOf(10), nil)
 
+	unclean := strings.Replace(e.base, "/v1", "//v1/config", 1)
 	requests := []struct{ method, target, body string }{
-		{"POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`},
-		{"POST", "/api/v1/secrets", `{`},
-		{"HEAD", "/api/v1/secrets/" + id, ""},
-		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
-		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
-		{"GET", "/api/v1/config", ""},
-		{"GET", "/api/v1/version", ""},
-		{"POST", "/api/v1/config", "{}"},
-		{"GET", "/api/v1/nothing", ""},
+		{"POST", e.base + "/secrets", `{"ciphertext":"AAAA"}`},
+		{"POST", e.base + "/secrets", `{`},
+		{"HEAD", e.base + "/secrets/" + id, ""},
+		{"POST", e.base + "/secrets/" + id + "/open", "{}"},
+		{"POST", e.base + "/secrets/" + id + "/open", "{}"},
+		{"GET", e.base + "/config", ""},
+		{"GET", e.base + "/version", ""},
+		{"POST", e.base + "/config", "{}"},
+		{"GET", e.base + "/nothing", ""},
 		{"GET", "/api/", ""},
-		{"GET", "/api/v1/secrets/x", ""},
+		{"GET", e.base + "/secrets/x", ""},
 		{"GET", "/", ""},
 		{"GET", "/anything", ""},
 		// Unclean paths: the mux redirects the two outside the secrets, the two below them get the
 		// refusal.
-		{"GET", "/api//v1/config", ""},
-		{"GET", "/api/v1/../v1/config", ""},
-		{"GET", "/api/v1/secrets//BBBBBBBBBBBBBBBBBBBBBB", ""},
-		{"POST", "/api/v1/secrets/./x", "{}"},
+		{"GET", unclean, ""},
+		{"GET", e.base + "/../v1/config", ""},
+		{"GET", e.base + "/secrets//BBBBBBBBBBBBBBBBBBBBBB", ""},
+		{"POST", e.base + "/secrets/./x", "{}"},
 	}
 	for _, rq := range requests {
 		res := e.do(rq.method, rq.target, rq.body, jsonHeaders)
@@ -788,7 +824,7 @@ func TestEveryAnswerHasTheHeaders(t *testing.T) {
 		}
 	}
 	// The redirect is among them.
-	if res := e.do("GET", "/api//v1/config", "", nil); res.Status < 300 || res.Status > 399 {
+	if res := e.do("GET", unclean, "", nil); res.Status < 300 || res.Status > 399 {
 		t.Errorf("the unclean path answered %d, the test no longer covers the redirect", res.Status)
 	}
 }
@@ -805,8 +841,11 @@ func TestEveryRequestGetsItsOwnRequestID(t *testing.T) {
 }
 
 func TestOpenInParallelServesExactlyOne(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testOpenInParallelServesExactlyOne)
+}
+
+func testOpenInParallelServesExactlyOne(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	id := e.create(t, ciphertextOf(10), nil)
 
 	const readers = 50
@@ -816,7 +855,7 @@ func TestOpenInParallelServesExactlyOne(t *testing.T) {
 	for range readers {
 		wg.Go(func() {
 			<-start
-			switch e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders).Status {
+			switch e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders).Status {
 			case http.StatusOK:
 				served.Add(1)
 			case http.StatusNotFound:
@@ -831,23 +870,29 @@ func TestOpenInParallelServesExactlyOne(t *testing.T) {
 	}
 }
 
-func TestTheAccessLogHoldsNoID(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+func TestTheAccessLogHoldsNoID(t *testing.T) { eachHost(t, testTheAccessLogHoldsNoID) }
+
+func testTheAccessLogHoldsNoID(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	id := e.create(t, ciphertextOf(10), nil)
-	e.do("HEAD", "/api/v1/secrets/"+id, "", nil)
-	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
-	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
-	e.do("GET", "/api/v1/secrets/"+id+"/extra/path?token=hunter2", "", nil)
+	e.do("HEAD", e.base+"/secrets/"+id, "", nil)
+	e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("GET", e.base+"/secrets/"+id+"/extra/path?token=hunter2", "", nil)
 	e.do("GET", "/some/other/path/secret-looking-thing", "", nil)
 
+	// A host of its own belongs to the API as a whole, so its last route takes every path.
+	unmatched := `"route":"unmatched"`
+	if ownHost {
+		unmatched = `"route":"/"`
+	}
 	out := e.log.String()
 	for _, forbidden := range []string{id, "hunter2", "secret-looking-thing", "192.0.2.10", ciphertextOf(10), "/extra/"} {
 		if strings.Contains(out, forbidden) {
 			t.Errorf("the log holds %q:\n%s", forbidden, out)
 		}
 	}
-	for _, want := range []string{`"route":"/api/v1/secrets/{id}"`, `"route":"/api/v1/secrets/{id}/open"`, `"route":"/api/v1/secrets"`, `"route":"unmatched"`, `"method":"HEAD"`} {
+	for _, want := range []string{`"route":"` + e.base + `/secrets/{id}"`, `"route":"` + e.base + `/secrets/{id}/open"`, `"route":"` + e.base + `/secrets"`, unmatched, `"method":"HEAD"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the log lacks %s:\n%s", want, out)
 		}
@@ -855,27 +900,33 @@ func TestTheAccessLogHoldsNoID(t *testing.T) {
 }
 
 func TestAnUncleanPathOfTheSecretsCountsAndHasTheRouteOfTheRefusal(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{burst: 1})
+	eachHost(t, testAnUncleanPathOfTheSecretsCountsAndHasTheRouteOfTheRefusal)
+}
+
+func testAnUncleanPathOfTheSecretsCountsAndHasTheRouteOfTheRefusal(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost, burst: 1})
 
 	for _, want := range []int{http.StatusNotFound, http.StatusTooManyRequests} {
-		if res := e.do("GET", "/api/v1/secrets//x", "", nil); res.Status != want {
+		if res := e.do("GET", e.base+"/secrets//x", "", nil); res.Status != want {
 			t.Errorf("status = %d, want %d", res.Status, want)
 		}
 	}
 	out := e.log.String()
-	if got := strings.Count(out, `"route":"/api/v1/secrets/"`); got != 2 {
+	if got := strings.Count(out, `"route":"`+e.base+`/secrets/"`); got != 2 {
 		t.Errorf("%d log lines have the route of the refusal, want 2:\n%s", got, out)
 	}
 }
 
 func TestMetricsCountByRoutePatternAndResult(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testMetricsCountByRoutePatternAndResult)
+}
+
+func testMetricsCountByRoutePatternAndResult(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	id := e.create(t, ciphertextOf(10), nil)
-	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
-	e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
-	e.do("POST", "/api/v1/secrets/x/open", "{}", jsonHeaders)
+	e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders)
+	e.do("POST", e.base+"/secrets/x/open", "{}", jsonHeaders)
 
 	rec := httptest.NewRecorder()
 	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/metrics", nil))
@@ -884,8 +935,8 @@ func TestMetricsCountByRoutePatternAndResult(t *testing.T) {
 		"burnlink_secrets_created_total 1",
 		`burnlink_secrets_opened_total{result="served"} 1`,
 		`burnlink_secrets_opened_total{result="unavailable"} 2`,
-		`burnlink_http_requests_total{method="POST",route="/api/v1/secrets/{id}/open",status="200"} 1`,
-		`burnlink_http_requests_total{method="POST",route="/api/v1/secrets/{id}/open",status="404"} 2`,
+		`burnlink_http_requests_total{method="POST",route="` + e.base + `/secrets/{id}/open",status="200"} 1`,
+		`burnlink_http_requests_total{method="POST",route="` + e.base + `/secrets/{id}/open",status="404"} 2`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the metrics lack %q", want)
@@ -897,15 +948,18 @@ func TestMetricsCountByRoutePatternAndResult(t *testing.T) {
 }
 
 func TestAStoreFailureIs500WithoutDetails(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testAStoreFailureIs500WithoutDetails)
+}
+
+func testAStoreFailureIs500WithoutDetails(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	id := e.create(t, ciphertextOf(10), nil)
 	e.store.failing.Store(true)
 
 	for _, rq := range []struct{ method, target, body string }{
-		{"POST", "/api/v1/secrets", `{"ciphertext":"AAAA"}`},
-		{"HEAD", "/api/v1/secrets/" + id, ""},
-		{"POST", "/api/v1/secrets/" + id + "/open", "{}"},
+		{"POST", e.base + "/secrets", `{"ciphertext":"AAAA"}`},
+		{"HEAD", e.base + "/secrets/" + id, ""},
+		{"POST", e.base + "/secrets/" + id + "/open", "{}"},
 	} {
 		res := e.do(rq.method, rq.target, rq.body, jsonHeaders)
 		if res.Status != http.StatusInternalServerError {
@@ -929,11 +983,12 @@ func TestAStoreFailureIs500WithoutDetails(t *testing.T) {
 	}
 }
 
-func TestConfigAndVersion(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+func TestConfigAndVersion(t *testing.T) { eachHost(t, testConfigAndVersion) }
 
-	res := e.do("GET", "/api/v1/config", "", nil)
+func testConfigAndVersion(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
+
+	res := e.do("GET", e.base+"/config", "", nil)
 	var cfg gen.Config
 	if err := json.Unmarshal([]byte(res.Body), &cfg); err != nil || res.Status != 200 {
 		t.Fatalf("config = %d %s %v", res.Status, res.Body, err)
@@ -947,18 +1002,19 @@ func TestConfigAndVersion(t *testing.T) {
 	if cfg != want {
 		t.Errorf("config mismatch:\n%s", res.Body)
 	}
-	res = e.do("GET", "/api/v1/version", "", nil)
+	res = e.do("GET", e.base+"/version", "", nil)
 	var v gen.Version
 	if err := json.Unmarshal([]byte(res.Body), &v); err != nil || v.Version != "1.2.3" || v.Commit != "abc" || v.GoVersion != "go1.27.5" {
 		t.Errorf("version = %s %v", res.Body, err)
 	}
 }
 
-func TestCORSOnlyForAllowedOrigins(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{origins: []string{"http://localhost:3000"}})
+func TestCORSOnlyForAllowedOrigins(t *testing.T) { eachHost(t, testCORSOnlyForAllowedOrigins) }
 
-	res := e.do("OPTIONS", "/api/v1/secrets", "", map[string]string{
+func testCORSOnlyForAllowedOrigins(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost, origins: []string{"http://localhost:3000"}})
+
+	res := e.do("OPTIONS", e.base+"/secrets", "", map[string]string{
 		"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type",
 	})
 	if res.Status != http.StatusNoContent || res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:3000" {
@@ -969,7 +1025,7 @@ func TestCORSOnlyForAllowedOrigins(t *testing.T) {
 	}
 	for _, family := range []string{"secrets", "requests"} {
 		t.Run(family, func(t *testing.T) {
-			res := e.do("OPTIONS", "/api/v1/"+family+"/unknown/path", "", map[string]string{
+			res := e.do("OPTIONS", e.base+"/"+family+"/unknown/path", "", map[string]string{
 				"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST",
 			})
 			if res.Status != http.StatusNoContent {
@@ -977,17 +1033,128 @@ func TestCORSOnlyForAllowedOrigins(t *testing.T) {
 			}
 		})
 	}
-	res = e.do("GET", "/api/v1/config", "", map[string]string{"Origin": "http://localhost:3000"})
+	res = e.do("GET", e.base+"/config", "", map[string]string{"Origin": "http://localhost:3000"})
 	if res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:3000" || !strings.Contains(res.Header.Get("Vary"), "Origin") {
 		t.Errorf("simple request headers = %v", res.Header)
 	}
-	res = e.do("GET", "/api/v1/config", "", map[string]string{"Origin": "https://evil.example"})
+	res = e.do("GET", e.base+"/config", "", map[string]string{"Origin": "https://evil.example"})
 	if res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Error("another origin is allowed")
 	}
-	res = e.do("OPTIONS", "/api/v1/secrets", "", map[string]string{"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+	res = e.do("OPTIONS", e.base+"/secrets", "", map[string]string{"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 	if res.Status == http.StatusNoContent || res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Errorf("preflight of another origin = %d %v", res.Status, res.Header)
+	}
+}
+
+// The page and the API on two hosts of one site, as the chart sets them up with api.host.
+func TestThePageOnAnotherHostOfTheSite(t *testing.T) {
+	t.Parallel()
+	const page = "https://example.com"
+	e := newEnv(t, options{ownHost: true, origins: []string{page}})
+	call := func(method, path, body string, headers map[string]string) response {
+		all := map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "same-site", "Origin": page}
+		for k, v := range headers {
+			all[k] = v
+		}
+		return e.do(method, "https://api.example.com"+path, body, all)
+	}
+	readable := func(name string, res response) {
+		t.Helper()
+		h := res.Header
+		if h.Get("Access-Control-Allow-Origin") != page || !slices.Contains(h.Values("Vary"), "Origin") || h.Get("Access-Control-Allow-Credentials") != "" {
+			t.Errorf("%s: headers = %v, want the exact origin, Vary and no credentials", name, h)
+		}
+	}
+
+	for _, path := range []string{"/v1/secrets", "/v1/requests", "/v1/secrets/" + otherID + "/open", "/api/v1/secrets"} {
+		res := call("OPTIONS", path, "", map[string]string{"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+		readable("preflight of "+path, res)
+		if res.Status != http.StatusNoContent || res.Header.Get("Access-Control-Allow-Headers") != "Content-Type" {
+			t.Errorf("preflight of %s = %d %v", path, res.Status, res.Header)
+		}
+	}
+	for _, path := range []string{"/v1/config", "/v1/version"} {
+		res := call("GET", path, "", nil)
+		readable(path, res)
+		if res.Status != http.StatusOK {
+			t.Errorf("%s = %d", path, res.Status)
+		}
+	}
+	for name, headers := range map[string]map[string]string{
+		"another site":               {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+		"another host of the site":   {"Origin": "https://other.example.com"},
+		"the page from a cross site": {"Sec-Fetch-Site": "cross-site"},
+	} {
+		res := call("POST", "/v1/secrets", `{"ciphertext":"AAAA"}`, headers)
+		if res.Status != http.StatusForbidden {
+			t.Errorf("%s: a write = %d, want 403", name, res.Status)
+		}
+		if origin := headers["Origin"]; origin != "" {
+			preflight := call("OPTIONS", "/v1/secrets", "", map[string]string{"Origin": origin, "Access-Control-Request-Method": "POST"})
+			for _, res := range []response{res, preflight, call("GET", "/v1/config", "", headers)} {
+				if res.Header.Get("Access-Control-Allow-Origin") != "" {
+					t.Errorf("%s may read an answer: %v", name, res.Header)
+				}
+			}
+		}
+	}
+
+	created := call("POST", "/v1/secrets", `{"ciphertext":"AAAA"}`, nil)
+	readable("create", created)
+	var secret gen.CreateSecretResponse
+	if err := json.Unmarshal([]byte(created.Body), &secret); err != nil || created.Status != http.StatusCreated {
+		t.Fatalf("create = %d %s", created.Status, created.Body)
+	}
+	for _, want := range []int{http.StatusOK, http.StatusNotFound} {
+		res := call("POST", "/v1/secrets/"+secret.Id+"/open", "{}", nil)
+		readable("open", res)
+		if res.Status != want {
+			t.Errorf("open = %d, want %d", res.Status, want)
+		}
+	}
+}
+
+// A server answers below one base. A call to the other one finds nothing and takes nothing.
+func TestTheOtherBaseServesNothing(t *testing.T) { eachHost(t, testTheOtherBaseServesNothing) }
+
+func testTheOtherBaseServesNothing(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
+	other := "/v1"
+	if ownHost {
+		other = "/api/v1"
+	}
+	id := e.create(t, ciphertextOf(10), nil)
+	req := e.openRequest(t, `{}`)
+	calls := e.store.calls.Load()
+	for _, tc := range []struct{ method, path, body string }{
+		{"GET", "/config", ""},
+		{"GET", "/version", ""},
+		{"POST", "/secrets", `{"ciphertext":"AAAA"}`},
+		{"HEAD", "/secrets/" + id, ""},
+		{"POST", "/secrets/" + id + "/open", "{}"},
+		{"POST", "/requests", "{}"},
+		{"HEAD", "/requests/" + req.Id, ""},
+		{"POST", "/requests/" + req.Id + "/reply", `{"ciphertext":"AAAA"}`},
+		{"POST", "/requests/" + req.Id + "/reply/check", `{"token":"` + req.Token + `"}`},
+		{"POST", "/requests/" + req.Id + "/reply/open", `{"token":"` + req.Token + `"}`},
+	} {
+		if res := e.do(tc.method, other+tc.path, tc.body, jsonHeaders); res.Status != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", tc.method, other+tc.path, res.Status)
+		}
+	}
+	if got := e.store.calls.Load(); got != calls {
+		t.Errorf("%d calls of the store, want none", got-calls)
+	}
+	if res := e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders); res.Status != http.StatusOK {
+		t.Errorf("open afterwards = %d", res.Status)
+	}
+	rec := httptest.NewRecorder()
+	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/metrics", nil))
+	for _, secret := range []string{id, req.Id, req.Token} {
+		if strings.Contains(e.log.String(), secret) || strings.Contains(rec.Body.String(), secret) {
+			t.Errorf("the log or the metrics hold %q", secret)
+		}
 	}
 }
 
@@ -1035,26 +1202,30 @@ func (panicVault) Take(context.Context, string) ([]byte, error)             { pa
 func (panicVault) Exists(context.Context, string) (bool, error)             { panic("boom") }
 
 func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testTheRoutesOfTheContractAreTheRoutesOfTheRouter)
+}
 
+func testTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
+
+	prefix := strings.TrimSuffix(e.base, "/v1")
 	// What only the handler of the operation answers.
 	want := map[string]struct {
 		status int
 		body   string
 	}{
-		"POST /api/v1/secrets":           {http.StatusCreated, `"expiresAt"`},
-		"HEAD /api/v1/secrets/{id}":      {http.StatusOK, ""},
-		"POST /api/v1/secrets/{id}/open": {http.StatusOK, `"ciphertext"`},
-		"GET /api/v1/config":             {http.StatusOK, `"maxCiphertextBytes"`},
-		"GET /api/v1/version":            {http.StatusOK, `"goVersion"`},
-		"POST /api/v1/requests":          {http.StatusCreated, `"token"`},
+		"POST /v1/secrets":           {http.StatusCreated, `"expiresAt"`},
+		"HEAD /v1/secrets/{id}":      {http.StatusOK, ""},
+		"POST /v1/secrets/{id}/open": {http.StatusOK, `"ciphertext"`},
+		"GET /v1/config":             {http.StatusOK, `"maxCiphertextBytes"`},
+		"GET /v1/version":            {http.StatusOK, `"goVersion"`},
+		"POST /v1/requests":          {http.StatusCreated, `"token"`},
 		// The id of this test names a secret and no request, so the handlers of a request answer
 		// with the refusal. The log of the call names the route.
-		"HEAD /api/v1/requests/{id}":             {http.StatusNotFound, ""},
-		"POST /api/v1/requests/{id}/reply":       {http.StatusNotFound, `"not_found"`},
-		"POST /api/v1/requests/{id}/reply/check": {http.StatusNotFound, `"not_found"`},
-		"POST /api/v1/requests/{id}/reply/open":  {http.StatusNotFound, `"not_found"`},
+		"HEAD /v1/requests/{id}":             {http.StatusNotFound, ""},
+		"POST /v1/requests/{id}/reply":       {http.StatusNotFound, `"not_found"`},
+		"POST /v1/requests/{id}/reply/check": {http.StatusNotFound, `"not_found"`},
+		"POST /v1/requests/{id}/reply/open":  {http.StatusNotFound, `"not_found"`},
 	}
 	spec, err := gen.GetSpec()
 	if err != nil {
@@ -1075,18 +1246,18 @@ func TestTheRoutesOfTheContractAreTheRoutesOfTheRouter(t *testing.T) {
 			}
 			body := ""
 			switch {
-			case path == "/api/v1/requests":
+			case path == "/v1/requests":
 				body = `{}`
 			case strings.HasSuffix(path, "/reply/check"), strings.HasSuffix(path, "/reply/open"):
 				body = `{"token":"BBBBBBBBBBBBBBBBBBBBBB"}`
 			case method == http.MethodPost:
 				body = `{"ciphertext":"AAAA"}`
 			}
-			res := e.do(method, strings.ReplaceAll(path, "{id}", id), body, jsonHeaders)
+			res := e.do(method, prefix+strings.ReplaceAll(path, "{id}", id), body, jsonHeaders)
 			if res.Status != w.status || !strings.Contains(res.Body, w.body) {
 				t.Errorf("%s = %d %q, want %d with %s", operation, res.Status, res.Body, w.status, w.body)
 			}
-			if logged := `"route":"` + path + `"`; !strings.Contains(e.log.String(), logged) {
+			if logged := `"route":"` + prefix + path + `"`; !strings.Contains(e.log.String(), logged) {
 				t.Errorf("%s: the log lacks %s", operation, logged)
 			}
 		}
@@ -1209,7 +1380,7 @@ func TestAHeadAnswerOfARealServerHasNoBody(t *testing.T) {
 	srv := httptest.NewServer(e.handler)
 	t.Cleanup(srv.Close)
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, srv.URL+"/api/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, srv.URL+"/v1/secrets/BBBBBBBBBBBBBBBBBBBBBB", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

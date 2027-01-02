@@ -31,8 +31,6 @@ const (
 
 	// maxAnswer caps every answer that is read: the largest ciphertext as base64 and its JSON.
 	maxAnswer = (MaxCiphertextBytes+2)/3*4 + 4096
-
-	apiPath = "/api/v1"
 )
 
 // What can go wrong with a call. Callers compare with errors.Is.
@@ -51,23 +49,13 @@ var (
 	ErrRejected = errors.New("the server refused the request")
 )
 
-// Client calls the API of one server. It does not use http.Client, for two reasons: no redirect
-// is followed, and no error of it names the address of a request, which can hold an id.
-//
-// No call is repeated by itself. A repeated open cannot tell a lost reply from a spent link, and
-// a repeated create can leave a second secret.
+// Client calls the API of one server.
 type Client struct {
-	base      string
-	transport http.RoundTripper
+	api API
 }
 
-// New returns a client for the API at the root of origin.
-func New(origin *url.URL) *Client {
-	return &Client{
-		base:      (&url.URL{Scheme: origin.Scheme, Host: origin.Host}).String() + apiPath,
-		transport: http.DefaultTransport,
-	}
-}
+// New returns a client for the API at api.
+func New(api API) *Client { return &Client{api: api} }
 
 // Config returns the limits of the server.
 func (c *Client) Config(ctx context.Context) (gen.Config, error) {
@@ -113,6 +101,53 @@ func (c *Client) Open(ctx context.Context, id string) ([]byte, error) {
 }
 
 func (c *Client) call(ctx context.Context, method, path string, in any, want int, out any) error {
+	r := request{method: method, address: c.api.base + path, limit: maxAnswer}
+	if in != nil {
+		encoded, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("encode the request: %w", err)
+		}
+		r.body = encoded
+	}
+	status, answer, err := send(ctx, r)
+	switch {
+	case status == http.StatusTooManyRequests:
+		return ErrRateLimited
+	case isRedirect(status):
+		// The target is not printed: it can hold the id.
+		return fmt.Errorf("%w: it is a redirect, which is not followed", ErrNotBurnlink)
+	case err != nil:
+		return err
+	case len(answer) > maxAnswer:
+		return fmt.Errorf("%w: it is too large", ErrNotBurnlink)
+	case status != want:
+		return refusal(status, answer)
+	}
+	if err := json.Unmarshal(answer, out); err != nil {
+		return fmt.Errorf("%w: it is not the expected JSON", ErrNotBurnlink)
+	}
+	return nil
+}
+
+func isRedirect(status int) bool { return status >= 300 && status < 400 }
+
+type request struct {
+	method, address string
+	// body is JSON, or nil for none.
+	body []byte
+	// limit is the largest answer in bytes. One byte more is read, so the caller sees a larger one.
+	limit int
+	// closes ends the connection after the answer.
+	closes bool
+}
+
+// send makes one request. The status is 0 when no answer came, and set when only the body of the
+// answer was cut off. It does not use http.Client, for two reasons: no redirect is followed, and
+// no error of it names the address of a request, which can hold an id.
+//
+// No request is repeated by itself. A repeated open cannot tell a lost reply from a spent link, and
+// a repeated create can leave a second secret.
+func send(ctx context.Context, r request) (status int, answer []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -122,53 +157,37 @@ func (c *Client) call(ctx context.Context, method, path string, in any, want int
 	})
 
 	var body io.Reader
-	if in != nil {
-		encoded, err := json.Marshal(in)
-		if err != nil {
-			return fmt.Errorf("encode the request: %w", err)
-		}
-		body = bytes.NewReader(encoded)
+	if r.body != nil {
+		body = bytes.NewReader(r.body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	req, err := http.NewRequestWithContext(ctx, r.method, r.address, body)
 	if err != nil {
 		// The error repeats the address.
-		return ErrAddress
+		return 0, nil, ErrAddress
 	}
 	// Without GetBody the transport cannot send a body a second time.
 	req.GetBody = nil
-	if in != nil {
+	req.Close = r.closes
+	if r.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("User-Agent", "burnlink-cli")
 
-	res, err := c.transport.RoundTrip(req)
+	res, err := http.DefaultTransport.RoundTrip(req)
 	if err != nil {
 		kind := ErrNoConnection
 		if sent.Load() {
 			kind = ErrConnectionLost
 		}
-		return withCause(kind, err)
+		return 0, nil, withCause(kind, err)
 	}
 	defer func() { _ = res.Body.Close() }()
 
-	answer, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
-	switch {
-	case res.StatusCode == http.StatusTooManyRequests:
-		return ErrRateLimited
-	case res.StatusCode >= 300 && res.StatusCode < 400:
-		// The target is not printed: it can hold the id.
-		return fmt.Errorf("%w: it is a redirect, which is not followed", ErrNotBurnlink)
-	case err != nil:
-		return withCause(ErrConnectionLost, err)
-	case len(answer) > maxAnswer:
-		return fmt.Errorf("%w: it is too large", ErrNotBurnlink)
-	case res.StatusCode != want:
-		return refusal(res.StatusCode, answer)
+	answer, err = io.ReadAll(io.LimitReader(res.Body, int64(r.limit)+1))
+	if err != nil {
+		return res.StatusCode, nil, withCause(ErrConnectionLost, err)
 	}
-	if err := json.Unmarshal(answer, out); err != nil {
-		return fmt.Errorf("%w: it is not the expected JSON", ErrNotBurnlink)
-	}
-	return nil
+	return res.StatusCode, answer, nil
 }
 
 // refusal reads an error answer. Only the code is used, and only a code of the contract: every

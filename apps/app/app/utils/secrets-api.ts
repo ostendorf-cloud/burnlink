@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The calls of the page against /api/v1. Only ciphertext goes out and comes back: the link key
+// The calls of the page against the API. Only ciphertext goes out and comes back: the link key
 // never reaches this file.
 import { ApiError, createApiClient, type ApiClient, type Schemas } from '@burnlink/api-client'
 
@@ -16,7 +16,7 @@ export interface StoredSecret {
 }
 
 export interface RuntimeSettings {
-  /** The origin of the API, or an empty string for the origin of the page. */
+  /** The origin of the API, or an empty string for the API on the host of the page. */
   apiUrl: string
   /** The address of the imprint, or an empty string for no link. */
   imprintUrl: string
@@ -113,7 +113,7 @@ export function apiClient(): Promise<ApiClient> {
 
 /** getConfig reads the limits the page enforces before it sends anything. */
 export async function getConfig(client: ApiClient): Promise<SecretConfig> {
-  const { data } = await client.GET('/api/v1/config')
+  const { data } = await client.GET('/v1/config')
   if (!data) throw new ApiError('internal', 500, 'No config')
   return data
 }
@@ -131,7 +131,7 @@ export async function storeSecret(
   const body: Schemas['CreateSecretRequest'] = { ciphertext: encodeBase64(payload) }
   if (lifetimeSeconds !== undefined) body.lifetimeSeconds = lifetimeSeconds
   if (notify !== undefined) body.notify = notify
-  const { data } = await client.POST('/api/v1/secrets', { body })
+  const { data } = await client.POST('/v1/secrets', { body })
   if (!data) throw new ApiError('internal', 500, 'No answer')
   return { id: data.id, expiresAt: new Date(data.expiresAt) }
 }
@@ -142,7 +142,7 @@ export async function storeSecret(
  * alike.
  */
 export async function checkSecret(client: ApiClient, id: string): Promise<void> {
-  await client.HEAD('/api/v1/secrets/{id}', { params: { path: { id } } })
+  await client.HEAD('/v1/secrets/{id}', { params: { path: { id } } })
 }
 
 /**
@@ -150,7 +150,7 @@ export async function checkSecret(client: ApiClient, id: string): Promise<void> 
  * caller that loses the answer cannot ask again.
  */
 export async function openSecret(client: ApiClient, id: string): Promise<Bytes> {
-  const { data } = await client.POST('/api/v1/secrets/{id}/open', {
+  const { data } = await client.POST('/v1/secrets/{id}/open', {
     params: { path: { id } },
     body: {},
   })

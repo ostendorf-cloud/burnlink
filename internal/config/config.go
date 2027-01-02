@@ -81,6 +81,9 @@ type Config struct {
 	// TrustedProxies are the peers whose X-Forwarded-For entry names the client address. Empty
 	// means every request counts as coming from its TCP peer.
 	TrustedProxies []netip.Prefix
+	// APIURL is the public origin of the API when it has a host of its own, from API_URL. The API
+	// then answers below /v1. Empty means the API shares the host of the page, below /api/v1.
+	APIURL string
 	// AllowedOrigins are the origins of a web app on another host. Empty means no CORS.
 	AllowedOrigins []string
 	// Store is the address and the credentials of the Valkey store.
@@ -176,6 +179,13 @@ func Load(lookup Lookup) (Config, error) {
 		r.fail("TRUSTED_PROXIES", err)
 	}
 	cfg.TrustedProxies = proxies
+
+	if v := r.value("API_URL", ""); v != "" {
+		if cfg.APIURL, err = parseOrigin(v); err != nil {
+			// The value is not echoed: a pasted URL can carry a password.
+			r.fail("API_URL", fmt.Errorf("must be one origin like https://api.example.com: %w", err))
+		}
+	}
 
 	origins, err := parseOrigins(splitList(r.value("ALLOWED_ORIGINS", "")))
 	if err != nil {
@@ -439,20 +449,29 @@ func splitList(s string) []string {
 func parseOrigins(list []string) ([]string, error) {
 	var out []string
 	for _, item := range list {
-		u, err := url.Parse(item)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-			return nil, fmt.Errorf("%q is not an origin like https://app.example.com", item)
+		origin, err := parseOrigin(item)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an origin like https://app.example.com: %w", item, err)
 		}
-		if strings.HasSuffix(u.Hostname(), ".") {
-			return nil, fmt.Errorf("%q has a trailing dot: browsers send the origin without it", item)
-		}
-		if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
-			return nil, fmt.Errorf("%q names the default port: browsers send the origin without it", item)
-		}
-		out = append(out, strings.ToLower(u.Scheme+"://"+u.Host))
+		out = append(out, origin)
 	}
 	return out, nil
+}
+
+// parseOrigin reads one origin as a browser sends it, in lower case. Its errors do not repeat s.
+func parseOrigin(s string) (string, error) {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		(u.Path != "" && u.Path != "/") || u.User != nil || strings.ContainsAny(s, "?#") {
+		return "", errors.New("it needs http or https and a host, and nothing after the host")
+	}
+	if strings.HasSuffix(u.Hostname(), ".") {
+		return "", errors.New("it has a trailing dot, and browsers send the origin without it")
+	}
+	if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+		return "", errors.New("it names the default port, and browsers send the origin without it")
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host), nil
 }
 
 func validPort(p string) bool {

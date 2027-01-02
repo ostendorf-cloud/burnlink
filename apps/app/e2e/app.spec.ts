@@ -41,6 +41,7 @@ async function share(page: Page, text: string, passphrase = ''): Promise<string>
 
 test('a secret is created, revealed once and then gone', async ({ page, context }) => {
   const link = await share(page, 'the launch code is 1234')
+  const before = (await state(page)).calls.open
 
   const id = link.split('#')[1]!.split('.')[0]!
   const reader = await context.newPage()
@@ -55,11 +56,11 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   await reader.goto(link)
   await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
   // Loading the page only checked the secret.
-  expect((await state(reader)).calls.open).toBe(0)
+  expect((await state(reader)).calls.open).toBe(before)
 
   await reader.getByRole('button', { name: 'Reveal the secret' }).click()
   await expect(reader.getByTestId('revealed-text')).toHaveText('the launch code is 1234')
-  expect((await state(reader)).calls.open).toBe(1)
+  expect((await state(reader)).calls.open).toBe(before + 1)
   // The key is gone from the address bar.
   expect(reader.url()).not.toContain('#')
   // The server redirected to the address with a slash. The router then writes the address of its
@@ -74,7 +75,7 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   const again = await context.newPage()
   await again.goto(link)
   await expect(again.getByText('The link is unknown, expired or was already opened.')).toBeVisible()
-  expect((await state(again)).calls.open).toBe(1)
+  expect((await state(again)).calls.open).toBe(before + 1)
 })
 
 test('a second link opened in the same tab replaces the first', async ({ page, context }) => {
@@ -313,7 +314,7 @@ test('without WebCrypto nothing is taken or sent', async ({ page }) => {
 test('the form is locked while a secret is sent', async ({ page }) => {
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/v1/secrets', async (route) => {
+  await page.route('**/v1/secrets', async (route) => {
     if (route.request().method() === 'POST') await held
     await route.continue()
   })
@@ -342,7 +343,7 @@ test('the form is locked while a secret is sent', async ({ page }) => {
 test('after a failed send the focus returns to the field', async ({ page }) => {
   // The aborted request logs an error, which is expected here.
   page.removeAllListeners('console')
-  await page.route('**/api/v1/secrets', (route) => route.abort())
+  await page.route('**/v1/secrets', (route) => route.abort())
   await page.goto('/en-US/')
   await page.getByLabel('Secret text').fill('never arrives')
   await page.getByLabel('Passphrase (optional)').fill('correct horse')
@@ -571,7 +572,7 @@ test('the command line page is linked in the footer only, in both languages', as
 
 // The config of a server with these channels. Without them it is the config of an older server.
 async function offer(page: Page, notify?: { webhook: boolean; mail: boolean }) {
-  await page.route('**/api/v1/config', async (route) => {
+  await page.route('**/v1/config', async (route) => {
     const response = await route.fetch()
     const body = (await response.json()) as object
     await route.fulfill({ response, json: notify ? { ...body, notify } : body })
@@ -592,7 +593,7 @@ test('no channel on the server means no advanced area', async ({ page }) => {
 function sentBodies(page: Page): Record<string, unknown>[] {
   const bodies: Record<string, unknown>[] = []
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/v1/secrets')) {
+    if (request.method() === 'POST' && request.url().endsWith('/v1/secrets')) {
       bodies.push(request.postDataJSON() as Record<string, unknown>)
     }
   })

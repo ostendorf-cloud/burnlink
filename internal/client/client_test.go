@@ -25,7 +25,7 @@ func newClient(t *testing.T, address string) *client.Client {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	return client.New(u)
+	return client.New(client.APIAt(u, u))
 }
 
 func checkSilent(t *testing.T, err error, want error) {
@@ -127,6 +127,82 @@ func TestOpenSendsAnEmptyObjectAndNoOrigin(t *testing.T) {
 	want := "POST /api/v1/secrets/" + secretID + "/open application/json  {}"
 	if request := strings.Join(<-got, " "); request != want {
 		t.Errorf("request = %q, want %q", request, want)
+	}
+}
+
+func TestAPIAt(t *testing.T) {
+	t.Parallel()
+	got := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.URL.Path
+		_, _ = io.WriteString(w, `{"ciphertext":"AQID"}`)
+	}))
+	t.Cleanup(server.Close)
+	address, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for page, want := range map[string]string{
+		server.URL:                 "/api/v1/secrets/",
+		server.URL + "/app":        "/api/v1/secrets/",
+		"https://" + address.Host:  "/v1/secrets/",
+		"https://burnlink.example": "/v1/secrets/",
+		"http://localhost:1":       "/v1/secrets/",
+	} {
+		p, err := url.Parse(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		api := client.APIAt(p, address)
+		if api.Host() != address.Host {
+			t.Errorf("Host = %q, want %q", api.Host(), address.Host)
+		}
+		if _, err := client.New(api).Open(t.Context(), secretID); err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		if path := <-got; path != want+secretID+"/open" {
+			t.Errorf("page %s: path = %q, want %q below it", page, path, want)
+		}
+	}
+}
+
+// Two spellings of one origin are the same host.
+func TestDiscoverAPIKnowsThePageByAnotherSpelling(t *testing.T) {
+	t.Parallel()
+	var settings string
+	paths := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/config.json" {
+			_, _ = io.WriteString(w, settings)
+			return
+		}
+		paths <- r.URL.Path
+		_, _ = io.WriteString(w, `{"ciphertext":"AQID"}`)
+	}))
+	t.Cleanup(server.Close)
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := client.ParseServer("http://localhost:" + port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for address, want := range map[string]string{
+		"http://LOCALHOST:" + port + "/": "/api/v1/secrets/" + secretID + "/open",
+		"http://127.0.0.1:" + port:       "/v1/secrets/" + secretID + "/open",
+	} {
+		settings = `{"api_url":"` + address + `"}`
+		api, err := client.DiscoverAPI(t.Context(), page)
+		if err != nil {
+			t.Fatalf("DiscoverAPI: %v", err)
+		}
+		if _, err := client.New(api).Open(t.Context(), secretID); err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		if got := <-paths; got != want {
+			t.Errorf("%s: path = %q, want %q", address, got, want)
+		}
 	}
 }
 

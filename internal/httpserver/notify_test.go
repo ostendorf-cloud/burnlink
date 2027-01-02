@@ -91,7 +91,7 @@ func createBody(notifyJSON string) string {
 
 func (e *env) createNotified(t *testing.T, notifyJSON string) (string, response) {
 	t.Helper()
-	res := e.do("POST", "/api/v1/secrets", createBody(notifyJSON), jsonHeaders)
+	res := e.do("POST", e.base+"/secrets", createBody(notifyJSON), jsonHeaders)
 	var out gen.CreateSecretResponse
 	if err := json.Unmarshal([]byte(res.Body), &out); err != nil || res.Status != http.StatusCreated {
 		t.Fatalf("create = %d %s", res.Status, res.Body)
@@ -100,7 +100,7 @@ func (e *env) createNotified(t *testing.T, notifyJSON string) (string, response)
 }
 
 func (e *env) open(id string) response {
-	return e.do("POST", "/api/v1/secrets/"+id+"/open", "{}", jsonHeaders)
+	return e.do("POST", e.base+"/secrets/"+id+"/open", "{}", jsonHeaders)
 }
 
 // settle waits for every delivery. Nothing is delivered after it.

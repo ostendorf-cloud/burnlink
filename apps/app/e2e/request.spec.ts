@@ -260,7 +260,7 @@ test('a reply that fails on the way says that the link may be used up', async ({
   const writer = await sender(context, await requestLink(page))
   // The aborted call logs a network error.
   writer.removeAllListeners('console')
-  await writer.route('**/api/v1/requests/*/reply', (route) => route.abort())
+  await writer.route('**/v1/requests/*/reply', (route) => route.abort())
   await writer.getByLabel('Secret text').fill('kept')
   const button = writer.getByRole('button', { name: 'Send secret' })
   await button.click()
@@ -294,13 +294,13 @@ test('the focus stays with the owner while creating and checking', async ({ page
 
   // The aborted calls log a network error.
   page.removeAllListeners('console')
-  await page.route('**/api/v1/requests/*/reply/check', (route) => route.abort())
+  await page.route('**/v1/requests/*/reply/check', (route) => route.abort())
   await check.click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(check).toBeFocused()
-  await page.unroute('**/api/v1/requests/*/reply/check')
+  await page.unroute('**/v1/requests/*/reply/check')
 
-  await page.route('**/api/v1/requests', (route) => route.abort())
+  await page.route('**/v1/requests', (route) => route.abort())
   const create = page.getByRole('button', { name: 'Create request link' })
   await create.click()
   await expect(page.getByText('The request failed. Try again.')).toBeVisible()
@@ -320,14 +320,14 @@ test('the focus stays with the owner when a reply does not open', async ({ page,
 
   // The aborted call logs a network error.
   page.removeAllListeners('console')
-  await page.route('**/api/v1/requests/*/reply/open', (route) => route.abort())
+  await page.route('**/v1/requests/*/reply/open', (route) => route.abort())
   await open.click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(check).toBeFocused()
 
   // A reply that cannot be decrypted takes its request with it: the focus goes to the reason.
-  await page.unroute('**/api/v1/requests/*/reply/open')
-  await page.route('**/api/v1/requests/*/reply/open', (route) =>
+  await page.unroute('**/v1/requests/*/reply/open')
+  await page.route('**/v1/requests/*/reply/open', (route) =>
     route.fulfill({ json: { ciphertext: 'AAAA' }, headers: { 'access-control-allow-origin': '*' } }),
   )
   await check.click()

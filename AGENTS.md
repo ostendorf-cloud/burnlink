@@ -29,7 +29,8 @@ Burnlink sends and requests one-time secrets. See [CONCEPT.md](CONCEPT.md).
 
 - The skills of `ostendorf-cloud-skills` apply. A record in `decisions/` wins over a skill here.
 - No secret, key, passphrase, id or notification target goes into a log, metric label or error.
-- Every answer under `/api/v1/secrets` and `/api/v1/requests` keeps its fixed shape: one `404`
+- The API answers below `/v1` on a host of its own (`API_URL`) and below `/api/v1` on the host of the
+  app, never below both. Every answer under `secrets` and `requests` keeps its fixed shape: one `404`
   for everything that is not available, `no-store` and `no-referrer` on all of them.
 - The own text of the privacy page is `apps/app/app/legal/privacy.ts`. Change it with the data the app or the
   API handles. It is content with all rights reserved (`NOTICE`), so it has no SPDX line.

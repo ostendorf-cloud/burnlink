@@ -2,8 +2,12 @@
 
 // A stand-in for the API with the same behavior in the points the browser tests depend on: a
 // secret is stored once, and opening takes it. A request takes one reply, which its token opens
-// once. Every refusal is the same 404. GET /__state shows
-// how often each call ran, so a test can check that loading a page opens nothing.
+// once. Every refusal is the same 404. GET /__state shows how often each call ran, so a test can
+// check that loading a page opens nothing.
+//
+// It answers below /v1, as an API on a host of its own, and below /api/v1, as one that a proxy shows
+// on the host of the page. GET /__state counts the calls of each base, so a test can check that a
+// page uses only the one it was given.
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 
@@ -13,6 +17,7 @@ const appOrigin = process.env.E2E_APP_ORIGIN ?? 'http://127.0.0.1:4173'
 const secrets = new Map<string, string>()
 const calls = { create: 0, check: 0, open: 0 }
 const requests = new Map<string, { token: string; reply?: string; used: boolean }>()
+const bases = { own: 0, shared: 0 }
 const requestCalls = { create: 0, check: 0, reply: 0, replyCheck: 0, open: 0 }
 
 const limits = {
@@ -49,10 +54,13 @@ createServer(async (request, response) => {
 
   if (request.method === 'OPTIONS') return send(204)
   if (url.pathname === '/health') return send(200, { ok: true })
-  if (url.pathname === '/__state') return send(200, { calls, requestCalls, stored: secrets.size })
-  if (url.pathname === '/api/v1/config' && request.method === 'GET') return send(200, limits)
+  if (url.pathname === '/__state') return send(200, { calls, requestCalls, bases, stored: secrets.size })
 
-  if (url.pathname === '/api/v1/secrets' && request.method === 'POST') {
+  const path = url.pathname.replace(/^\/api(?=\/v1\/)/, '')
+  if (path.startsWith('/v1/')) bases[path === url.pathname ? 'own' : 'shared']++
+  if (path === '/v1/config' && request.method === 'GET') return send(200, limits)
+
+  if (path === '/v1/secrets' && request.method === 'POST') {
     calls.create++
     const parsed = JSON.parse(await body(request)) as { ciphertext?: string; lifetimeSeconds?: number }
     if (typeof parsed.ciphertext !== 'string' || parsed.ciphertext === '') {
@@ -68,7 +76,7 @@ createServer(async (request, response) => {
     return send(201, { id, expiresAt: expiresAt.toISOString() })
   }
 
-  if (url.pathname === '/api/v1/requests' && request.method === 'POST') {
+  if (path === '/v1/requests' && request.method === 'POST') {
     requestCalls.create++
     const parsed = JSON.parse(await body(request)) as { lifetimeSeconds?: number }
     const id = randomBytes(16).toString('base64url')
@@ -78,7 +86,7 @@ createServer(async (request, response) => {
     return send(201, { id, token, expiresAt: expiresAt.toISOString() })
   }
 
-  const inbox = /^\/api\/v1\/requests\/([^/]+)(\/reply(?:\/check|\/open)?)?$/.exec(url.pathname)
+  const inbox = /^\/v1\/requests\/([^/]+)(\/reply(?:\/check|\/open)?)?$/.exec(path)
   if (inbox) {
     const entry = requests.get(inbox[1]!)
     const refuse = () => send(404, notAvailable, 'application/problem+json')
@@ -109,7 +117,7 @@ createServer(async (request, response) => {
     return send(200, { ciphertext })
   }
 
-  const match = /^\/api\/v1\/secrets\/([^/]+)(\/open)?$/.exec(url.pathname)
+  const match = /^\/v1\/secrets\/([^/]+)(\/open)?$/.exec(path)
   if (match && match[2] === undefined && request.method === 'HEAD') {
     calls.check++
     return secrets.has(match[1]!) ? send(200) : send(404, notAvailable, 'application/problem+json')

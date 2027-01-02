@@ -20,7 +20,7 @@ const otherID = "BBBBBBBBBBBBBBBBBBBBBA"
 
 func (e *env) openRequest(t *testing.T, body string) gen.CreateRequestResponse {
 	t.Helper()
-	res := e.do("POST", "/api/v1/requests", body, jsonHeaders)
+	res := e.do("POST", e.base+"/requests", body, jsonHeaders)
 	if res.Status != http.StatusCreated {
 		t.Fatalf("create request = %d: %s", res.Status, res.Body)
 	}
@@ -32,17 +32,18 @@ func (e *env) openRequest(t *testing.T, body string) gen.CreateRequestResponse {
 }
 
 func (e *env) reply(id, ciphertext string) response {
-	return e.do("POST", "/api/v1/requests/"+id+"/reply", fmt.Sprintf(`{"ciphertext":%q}`, ciphertext), jsonHeaders)
+	return e.do("POST", e.base+"/requests/"+id+"/reply", fmt.Sprintf(`{"ciphertext":%q}`, ciphertext), jsonHeaders)
 }
 
 // owner is a call of the owner: check or open.
 func (e *env) owner(call, id, token string) response {
-	return e.do("POST", "/api/v1/requests/"+id+"/reply/"+call, fmt.Sprintf(`{"token":%q}`, token), jsonHeaders)
+	return e.do("POST", e.base+"/requests/"+id+"/reply/"+call, fmt.Sprintf(`{"token":%q}`, token), jsonHeaders)
 }
 
-func TestARequestFromCreateToOpen(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+func TestARequestFromCreateToOpen(t *testing.T) { eachHost(t, testARequestFromCreateToOpen) }
+
+func testARequestFromCreateToOpen(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 
 	req := e.openRequest(t, `{"lifetimeSeconds":3600}`)
 	if want := e.clock.Now().Add(time.Hour); !req.ExpiresAt.Equal(want) {
@@ -52,7 +53,7 @@ func TestARequestFromCreateToOpen(t *testing.T) {
 		t.Errorf("id %q and token %q", req.Id, req.Token)
 	}
 	for range 2 {
-		if res := e.do("HEAD", "/api/v1/requests/"+req.Id, "", nil); res.Status != http.StatusOK {
+		if res := e.do("HEAD", e.base+"/requests/"+req.Id, "", nil); res.Status != http.StatusOK {
 			t.Errorf("check request = %d", res.Status)
 		}
 	}
@@ -84,8 +85,11 @@ func TestARequestFromCreateToOpen(t *testing.T) {
 }
 
 func TestEveryRefusalOfARequestIsTheRefusalOfASecret(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testEveryRefusalOfARequestIsTheRefusalOfASecret)
+}
+
+func testEveryRefusalOfARequestIsTheRefusalOfASecret(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 
 	expired := e.openRequest(t, `{"lifetimeSeconds":60}`)
 	expiredReply := e.openRequest(t, `{"lifetimeSeconds":60}`)
@@ -95,7 +99,7 @@ func TestEveryRefusalOfARequestIsTheRefusalOfASecret(t *testing.T) {
 	e.reply(answered.Id, "AAAA")
 	open := e.openRequest(t, `{}`)
 
-	want := refusal(e.do("POST", "/api/v1/secrets/"+otherID+"/open", "{}", jsonHeaders))
+	want := refusal(e.do("POST", e.base+"/secrets/"+otherID+"/open", "{}", jsonHeaders))
 	got := map[string]response{
 		"reply to an unknown id":       e.reply(otherID, "AAAA"),
 		"reply to an expired id":       e.reply(expired.Id, "AAAA"),
@@ -106,22 +110,22 @@ func TestEveryRefusalOfARequestIsTheRefusalOfASecret(t *testing.T) {
 		"check of an expired reply":    e.owner("check", expiredReply.Id, expiredReply.Token),
 		"check with a wrong token":     e.owner("check", answered.Id, open.Token),
 		"check with a malformed token": e.owner("check", open.Id, "x"),
-		"check without a token":        e.do("POST", "/api/v1/requests/"+open.Id+"/reply/check", "{}", jsonHeaders),
+		"check without a token":        e.do("POST", e.base+"/requests/"+open.Id+"/reply/check", "{}", jsonHeaders),
 		"check of a malformed id":      e.owner("check", "x", open.Token),
 		"open of an unknown id":        e.owner("open", otherID, open.Token),
 		"open of an expired reply":     e.owner("open", expiredReply.Id, expiredReply.Token),
 		"open with a wrong token":      e.owner("open", answered.Id, open.Token),
 		"open with a malformed token":  e.owner("open", answered.Id, "x"),
 		"open of a malformed id":       e.owner("open", "x", answered.Token),
-		"get of an id":                 e.do("GET", "/api/v1/requests/"+open.Id, "", nil),
-		"delete of an id":              e.do("DELETE", "/api/v1/requests/"+open.Id, "", nil),
-		"get of the reply":             e.do("GET", "/api/v1/requests/"+open.Id+"/reply", "", nil),
-		"unknown path below":           e.do("GET", "/api/v1/requests/a/b/c", "", nil),
-		"get of the collection":        e.do("GET", "/api/v1/requests", "", nil),
-		"trailing slash":               e.do("POST", "/api/v1/requests/", "{}", jsonHeaders),
-		"empty segment":                e.do("GET", "/api/v1/requests//"+open.Id, "", nil),
-		"dot segment":                  e.do("POST", "/api/v1/requests/./x", "{}", jsonHeaders),
-		"dot segments out":             e.do("GET", "/api/v1/requests/../config", "", nil),
+		"get of an id":                 e.do("GET", e.base+"/requests/"+open.Id, "", nil),
+		"delete of an id":              e.do("DELETE", e.base+"/requests/"+open.Id, "", nil),
+		"get of the reply":             e.do("GET", e.base+"/requests/"+open.Id+"/reply", "", nil),
+		"unknown path below":           e.do("GET", e.base+"/requests/a/b/c", "", nil),
+		"get of the collection":        e.do("GET", e.base+"/requests", "", nil),
+		"trailing slash":               e.do("POST", e.base+"/requests/", "{}", jsonHeaders),
+		"empty segment":                e.do("GET", e.base+"/requests//"+open.Id, "", nil),
+		"dot segment":                  e.do("POST", e.base+"/requests/./x", "{}", jsonHeaders),
+		"dot segments out":             e.do("GET", e.base+"/requests/../config", "", nil),
 	}
 	for name, res := range got {
 		if r := refusal(res); r != want {
@@ -129,7 +133,7 @@ func TestEveryRefusalOfARequestIsTheRefusalOfASecret(t *testing.T) {
 		}
 	}
 	for _, id := range []string{otherID, expired.Id, answered.Id, "x", dummyID} {
-		if res := e.do("HEAD", "/api/v1/requests/"+id, "", nil); res.Status != http.StatusNotFound {
+		if res := e.do("HEAD", e.base+"/requests/"+id, "", nil); res.Status != http.StatusNotFound {
 			t.Errorf("HEAD %s = %d, want 404", id, res.Status)
 		}
 	}
@@ -185,15 +189,16 @@ func TestInvalidBodiesOfARequestGet400(t *testing.T) {
 	}
 }
 
-func TestTheRequestEndpointsAreGuarded(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+func TestTheRequestEndpointsAreGuarded(t *testing.T) { eachHost(t, testTheRequestEndpointsAreGuarded) }
+
+func testTheRequestEndpointsAreGuarded(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 
 	targets := []string{
-		"/api/v1/requests",
-		"/api/v1/requests/" + otherID + "/reply",
-		"/api/v1/requests/" + otherID + "/reply/check",
-		"/api/v1/requests/" + otherID + "/reply/open",
+		e.base + "/requests",
+		e.base + "/requests/" + otherID + "/reply",
+		e.base + "/requests/" + otherID + "/reply/check",
+		e.base + "/requests/" + otherID + "/reply/open",
 	}
 	for _, target := range targets {
 		if res := e.do("POST", target, "{}", map[string]string{"Content-Type": "text/plain"}); res.Status != http.StatusUnsupportedMediaType {
@@ -207,21 +212,24 @@ func TestTheRequestEndpointsAreGuarded(t *testing.T) {
 }
 
 func TestTheRequestEndpointsShareTheRateLimit(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{burst: 5})
+	eachHost(t, testTheRequestEndpointsShareTheRateLimit)
+}
+
+func testTheRequestEndpointsShareTheRateLimit(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost, burst: 5})
 
 	req := e.openRequest(t, `{}`)                     // 1
-	e.do("HEAD", "/api/v1/requests/"+req.Id, "", nil) // 2
+	e.do("HEAD", e.base+"/requests/"+req.Id, "", nil) // 2
 	e.reply(req.Id, "AAAA")                           // 3
 	e.owner("check", req.Id, req.Token)               // 4
 	e.create(t, "AAAA", nil)                          // 5
 	for name, res := range map[string]response{
-		"create": e.do("POST", "/api/v1/requests", "{}", jsonHeaders),
-		"head":   e.do("HEAD", "/api/v1/requests/"+req.Id, "", nil),
+		"create": e.do("POST", e.base+"/requests", "{}", jsonHeaders),
+		"head":   e.do("HEAD", e.base+"/requests/"+req.Id, "", nil),
 		"reply":  e.reply(req.Id, "AAAA"),
 		"check":  e.owner("check", req.Id, req.Token),
 		"open":   e.owner("open", req.Id, req.Token),
-		"other":  e.do("GET", "/api/v1/requests/x", "", nil),
+		"other":  e.do("GET", e.base+"/requests/x", "", nil),
 	} {
 		if res.Status != http.StatusTooManyRequests {
 			t.Errorf("%s = %d, want 429", name, res.Status)
@@ -230,8 +238,11 @@ func TestTheRequestEndpointsShareTheRateLimit(t *testing.T) {
 }
 
 func TestParallelRepliesAndOpensServeOne(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testParallelRepliesAndOpensServeOne)
+}
+
+func testParallelRepliesAndOpensServeOne(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	req := e.openRequest(t, `{}`)
 
 	parallel := func(want int, call func() response) {
@@ -261,18 +272,21 @@ func TestParallelRepliesAndOpensServeOne(t *testing.T) {
 }
 
 func TestTheLogAndTheMetricsHoldNoIDAndNoToken(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
+	eachHost(t, testTheLogAndTheMetricsHoldNoIDAndNoToken)
+}
+
+func testTheLogAndTheMetricsHoldNoIDAndNoToken(t *testing.T, ownHost bool) {
+	e := newEnv(t, options{ownHost: ownHost})
 	req := e.openRequest(t, `{}`)
-	e.do("HEAD", "/api/v1/requests/"+req.Id, "", nil)
+	e.do("HEAD", e.base+"/requests/"+req.Id, "", nil)
 	e.reply(req.Id, ciphertextOf(30))
 	e.owner("check", req.Id, req.Token)
 	e.owner("open", req.Id, req.Token)
-	e.do("GET", "/api/v1/requests/"+req.Id+"//extra", "", nil)
+	e.do("GET", e.base+"/requests/"+req.Id+"//extra", "", nil)
 	e.store.failing.Store(true)
 	for name, res := range map[string]response{
-		"create": e.do("POST", "/api/v1/requests", "{}", jsonHeaders),
-		"head":   e.do("HEAD", "/api/v1/requests/"+req.Id, "", nil),
+		"create": e.do("POST", e.base+"/requests", "{}", jsonHeaders),
+		"head":   e.do("HEAD", e.base+"/requests/"+req.Id, "", nil),
 		"reply":  e.reply(req.Id, "AAAA"),
 		"check":  e.owner("check", req.Id, req.Token),
 		"open":   e.owner("open", req.Id, req.Token),
@@ -288,7 +302,7 @@ func TestTheLogAndTheMetricsHoldNoIDAndNoToken(t *testing.T) {
 			t.Errorf("the log holds %q:\n%s", forbidden, out)
 		}
 	}
-	if !strings.Contains(out, `"route":"/api/v1/requests/"`) {
+	if !strings.Contains(out, `"route":"`+e.base+`/requests/"`) {
 		t.Errorf("the log lacks the route of the refusal:\n%s", out)
 	}
 }

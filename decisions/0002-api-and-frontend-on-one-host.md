@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0006-api-on-its-own-host
 date: 2026-12-20
 ---
 
