@@ -245,7 +245,7 @@
       "assets": "Alle Skripte, Stile, Schriften und Bilder kommen von dieser Website. Dritte erfahren deshalb nichts von einem Besuch.",
       "referrer": "Die API sendet Referrer-Policy: no-referrer und static-server sendet same-origin. Keine andere Website erfährt deshalb einen Pfad mit einer ID.",
       "logs": "Beim Laden der Seite wird keine ID übertragen, deshalb steht im Protokoll von static-server auch keine. Erst danach ruft die Seite die API auf, mit der ID im Pfad. Im Protokoll der API steht nur das Muster der Route, nie eine ID oder ein Geheimtext. Ein Proxy vor der API könnte den Pfad aber protokollieren.",
-      "cache": "Die API sendet bei jeder Antwort no-store. Das HTML der Seite ist für jeden Pfad gleich und enthält weder ID noch Schlüssel noch Geheimnis. Deshalb darf static-server dafür no-cache senden."
+      "cache": "Die API sendet bei jeder Antwort no-store. Das HTML einer Seite ist nur das Gerüst der App und enthält weder ID noch Schlüssel noch Geheimnis. Deshalb darf static-server dafür no-cache senden."
     },
     "request": {
       "title": "Anfrage-Links",
