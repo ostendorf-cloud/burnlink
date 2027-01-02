@@ -42,7 +42,9 @@ class Recorder:
         self.commands.append(list(command))
         if "--raw" in command:
             # An answer that holds the text every address is checked for.
-            return 0, " ".join(text for _, _, text in chart_install.ADDRESSES)
+            return 0, " ".join(
+                text for _, _, text in (*chart_install.ADDRESSES, *chart_install.SPLIT_ADDRESSES)
+            )
         if "round-trip" in command:
             return 0, "round-trip-ok\n"
         if "cat" in command:
@@ -132,7 +134,7 @@ class ImageTest(unittest.TestCase):
             tags = [c for c in run.commands if c[:2] == [engine, "tag"] and c[-1] == alias]
             self.assertEqual(tags, [[engine, "tag", valkey, alias]])
             pods = [c for c in run.commands if "round-trip" in c]
-            self.assertEqual([c[c.index("--image") + 1] for c in pods], [curl] * 3)
+            self.assertEqual([c[c.index("--image") + 1] for c in pods], [curl] * 4)
 
     def test_checked_in_sources(self) -> None:
         # Independently read the direct fields in the current layout.
@@ -304,7 +306,7 @@ class RunInstallTest(unittest.TestCase):
     def test_runs_every_step_and_removes_the_cluster(self) -> None:
         run = Recorder()
         self.assertEqual(run.go(), 0)
-        self.assertEqual(sum(c.startswith("helm test") for c in run.flat()), 3)
+        self.assertEqual(sum(c.startswith("helm test") for c in run.flat()), 4)
         self.assertEqual(run.commands[-1], ["docker", "rm", "--force", "--volumes", "c1"])
 
     def test_the_kubeconfig_points_at_the_published_port(self) -> None:
@@ -511,8 +513,9 @@ class RunInstallTest(unittest.TestCase):
 
 
 class AddressesTest(unittest.TestCase):
-    def test_the_ingress_has_no_second_host_for_the_api(self) -> None:
+    def test_the_install_has_no_second_host_for_the_api(self) -> None:
         joined = " ".join(chart_install.install_arguments())
+        self.assertNotIn("api.host", joined)
         self.assertNotIn("publicUrl", joined)
         self.assertNotIn("ALLOWED_ORIGINS", joined)
 
@@ -520,7 +523,12 @@ class AddressesTest(unittest.TestCase):
         run = Recorder()
         run.go()
         loads = [c for c in run.flat() if "get --raw" in c]
-        self.assertEqual(len(loads), len(chart_install.ADDRESSES))
+        self.assertEqual(
+            len(loads), len(chart_install.ADDRESSES) + len(chart_install.SPLIT_ADDRESSES)
+        )
+        # The API of Kubernetes has a path of its own that looks like the one of the chart.
+        for load in loads:
+            self.assertIn("get --raw /api/v1/namespaces/burnlink/services/", load)
         for component in ("app", "api", "docs"):
             self.assertTrue(any(f"services/burnlink-{component}:http/proxy" in c for c in loads))
 
@@ -559,8 +567,8 @@ class LogTest(unittest.TestCase):
 
     def test_the_round_trip_and_the_test_pods_print_their_answers(self) -> None:
         out, _ = self.logged()
-        self.assertEqual(out.count("answer: round-trip-ok"), 3)
-        self.assertEqual(out.count("answer: Succeeded"), 3)
+        self.assertEqual(out.count("answer: round-trip-ok"), 4)
+        self.assertEqual(out.count("answer: Succeeded"), 4)
 
     def test_the_kubeconfig_is_never_printed(self) -> None:
         out, run = self.logged()
@@ -576,7 +584,7 @@ class LogTest(unittest.TestCase):
         self.assertIn("end", buffer.getvalue())
 
     def test_the_script_never_prints_the_id(self) -> None:
-        for line in chart_install.ROUND_TRIP.splitlines():
+        for line in chart_install.round_trip("/v1").splitlines():
             if line.startswith("echo"):
                 self.assertEqual(line, "echo round-trip-ok")
 
@@ -587,18 +595,28 @@ class RoundTripTest(unittest.TestCase):
         run.go()
         flat = run.flat()
         trips = [i for i, c in enumerate(flat) if " run round-trip " in c]
-        self.assertEqual(len(trips), 3)
+        self.assertEqual(len(trips), 4)
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
         self.assertLess(install, trips[0])
         upgrades = [i for i, c in enumerate(flat) if c.startswith("helm upgrade")]
-        self.assertEqual(len(upgrades), 2)
+        self.assertEqual(len(upgrades), 3)
         self.assertLess(trips[0], upgrades[0])
         self.assertLess(upgrades[0], trips[1])
         self.assertLess(trips[1], upgrades[1])
         self.assertLess(upgrades[1], trips[2])
+        self.assertLess(trips[2], upgrades[2])
+        self.assertLess(upgrades[2], trips[3])
+        # Only the last one has a host of its own for the API, and calls it at the root.
+        self.assertIn("--set api.host=api.example.test", flat[upgrades[2]])
+        for trip in trips[:3]:
+            self.assertIn("base=http://burnlink-api:8080/api/v1\n", flat[trip])
+        self.assertIn("base=http://burnlink-api:8080/v1\n", flat[trips[3]])
+        after = flat[upgrades[2] :]
+        self.assertTrue(any("services/burnlink-app:http/proxy/config.json" in c for c in after))
+        self.assertTrue(any("services/burnlink-api:http/proxy/v1/version" in c for c in after))
 
     def test_the_script_calls_the_service_of_the_api_and_expects_the_one_404(self) -> None:
-        script = chart_install.ROUND_TRIP
+        script = chart_install.round_trip("/api/v1")
         self.assertIn("http://burnlink-api:8080/api/v1", script)
         self.assertIn("/secrets/$id/open", script)
         self.assertIn('test "$code" = 404', script)
@@ -658,11 +676,11 @@ class PasswordTest(unittest.TestCase):
 
 
 class UpgradeAndTestPodTest(unittest.TestCase):
-    def test_upgrades_twice_with_tests_after_each(self) -> None:
+    def test_upgrades_three_times(self) -> None:
         run = Recorder()
         run.go()
         upgrades = [c for c in run.flat() if c.startswith("helm upgrade")]
-        self.assertEqual(len(upgrades), 2)
+        self.assertEqual(len(upgrades), 3)
         self.assertIn("api.logLevel=debug", upgrades[0])
         self.assertIn("ci/hardening-off.yaml", upgrades[1])
         for upgrade in upgrades:

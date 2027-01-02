@@ -80,12 +80,31 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- required "set host for the Ingress or the HTTPRoute" .Values.host -}}
 {{- end }}
 
+{{/*
+The host of the API when it has one of its own, and empty when the API shares the host of the app. Fails without a host
+for the app, whose origin the API has to allow, and on a host that the app or the docs already have.
+*/}}
+{{- define "burnlink.apiHost" -}}
+{{- with .Values.api.host -}}
+{{- if not $.Values.host -}}
+{{- fail "set host, the host of the app, together with api.host" -}}
+{{- end -}}
+{{- if eq (lower .) (lower $.Values.host) -}}
+{{- fail "api.host must differ from host. Leave it empty to serve the API below /api of host" -}}
+{{- end -}}
+{{- if and $.Values.docs.enabled (eq (lower .) (lower $.Values.docs.host)) -}}
+{{- fail "api.host must differ from docs.host" -}}
+{{- end -}}
+{{- . -}}
+{{- end -}}
+{{- end }}
+
 {{/* The host of the docs Ingress and HTTPRoute. Fails when it is not set. */}}
 {{- define "burnlink.docsHost" -}}
 {{- required "set docs.host for the docs Ingress or HTTPRoute" .Values.docs.host -}}
 {{- end }}
 
-{{/* The parent references of both HTTPRoutes. Fails when there is none: such a route attaches to no Gateway. */}}
+{{/* The parent references of every HTTPRoute. Fails when there is none: such a route attaches to no Gateway. */}}
 {{- define "burnlink.httpRouteParentRefs" -}}
 {{- if not .Values.httpRouteParentRefs -}}
 {{- fail "set httpRouteParentRefs for the HTTPRoute" -}}

@@ -54,6 +54,8 @@ api:
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   replicas: 2
   logLevel: "debug"
+  host: "api.burnlink.example.com"
+  ingressTls: "burnlink-api-tls"
   trustedProxies: ["10.0.0.0/8", "fd00::/8"]
   secretMaxBytes: "524288"
   secretLifetimeMin: "5m"

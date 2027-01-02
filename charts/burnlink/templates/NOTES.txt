@@ -1,14 +1,23 @@
 burnlink {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
 
+{{- if .Values.api.host }}
+
+The API has a host of its own, {{ include "burnlink.apiHost" . }}. Route every path of it to the Service {{ include "burnlink.componentName" (dict "root" . "component" "api") }} (port 8080) and every path of {{ .Values.host }} to the Service {{ include "burnlink.componentName" (dict "root" . "component" "app") }} (port 3000). Both hosts must be on the same site. The API answers below /v1, and a command line program of version 0.5.0 or older cannot use this installation.
+{{- else }}
+
 The API and the app share one host. Route /api to the Service {{ include "burnlink.componentName" (dict "root" . "component" "api") }} (port 8080) and every other path to the Service {{ include "burnlink.componentName" (dict "root" . "component" "app") }} (port 3000).
+{{- end }}
 {{- if or .Values.ingressEnabled .Values.httpRouteEnabled }}
 {{- if .Values.host }}
 
 Address: https://{{ .Values.host }}
+{{- with .Values.api.host }}
+API address: https://{{ . }}
+{{- end }}
 {{- end }}
 {{- else }}
 
-The chart created no Ingress and no HTTPRoute. Route the host to the Services yourself.
+The chart created no Ingress and no HTTPRoute. Route the host{{ if .Values.api.host }}s{{ end }} to the Services yourself.
 {{- end }}
 
 Wait for the deployments:

@@ -208,3 +208,25 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "set smtp.from to the sender of the mails"
+
+  - it: names no public address while the API shares the host
+    set:
+      host: burnlink.example.com
+      ingressEnabled: true
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="API_URL")]' }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="ALLOWED_ORIGINS")]' }
+
+  - it: names its own host and the origin of the page
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="API_URL")].value', value: "https://api.example.com" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="ALLOWED_ORIGINS")].value', value: "https://burnlink.example.com" }
+
+  - it: fails with a host of its own and none for the page
+    set:
+      api.host: api.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "set host, the host of the app, together with api.host" }

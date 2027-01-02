@@ -3,6 +3,8 @@ suite: routing
 templates:
   - templates/ingress.yaml
   - templates/httproute.yaml
+  - templates/ingress-api.yaml
+  - templates/httproute-api.yaml
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -87,3 +89,139 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: set host for the Ingress or the HTTPRoute
+
+  - it: creates no route for the API without a host of its own
+    set:
+      host: burnlink.example.com
+      ingressEnabled: true
+      httpRouteEnabled: true
+      httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+      api.ingressTls: unused
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/ingress-api.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/httproute-api.yaml
+
+  - it: creates no route for a host of the API while both kinds are off
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: sends every path of the host to the app when the API has its own
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+      ingressEnabled: true
+    template: templates/ingress.yaml
+    asserts:
+      - equal: { path: spec.rules, value: [{ host: burnlink.example.com, http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: bl-burnlink-app, port: { name: http } } } }] } }] }
+
+  - it: sends the root of the API host to the API
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+      ingressEnabled: true
+    template: templates/ingress-api.yaml
+    asserts:
+      - equal: { path: metadata.name, value: bl-burnlink-api }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/component"]', value: api-ingress }
+      - equal: { path: spec.rules, value: [{ host: api.example.com, http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: bl-burnlink-api, port: { name: http } } } }] } }] }
+      - notExists: { path: spec.tls }
+      - notExists: { path: spec.ingressClassName }
+      - notExists: { path: metadata.annotations }
+
+  - it: gives the Ingress of the API the class, the annotations and a TLS Secret of its own
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+      api.ingressTls: api-tls
+      ingressEnabled: true
+      ingressClassName: nginx
+      ingressAnnotations: { example.com/annotation: value }
+      ingressTls: burnlink-tls
+    asserts:
+      - equal: { path: spec.ingressClassName, value: nginx }
+        template: templates/ingress-api.yaml
+      - equal: { path: metadata.annotations, value: { example.com/annotation: value } }
+        template: templates/ingress-api.yaml
+      - equal: { path: spec.tls, value: [{ hosts: [api.example.com], secretName: api-tls }] }
+        template: templates/ingress-api.yaml
+      - equal: { path: spec.tls, value: [{ hosts: [burnlink.example.com], secretName: burnlink-tls }] }
+        template: templates/ingress.yaml
+
+  - it: splits the two hosts over two HTTPRoutes
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+      httpRouteEnabled: true
+      httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+    asserts:
+      - equal: { path: spec.hostnames, value: [burnlink.example.com] }
+        template: templates/httproute.yaml
+      - equal: { path: spec.rules, value: [{ matches: [{ path: { type: PathPrefix, value: / } }], backendRefs: [{ name: bl-burnlink-app, port: 3000 }] }] }
+        template: templates/httproute.yaml
+      - equal: { path: metadata.name, value: bl-burnlink-api }
+        template: templates/httproute-api.yaml
+      - equal: { path: spec.parentRefs, value: [{ name: gateway, namespace: infra }] }
+        template: templates/httproute-api.yaml
+      - equal: { path: spec.hostnames, value: [api.example.com] }
+        template: templates/httproute-api.yaml
+      - equal: { path: spec.rules, value: [{ matches: [{ path: { type: PathPrefix, value: / } }], backendRefs: [{ name: bl-burnlink-api, port: 8080 }] }] }
+        template: templates/httproute-api.yaml
+
+  - it: fails the HTTPRoute of the API without parent references
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+      httpRouteEnabled: true
+    template: templates/httproute.yaml
+    asserts:
+      - failedTemplate: { errorMessage: set httpRouteParentRefs for the HTTPRoute }
+
+  - it: needs the host of the app next to the one of the API
+    set:
+      api.host: api.example.com
+      ingressEnabled: true
+    template: templates/ingress.yaml
+    asserts:
+      - failedTemplate: { errorMessage: set host for the Ingress or the HTTPRoute }
+
+  - it: fails on one host for the app and the API, in any case of the letters
+    set:
+      host: burnlink.example.com
+      api.host: Burnlink.example.com
+      ingressEnabled: true
+    template: templates/ingress.yaml
+    asserts:
+      - failedTemplate: { errorMessage: "api.host must differ from host. Leave it empty to serve the API below /api of host" }
+
+  - it: fails on one host for the docs and the API
+    set:
+      host: burnlink.example.com
+      api.host: docs.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+      ingressEnabled: true
+    template: templates/ingress.yaml
+    asserts:
+      - failedTemplate: { errorMessage: api.host must differ from docs.host }
+
+  - it: does not mind the host of docs that are off
+    set:
+      host: burnlink.example.com
+      api.host: docs.example.com
+      docs.host: docs.example.com
+      ingressEnabled: true
+    template: templates/ingress-api.yaml
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: docs.example.com }
+
+  - it: refuses an address where a host belongs
+    set:
+      host: burnlink.example.com
+      api.host: https://api.example.com
+    asserts:
+      - failedTemplate: { errorPattern: "api.host|/api/host" }

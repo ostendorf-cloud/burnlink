@@ -66,6 +66,13 @@ spec:
             - name: STORE_PASSWORD_FILE
               value: /run/secrets/valkey/password
             {{- end }}
+            {{- with include "burnlink.apiHost" . }}
+            - name: API_URL
+              value: {{ printf "https://%s" . | quote }}
+            # The page is another origin of the same site.
+            - name: ALLOWED_ORIGINS
+              value: {{ printf "https://%s" $.Values.host | quote }}
+            {{- end }}
             {{- with .Values.api.trustedProxies }}
             - name: TRUSTED_PROXIES
               value: {{ join "," . | quote }}

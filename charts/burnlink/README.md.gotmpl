@@ -77,13 +77,35 @@ Do not back up this Valkey, and do not restore an old copy of it: a link that wa
 
 ## One host, two paths
 
-The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so this deployment needs no CORS configuration. Keep request paths out of proxy logs because API paths can contain secret and request IDs. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
+Without `api.host` the API and the app share one host (decision 0006 of the repository). The page calls `/api/v1` on its own origin, so this deployment needs no CORS configuration. Keep request paths out of proxy logs because API paths can contain secret and request IDs. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
 
 - `ingressEnabled` creates an Ingress for `host` with these two paths.
 - `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
 - With both off, you route the Services yourself.
 
 Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`, `-docs-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+
+## A host for the API
+
+`api.host` gives the API a host of its own. It then answers below `/v1`, for example at `https://api.example.com/v1/config`, and no longer below `/api/v1`. `host` is required next to it.
+
+```yaml
+host: example.com
+ingressTls: burnlink-tls
+ingressEnabled: true
+api:
+  host: api.example.com
+  ingressTls: burnlink-api-tls
+```
+
+- `ingressEnabled` and `httpRouteEnabled` send every path of `host` to the app, and create an Ingress and an HTTPRoute that send every path of `api.host` to the Service of the API (port 8080). They reuse `ingressClassName`, `ingressAnnotations` and `httpRouteParentRefs`. `api.ingressTls` names the TLS Secret of the API host.
+- The chart sets `API_URL` and `ALLOWED_ORIGINS` on the API and `STATIC_SERVER_VAR_API_URL` on the app. All three use `https`.
+- Both hosts must be on the same site, such as two hosts of `example.com`. The API refuses a POST that the browser marks as `cross-site`.
+- `https://<host>/config.json` and the API must answer without a browser challenge or a login page, because the command line program calls both.
+- Keep request paths out of the proxy logs of `api.host`, because they can contain secret and request IDs.
+- A command line program of version 0.5.0 or older cannot use this setup. Update it before you set `api.host`.
+
+The DNS record of the API host is not part of the chart.
 
 ## The docs
 

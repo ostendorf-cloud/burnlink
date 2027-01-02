@@ -139,3 +139,13 @@ tests:
   - it: does not mount a service account token
     asserts:
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: gets the address of an API on a host of its own, next to the docs
+    set:
+      host: burnlink.example.com
+      api.host: api.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_API_URL")].value', value: "https://api.example.com" }
+      - equal: { path: 'spec.template.spec.containers[0].env[?(@.name=="STATIC_SERVER_VAR_DOCS_URL")].value', value: "https://docs.example.com" }

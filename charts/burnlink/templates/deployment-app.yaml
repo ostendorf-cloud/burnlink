@@ -47,6 +47,10 @@ spec:
               value: {{ .Values.app.behindTlsProxy | quote }}
             - name: STATIC_SERVER_LOG_LEVEL
               value: {{ .Values.app.logLevel | quote }}
+            {{- with include "burnlink.apiHost" . }}
+            - name: STATIC_SERVER_VAR_API_URL
+              value: {{ printf "https://%s" . | quote }}
+            {{- end }}
             {{- with .Values.app.imprintUrl }}
             - name: STATIC_SERVER_VAR_IMPRINT_URL
               value: {{ . | quote }}

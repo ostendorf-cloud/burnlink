@@ -16,11 +16,11 @@ The password is generated for the run and travels in files, so no command line a
 holds it. The install runs with `--wait`, `--wait-for-jobs` and `--rollback-on-failure` (the new
 name of `--atomic` in Helm 4). The check then runs `helm test`, loads the three components through
 their Services, creates a secret through the API, reads it once and sees the second read fail, and
-upgrades twice, with a changed log level and with the container hardening switched off
-(`ci/hardening-off.yaml`). `helm test` runs after each
-upgrade. A test that did not run, or did not pass, fails the check. The cluster is deleted at the
-end, also after a failure. A failure prints the pods, the events and the logs of the API and of
-Valkey.
+upgrades three times: with a changed log level, with the container hardening switched off
+(`ci/hardening-off.yaml`) and with a host of its own for the API, which then answers below `/v1`.
+`helm test` and the round trip run after each upgrade. A test that did not run, or did not pass,
+fails the check. The cluster is deleted at the end, also after a failure. A failure prints the pods,
+the events and the logs of the API and of Valkey.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -58,6 +58,7 @@ FIXTURE_SECRET = "valkey-auth"
 # Services.
 HOST = "example.test"
 DOCS_HOST = "docs.example.test"
+API_HOST = "api.example.test"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@"
@@ -116,6 +117,11 @@ ADDRESSES = (
     ("app", "/de-DE/security", "<html"),
     ("api", "/api/v1/version", "version"),
     ("docs", "/en-US/", "en-US"),
+)
+# What changes when the API has a host of its own: its path, and the app that names the host.
+SPLIT_ADDRESSES = (
+    ("app", "/config.json", f"https://{API_HOST}"),
+    ("api", "/v1/version", "version"),
 )
 
 
@@ -389,10 +395,12 @@ def setup_steps(
     return plan
 
 
-def address_steps(kubeconfig: str) -> list[Step]:
-    """Loads both components through their Services and looks for a text in the answers."""
+def address_steps(
+    kubeconfig: str, addresses: Sequence[tuple[str, str, str]] = ADDRESSES
+) -> list[Step]:
+    """Loads the components through their Services and looks for a text in the answers."""
     steps_: list[Step] = []
-    for component, path, text in ADDRESSES:
+    for component, path, text in addresses:
         service = f"{RELEASE}-{component}"
         raw = f"/api/v1/namespaces/{NAMESPACE}/services/{service}:http/proxy{path}"
         steps_.append(
@@ -406,10 +414,12 @@ def address_steps(kubeconfig: str) -> list[Step]:
 
 
 # Runs in a pod of the namespace of the release, as a client of the Service of the API: it creates
-# a secret, checks it, opens it once and sees the second open fail with the one answer.
-ROUND_TRIP = f"""
+# a secret, checks it, opens it once and sees the second open fail with the one answer. The API
+# answers below /api/v1 on the host of the app, and below /v1 on a host of its own.
+def round_trip(path: str) -> str:
+    return f"""
 set -eu
-base=http://{RELEASE}-api:8080/api/v1
+base=http://{RELEASE}-api:8080{path}
 json='Content-Type: application/json'
 body='{{"ciphertext":"{CIPHERTEXT}"}}'
 created=$(curl -sS -f -H "$json" -d "$body" "$base/secrets")
@@ -424,14 +434,14 @@ echo round-trip-ok
 """
 
 
-def round_trip_step(kubeconfig: str, curl_image: str) -> Step:
+def round_trip_step(kubeconfig: str, curl_image: str, path: str = "/api/v1") -> Step:
     """Creates a secret through the API Service and reads it once."""
     return Step(
         "create a secret and read it once through the API",
         [
             "kubectl", "--kubeconfig", kubeconfig, "--namespace", NAMESPACE,
             "run", "round-trip", "--rm", "--stdin", "--restart=Never",
-            "--image", curl_image, "--command", "--", "sh", "-c", ROUND_TRIP,
+            "--image", curl_image, "--command", "--", "sh", "-c", round_trip(path),
         ],
         contains="round-trip-ok",
         retries=5,
@@ -439,7 +449,7 @@ def round_trip_step(kubeconfig: str, curl_image: str) -> Step:
 
 
 def helm_steps(kubeconfig: str, curl_image: str) -> list[Step]:
-    """Install, then two upgrades, each followed by the chart tests and a look at their pod."""
+    """Install, then three upgrades, each followed by the chart tests and a look at their pod."""
     kubectl = ["kubectl", "--kubeconfig", kubeconfig, "--namespace", NAMESPACE]
     base = ["--kubeconfig", kubeconfig, "--namespace", NAMESPACE]
     wait = ["--wait", "--rollback-on-failure", "--timeout", "5m"]
@@ -485,6 +495,14 @@ def helm_steps(kubeconfig: str, curl_image: str) -> list[Step]:
         Step("run the chart tests with the hardening off", chart_test),
         Step("see the chart test pod pass with the hardening off", test_pod, "Succeeded"),
         round_trip_step(kubeconfig, curl_image),
+        Step(
+            "upgrade with a host of its own for the API",
+            [*upgrade, "--set", f"api.host={API_HOST}"],
+        ),
+        Step("run the chart tests with two hosts", chart_test),
+        Step("see the chart test pod pass with two hosts", test_pod, "Succeeded"),
+        *address_steps(kubeconfig, SPLIT_ADDRESSES),
+        round_trip_step(kubeconfig, curl_image, "/v1"),
     ]
 
 
@@ -604,7 +622,7 @@ def run_install(
                     print("== diagnosis:", " ".join(diagnose), flush=True)
                     run(diagnose)
                 return 1
-        print("chart_install: the chart installed, upgraded twice and its tests passed")
+        print("chart_install: the chart installed, upgraded three times and its tests passed")
         return 0
     finally:
         run([engine, "rm", "--force", "--volumes", name])

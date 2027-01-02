@@ -75,13 +75,35 @@ Do not back up this Valkey, and do not restore an old copy of it: a link that wa
 
 ## One host, two paths
 
-The API and the app share one host (decision 0002 of the repository). The page calls `/api/v1` on its own origin, so this deployment needs no CORS configuration. Keep request paths out of proxy logs because API paths can contain secret and request IDs. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
+Without `api.host` the API and the app share one host (decision 0006 of the repository). The page calls `/api/v1` on its own origin, so this deployment needs no CORS configuration. Keep request paths out of proxy logs because API paths can contain secret and request IDs. Whatever sends traffic to the pods must route `/api` to the Service of the API (port 8080) and every other path to the Service of the app (port 3000), and it must keep the path. The API serves itself below `/api`, so no rewrite is needed.
 
 - `ingressEnabled` creates an Ingress for `host` with these two paths.
 - `httpRouteEnabled` creates a Gateway API HTTPRoute for `host` with the same two rules. It needs `httpRouteParentRefs`. The chart does not create the Gateway.
 - With both off, you route the Services yourself.
 
 Both are off by default. The metrics ports have Services of their own (`-api-metrics`, `-app-metrics`, `-docs-metrics`), so publishing the HTTP Services never publishes `/metrics`.
+
+## A host for the API
+
+`api.host` gives the API a host of its own. It then answers below `/v1`, for example at `https://api.example.com/v1/config`, and no longer below `/api/v1`. `host` is required next to it.
+
+```yaml
+host: example.com
+ingressTls: burnlink-tls
+ingressEnabled: true
+api:
+  host: api.example.com
+  ingressTls: burnlink-api-tls
+```
+
+- `ingressEnabled` and `httpRouteEnabled` send every path of `host` to the app, and create an Ingress and an HTTPRoute that send every path of `api.host` to the Service of the API (port 8080). They reuse `ingressClassName`, `ingressAnnotations` and `httpRouteParentRefs`. `api.ingressTls` names the TLS Secret of the API host.
+- The chart sets `API_URL` and `ALLOWED_ORIGINS` on the API and `STATIC_SERVER_VAR_API_URL` on the app. All three use `https`.
+- Both hosts must be on the same site, such as two hosts of `example.com`. The API refuses a POST that the browser marks as `cross-site`.
+- `https://<host>/config.json` and the API must answer without a browser challenge or a login page, because the command line program calls both.
+- Keep request paths out of the proxy logs of `api.host`, because they can contain secret and request IDs.
+- A command line program of version 0.5.0 or older cannot use this setup. Update it before you set `api.host`.
+
+The DNS record of the API host is not part of the chart.
 
 ## The docs
 
@@ -138,10 +160,12 @@ Kubernetes: `>=1.30.0-0`
 |-----|------|---------|-------------|
 | api.extraEnv | list | `[]` | More environment variables of the API, in the form of a container `env` list. An entry may use `valueFrom`. |
 | api.hardeningEnabled | bool | `true` | Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
+| api.host | string | `""` | Host name of the API when it has one of its own, for example `api.example.com`. It must be on the same site as `host`, such as two hosts of `example.com`. The API then answers below `/v1` of this host, with an Ingress or an HTTPRoute of its own, and the chart sets `API_URL`, `ALLOWED_ORIGINS` and `STATIC_SERVER_VAR_API_URL`, all with `https`. Empty means the API shares `host`, below `/api/v1`. |
 | api.image.digest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.image.repository | string | `"ghcr.io/ostendorf-cloud/burnlink-api"` | Repository of the API image. |
 | api.image.tag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
+| api.ingressTls | string | `""` | Name of the TLS Secret of `api.host`. Empty adds no TLS block. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`). |
 | api.notifyMailEnabled | bool | `false` | Let a sender ask for a mail when a secret is opened (`NOTIFY_MAIL_ENABLED`). It needs `smtp.address` and `smtp.from`. Name it in your privacy policy first. |
 | api.notifyWebhookAllowPrivate | bool | `false` | Let a webhook go to the private networks, RFC 1918 and `fc00::/7` (`NOTIFY_WEBHOOK_ALLOW_PRIVATE`). Loopback, link-local and the metadata addresses stay refused. |
@@ -211,13 +235,13 @@ Kubernetes: `>=1.30.0-0`
 | docs.securityContext | object | `{}` | Security context of the docs container. Used only with `hardeningEnabled: false`. |
 | docs.serviceAccountAnnotations | object | `{}` | Annotations of the ServiceAccount of the docs. |
 | fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
-| host | string | `""` | Host name of the Ingress and the HTTPRoute. The API answers below `/api` and the app on every other path of this host. Required when one of the two is on. |
-| httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute for `host`, with the same two rules, and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway. |
+| host | string | `""` | Host name of the app, for the Ingress and the HTTPRoute. Without `api.host` the API answers below `/api` of this host. Required when one of the two is on, and with `api.host`. |
+| httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute for `host`, with the same rules, one for `api.host` when it is set and one for `docs.host` with `docs.enabled`. The chart does not create the Gateway. |
 | httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. Required when `httpRouteEnabled` is on. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
-| ingressAnnotations | object | `{}` | Annotations of the Ingress. |
+| ingressAnnotations | object | `{}` | Annotations of the Ingress, and of the ones for `api.host` and `docs.host`. |
 | ingressClassName | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |
-| ingressEnabled | bool | `false` | Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `docs.enabled` it creates one for `docs.host` too. |
+| ingressEnabled | bool | `false` | Create an Ingress for `host`. It sends `/api` to the API and every other path to the app. With `api.host` it sends every path to the app, and the API gets an Ingress for that host. With `docs.enabled` it creates one for `docs.host` too. |
 | ingressTls | string | `""` | Name of the TLS Secret of the host. Empty adds no TLS block. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
 | networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, one for the app and one for the docs. They limit ingress and egress. The API may reach DNS and Valkey, and the targets of the notifications that are on. The app and the docs only DNS. |
