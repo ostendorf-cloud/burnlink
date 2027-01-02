@@ -41,6 +41,7 @@ async function share(page: Page, text: string, passphrase = ''): Promise<string>
 
 test('a secret is created, revealed once and then gone', async ({ page, context }) => {
   const link = await share(page, 'the launch code is 1234')
+  const before = (await state(page)).calls.open
 
   const id = link.split('#')[1]!.split('.')[0]!
   const reader = await context.newPage()
@@ -55,11 +56,11 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   await reader.goto(link)
   await expect(reader.getByRole('heading', { name: 'A secret is waiting' })).toBeVisible()
   // Loading the page only checked the secret.
-  expect((await state(reader)).calls.open).toBe(0)
+  expect((await state(reader)).calls.open).toBe(before)
 
   await reader.getByRole('button', { name: 'Reveal the secret' }).click()
   await expect(reader.getByTestId('revealed-text')).toHaveText('the launch code is 1234')
-  expect((await state(reader)).calls.open).toBe(1)
+  expect((await state(reader)).calls.open).toBe(before + 1)
   // The key is gone from the address bar.
   expect(reader.url()).not.toContain('#')
   // The server redirected to the address with a slash. The router then writes the address of its
@@ -74,7 +75,7 @@ test('a secret is created, revealed once and then gone', async ({ page, context 
   const again = await context.newPage()
   await again.goto(link)
   await expect(again.getByText('The link is unknown, expired or was already opened.')).toBeVisible()
-  expect((await state(again)).calls.open).toBe(1)
+  expect((await state(again)).calls.open).toBe(before + 1)
 })
 
 test('a second link opened in the same tab replaces the first', async ({ page, context }) => {
