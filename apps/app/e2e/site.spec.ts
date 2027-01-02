@@ -14,6 +14,7 @@ const languages = [
     missing: 'This installation has no operator details set.',
     notFound: 'This page does not exist',
     hosting: 'Hosting on our own hardware',
+    cloudflareContract: 'A data processing agreement is in place with Cloudflare.',
     sections: [
       'Storage in the browser',
       'Link and key in the browser',
@@ -32,6 +33,7 @@ const languages = [
     missing: 'Für diese Installation sind keine Angaben zum Betreiber hinterlegt.',
     notFound: 'Diese Seite gibt es nicht',
     hosting: 'Hosting auf eigener Hardware',
+    cloudflareContract: 'Mit Cloudflare besteht ein Vertrag über Auftragsverarbeitung.',
     sections: [
       'Speicher im Browser',
       'Link und Schlüssel im Browser',
@@ -163,6 +165,17 @@ for (const language of languages) {
     await page.goto(`/${language.code}/privacy`)
     await expect(page.getByRole('heading', { name: language.sections[0]!, exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: language.hosting })).toHaveCount(0)
+  })
+
+  test(`${language.code}: the Cloudflare contract needs its setting`, async ({ page }) => {
+    await page.goto(`/${language.code}/privacy`)
+    await expect(page.getByRole('heading', { name: language.sections[0]!, exact: true })).toBeVisible()
+    await expect(page.locator('#cloudflare')).toHaveCount(0)
+    await expect(page.getByText(language.cloudflareContract)).toHaveCount(0)
+
+    await withSettings(page, (settings) => ({ ...settings, privacy_cloudflare: 'on' }))
+    await page.reload()
+    await expect(page.locator('#cloudflare').getByText(language.cloudflareContract)).toBeVisible()
   })
 
   test(`${language.code}: without an operator the legal pages have no text`, async ({ page }) => {
